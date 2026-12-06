@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { DayNav } from "@/features/life/components/day-nav";
 import { Empty, Field, selectClass } from "@/features/life/components/fields";
+import { LabelPicker } from "@/features/life/components/label-picker";
 import { LabelDot } from "@/features/life/components/label-list-editor";
 import { WEEKDAY_SHORT, formatDay, plusDays, weekdayOf } from "@/features/life/dates";
 import { offered } from "@/features/life/labels";
@@ -253,13 +254,7 @@ function EntryDialog({ sessionId: initialSession, entry, date, foods, settings, 
               </div>
             </Field>
             <Field label="Meal">
-              <select value={sessionId} onChange={(e) => setSessionId(e.target.value)} className={selectClass}>
-                {offered(settings.sessions, sessionId).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+              <LabelPicker label="Meal" list={settings.sessions} value={sessionId} onChange={setSessionId} none={null} />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">

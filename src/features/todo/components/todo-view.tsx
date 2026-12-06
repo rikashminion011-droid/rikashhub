@@ -10,9 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DayNav } from "@/features/life/components/day-nav";
+import { LabelPicker } from "@/features/life/components/label-picker";
 import { Empty, Field, selectClass, textareaClass } from "@/features/life/components/fields";
 import { datesBetween, formatDay, formatTime, plusDays, weekStart } from "@/features/life/dates";
-import { labelOf, offered } from "@/features/life/labels";
+import { defaultLabelId, labelOf } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
 import { cn } from "@/lib/utils";
 import { PRIORITIES, PRIORITY_LABEL, TODO_SORTS, TODO_SORT_LABEL, TODO_VIEWS, TODO_VIEW_LABEL, noteColor, sortTasks, tiltOf, type TodoSettings, type TodoSort, type TodoTask, type TodoView } from "../model";
@@ -200,7 +201,7 @@ function Note({ task, settings, compact, showDate, today, onDone, onEdit, onDele
 
 function TodoDialog({ open, task, date: defaultDate, settings, onOpenChange, onSave, onDelete }: { open: boolean; task: TodoTask | null; date: string; settings: TodoSettings; onOpenChange: (o: boolean) => void; onSave: (task: unknown) => Promise<string | null>; onDelete?: () => void }) {
   const [title, setTitle] = useState(task?.title ?? "");
-  const [categoryId, setCategoryId] = useState(task?.categoryId ?? "");
+  const [categoryId, setCategoryId] = useState(task ? (task.categoryId ?? "") : defaultLabelId(settings.categories));
   const [date, setDate] = useState(task?.date ?? defaultDate);
   const [priority, setPriority] = useState(task?.priority ?? settings.defaultPriority);
   const [dueTime, setDueTime] = useState(task?.dueTime ?? "");
@@ -236,14 +237,7 @@ function TodoDialog({ open, task, date: defaultDate, settings, onOpenChange, onS
               <Input type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} className="text-base sm:text-sm" />
             </Field>
             <Field label="Category">
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={selectClass}>
-                <option value="">None</option>
-                {offered(settings.categories, categoryId).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
             </Field>
             <Field label="Priority">
               <ChoiceControl label="Priority" value={priority} onChange={setPriority} choices={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))} />

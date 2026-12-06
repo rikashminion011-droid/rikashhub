@@ -406,6 +406,8 @@ const bulkSchema = z.object({
         transfer: z.object({ fromId: id, toId: id }).nullable().optional(),
         creditedById: id.nullable().optional(),
         creditedByOther: z.string().max(200).optional(),
+        categoryOther: z.string().max(200).optional(),
+        bankOther: z.string().max(200).optional(),
         creditIds: z.array(id).max(50).optional(),
         splitKind: z.enum(["SPLIT", "DEBT"]).nullable().optional(),
       }),

@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { rangeToInstants } from "@/features/quick-pay/datetime";
 import { divideEvenly, paiseToDecimalString, toPaise } from "@/lib/finance";
+import { cleanOthersDetail, isOthersName, withOthersDetail } from "@/lib/others";
 
 /**
  * Shopping Records: platforms (D Mart, AP Supermarket...), the purchases made on them, and each purchase's item table.
@@ -29,7 +30,10 @@ export interface PlatformRow {
 export interface PurchaseRow {
   id: string;
   platformId: string;
+  /** The platform's name; for an Others platform with what was typed beside it ("Others – Local Vegetable Shop"). */
   platformName: string;
+  /** What was typed beside an Others platform. */
+  platformDetail: string;
   /** The place of this purchase among its platform's purchases, oldest first (the 3 of "D Mart 3"). */
   number: number;
   occurredAt: string;
@@ -58,6 +62,8 @@ export interface PurchaseDetail extends PurchaseRow {
 
 export interface PurchaseInput {
   platformId: string;
+  /** For an Others platform: which one. */
+  platformDetail?: string | null;
   occurredAt: Date;
   reason: string;
   amountPaise: number;
@@ -123,16 +129,17 @@ function checkInput(input: PurchaseInput) {
 
 // ───────────────────────── Purchases ─────────────────────────
 
-type Row = Prisma.ShoppingPurchaseGetPayload<{ select: { id: true; platformId: true; occurredAt: true; reason: true; amount: true; recipientIds: true; imageType: true; detailsSaved: true; source: true } }>;
+type Row = Prisma.ShoppingPurchaseGetPayload<{ select: { id: true; platformId: true; platformDetail: true; occurredAt: true; reason: true; amount: true; recipientIds: true; imageType: true; detailsSaved: true; source: true } }>;
 
-const SELECT = { id: true, platformId: true, occurredAt: true, reason: true, amount: true, recipientIds: true, imageType: true, detailsSaved: true, source: true } as const;
+const SELECT = { id: true, platformId: true, platformDetail: true, occurredAt: true, reason: true, amount: true, recipientIds: true, imageType: true, detailsSaved: true, source: true } as const;
 
 function toRow(r: Row, platformName: string, number: number): PurchaseRow {
   const hasImage = r.imageType !== null;
   return {
     id: r.id,
     platformId: r.platformId,
-    platformName,
+    platformName: isOthersName(platformName) ? withOthersDetail(platformName, r.platformDetail) : platformName,
+    platformDetail: r.platformDetail ?? "",
     number,
     occurredAt: r.occurredAt.toISOString(),
     reason: r.reason,
@@ -189,7 +196,7 @@ export async function createPurchase(db: PrismaClient, userId: string, key: stri
   const existing = await db.shoppingPurchase.findUnique({ where: { userId_dedupeKey: { userId, dedupeKey } } });
   if (existing) return { id: existing.id, duplicate: true };
   const created = await db.shoppingPurchase.create({
-    data: { userId, platformId: input.platformId, occurredAt: input.occurredAt, reason: input.reason.trim(), amount: paiseToDecimalString(input.amountPaise), recipientIds: [...new Set(input.recipientIds)], dedupeKey },
+    data: { userId, platformId: input.platformId, platformDetail: cleanOthersDetail(input.platformDetail) || null, occurredAt: input.occurredAt, reason: input.reason.trim(), amount: paiseToDecimalString(input.amountPaise), recipientIds: [...new Set(input.recipientIds)], dedupeKey },
   });
   return { id: created.id, duplicate: false };
 }
@@ -219,7 +226,7 @@ export async function updatePurchase(db: PrismaClient, userId: string, id: strin
   await checkRecipients(db, userId, input.recipientIds);
   const done = await db.shoppingPurchase.updateMany({
     where: { id, userId, deletedAt: null },
-    data: { platformId: input.platformId, occurredAt: input.occurredAt, reason: input.reason.trim(), amount: paiseToDecimalString(input.amountPaise), recipientIds: [...new Set(input.recipientIds)] },
+    data: { platformId: input.platformId, platformDetail: cleanOthersDetail(input.platformDetail) || null, occurredAt: input.occurredAt, reason: input.reason.trim(), amount: paiseToDecimalString(input.amountPaise), recipientIds: [...new Set(input.recipientIds)] },
   });
   if (done.count !== 1) throw new ExpenseError("That purchase no longer exists.", "NOT_FOUND");
 }
@@ -305,12 +312,12 @@ export async function shoppingShares(db: PrismaClient, userId: string, range: { 
   const when: Prisma.DateTimeFilter | undefined = bounds.gte || bounds.lt ? bounds : undefined;
   const purchases = await db.shoppingPurchase.findMany({
     where: { userId, deletedAt: null, platform: { deletedAt: null }, ...(when ? { occurredAt: when } : {}) },
-    select: { id: true, amount: true, reason: true, occurredAt: true, recipientIds: true, detailsSaved: true, platform: { select: { name: true } }, items: { select: { name: true, total: true, recipientIds: true }, orderBy: { position: 'asc' } } },
+    select: { id: true, amount: true, reason: true, occurredAt: true, recipientIds: true, detailsSaved: true, platformDetail: true, platform: { select: { name: true } }, items: { select: { name: true, total: true, recipientIds: true }, orderBy: { position: 'asc' } } },
     orderBy: { occurredAt: 'asc' },
   });
   const out: ShoppingShare[] = [];
   for (const p of purchases) {
-    const base = { occurredAt: p.occurredAt.toISOString(), platform: p.platform.name, purchaseId: p.id };
+    const base = { occurredAt: p.occurredAt.toISOString(), platform: isOthersName(p.platform.name) ? withOthersDetail(p.platform.name, p.platformDetail) : p.platform.name, purchaseId: p.id };
     const parts = p.detailsSaved && p.items.length > 0 ? p.items.map((i) => ({ paise: paiseOf(i.total), people: i.recipientIds.length ? i.recipientIds : p.recipientIds, reason: i.name })) : [{ paise: paiseOf(p.amount), people: p.recipientIds, reason: p.reason }];
     for (const part of parts) for (const s of divideEvenly(part.paise, part.people)) out.push({ ...base, partyId: s.id, amountPaise: s.paise, reason: part.reason });
   }

@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
+import { cleanOthersDetail, isOthersName, withOthersDetail } from "@/lib/others";
 
 /**
  * Shopping Cart: things planned to be bought. Each item has a permanent number (Cart 01, Cart 02...) that is never given out
@@ -24,7 +25,10 @@ export interface CartItem {
   /** "2026-11" */
   plannedMonth: string;
   categoryId: string | null;
+  /** The category's name; for an Others category with what was typed beside it ("Others – Gift"). */
   category: string;
+  /** What was typed beside an Others category. */
+  categoryDetail: string;
   productLink: string;
   /** When it was put in the cart (ISO). */
   createdAt: string;
@@ -70,7 +74,8 @@ const toItem = (r: Prisma.ShoppingCartItemGetPayload<{ include: { category: { se
   name: r.name,
   plannedMonth: r.plannedMonth,
   categoryId: r.categoryId,
-  category: r.category?.name ?? "",
+  category: r.category ? (isOthersName(r.category.name) ? withOthersDetail(r.category.name, r.categoryDetail) : r.category.name) : "",
+  categoryDetail: r.categoryDetail ?? "",
   productLink: r.productLink ?? "",
   createdAt: r.createdAt.toISOString(),
 });
@@ -91,6 +96,8 @@ interface ItemInput {
   categoryId: string | null;
   /** A new category to make and use (wins over categoryId). */
   newCategory?: string;
+  /** For an Others category: what it was. */
+  categoryDetail?: string;
   productLink: string;
 }
 
@@ -118,7 +125,7 @@ export async function createCartItem(db: PrismaClient, userId: string, input: It
       return await db.$transaction(async (tx) => {
         const categoryId = await resolveCategory(tx, userId, input);
         const last = await tx.shoppingCartItem.aggregate({ where: { userId }, _max: { cartNo: true } });
-        const row = await tx.shoppingCartItem.create({ data: { userId, cartNo: (last._max.cartNo ?? 0) + 1, name, plannedMonth: input.plannedMonth, categoryId, productLink: link }, include: { category: { select: { name: true } } } });
+        const row = await tx.shoppingCartItem.create({ data: { userId, cartNo: (last._max.cartNo ?? 0) + 1, name, plannedMonth: input.plannedMonth, categoryId, categoryDetail: categoryId ? cleanOthersDetail(input.categoryDetail) || null : null, productLink: link }, include: { category: { select: { name: true } } } });
         return toItem(row);
       });
     } catch (error) {
@@ -136,7 +143,7 @@ export async function updateCartItem(db: PrismaClient, userId: string, id: strin
     const exists = await tx.shoppingCartItem.findFirst({ where: { id, userId, deletedAt: null }, select: { id: true } });
     if (!exists) throw new ExpenseError("That item no longer exists.", "NOT_FOUND");
     const categoryId = await resolveCategory(tx, userId, input);
-    const row = await tx.shoppingCartItem.update({ where: { id }, data: { name, plannedMonth: input.plannedMonth, categoryId, productLink: link }, include: { category: { select: { name: true } } } });
+    const row = await tx.shoppingCartItem.update({ where: { id }, data: { name, plannedMonth: input.plannedMonth, categoryId, categoryDetail: categoryId ? cleanOthersDetail(input.categoryDetail) || null : null, productLink: link }, include: { category: { select: { name: true } } } });
     return toItem(row);
   });
 }

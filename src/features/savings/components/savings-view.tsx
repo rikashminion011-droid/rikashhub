@@ -11,8 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { formatDay } from "@/features/life/dates";
-import { labelOf, offered } from "@/features/life/labels";
+import { defaultLabelId, labelOf } from "@/features/life/labels";
 import { Field, Stat, selectClass } from "@/features/life/components/fields";
+import { LabelPicker } from "@/features/life/components/label-picker";
 import { LabelDot } from "@/features/life/components/label-list-editor";
 import type { LifeResult } from "@/features/life/result";
 import { formatINR, paiseToDecimalString, parseAmountInput } from "@/lib/finance/money";
@@ -270,7 +271,7 @@ function MoneyDialog({ kind, goalName, today, onOpenChange, onSave }: { kind: "C
 
 function GoalDialog({ open, goal, today, settings, accounts, onOpenChange, onSave }: { open: boolean; goal: GoalRecord | null; today: string; settings: SavingsSettings; accounts: SavingsData["accounts"]; onOpenChange: (o: boolean) => void; onSave: (raw: unknown) => Promise<string | null> }) {
   const [name, setName] = useState(goal?.name ?? "");
-  const [categoryId, setCategoryId] = useState(goal?.categoryId ?? "");
+  const [categoryId, setCategoryId] = useState(goal ? (goal.categoryId ?? "") : defaultLabelId(settings.categories));
   const [target, setTarget] = useState(goal ? paiseToDecimalString(goal.targetPaise) : "");
   const [opening, setOpening] = useState(goal && goal.openingPaise ? paiseToDecimalString(goal.openingPaise) : "");
   const [startDate, setStartDate] = useState(goal?.startDate ?? today);
@@ -307,14 +308,7 @@ function GoalDialog({ open, goal, today, settings, accounts, onOpenChange, onSav
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Category">
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={selectClass}>
-                <option value="">None</option>
-                {offered(settings.categories, categoryId).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
             </Field>
             <Field label="Target amount">
               <Input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} className="text-base sm:text-sm" />

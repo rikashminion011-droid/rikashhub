@@ -209,10 +209,10 @@ export async function importStatementAction(raw: unknown): Promise<CpResult<{ im
 
 export async function updateStatementEntryAction(raw: unknown): Promise<CpResult> {
   try {
-    const p = z.object({ id, reason: z.string().max(1000), recipientIds: z.array(id).max(60), categoryId: id.nullable() }).safeParse(raw);
+    const p = z.object({ id, reason: z.string().max(1000), recipientIds: z.array(id).max(60), categoryId: id.nullable(), categoryDetail: z.string().max(200).optional() }).safeParse(raw);
     if (!p.success) return { ok: false, error: "That change could not be read." };
     const { user, db } = await context();
-    await updateStatementEntry(db, user.id, p.data.id, { reason: p.data.reason, recipientIds: p.data.recipientIds, categoryId: p.data.categoryId });
+    await updateStatementEntry(db, user.id, p.data.id, { reason: p.data.reason, recipientIds: p.data.recipientIds, categoryId: p.data.categoryId, categoryDetail: p.data.categoryDetail });
     refresh();
     return { ok: true };
   } catch (error) {

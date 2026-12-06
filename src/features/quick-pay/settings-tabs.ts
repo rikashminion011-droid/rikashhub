@@ -1,23 +1,32 @@
+/** The modules Settings is organised by; each page belongs to one. */
+export const SETTINGS_MODULES = [
+  { id: "money", label: "Money" },
+  { id: "food", label: "Food" },
+  { id: "planner", label: "Planner" },
+  { id: "health", label: "Health" },
+] as const;
+export type SettingsModule = (typeof SETTINGS_MODULES)[number]["id"];
+
 /** The pages Settings can configure, and the sections of Quick Entry's settings. Kept out of the client component so server code (the page) can read them. */
 export const SETTINGS_PAGES = [
-  { id: "quick-entry", label: "Quick Entry" },
-  { id: "gpay", label: "Transaction History" },
-  { id: "food", label: "Food Tracking" },
-  { id: "grocery", label: "Grocery Notes" },
-  { id: "calories", label: "Calories" },
-  { id: "sleep", label: "Sleep Tracker" },
-  { id: "savings", label: "My Savings" },
-  { id: "calendar", label: "My Calendar" },
-  { id: "reminders", label: "Reminders" },
-  { id: "todo", label: "To-Do List" },
-  { id: "planner", label: "Daily Planner" },
-  { id: "habits", label: "Habits" },
-  { id: "shopping", label: "Shopping Records" },
-  { id: "credit-portal", label: "Credit Portal" },
-  { id: "debt", label: "Debt Management" },
-  { id: "monthly-due", label: "Monthly Due" },
-  { id: "dashboard", label: "Dashboard" },
-] as const;
+  { id: "quick-entry", label: "Quick Entry", module: "money" },
+  { id: "gpay", label: "Transaction History", module: "money" },
+  { id: "dashboard", label: "Dashboard", module: "money" },
+  { id: "monthly-due", label: "Monthly Due", module: "money" },
+  { id: "debt", label: "Debt Management", module: "money" },
+  { id: "credit-portal", label: "Credit Portal", module: "money" },
+  { id: "shopping", label: "Shopping Records", module: "money" },
+  { id: "savings", label: "My Savings", module: "money" },
+  { id: "food", label: "Food Tracking", module: "food" },
+  { id: "grocery", label: "Grocery Notes", module: "food" },
+  { id: "calories", label: "Calories", module: "food" },
+  { id: "calendar", label: "My Calendar", module: "planner" },
+  { id: "planner", label: "Daily Planner", module: "planner" },
+  { id: "todo", label: "To-Do List", module: "planner" },
+  { id: "reminders", label: "Reminders", module: "planner" },
+  { id: "habits", label: "Habits", module: "health" },
+  { id: "sleep", label: "Sleep Tracker", module: "health" },
+] as const satisfies readonly { id: string; label: string; module: SettingsModule }[];
 export type SettingsPage = (typeof SETTINGS_PAGES)[number]["id"];
 
 export const SETTINGS_TABS = ["categories", "banks", "switch", "split", "debt", "food", "general"] as const;
