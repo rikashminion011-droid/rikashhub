@@ -26,6 +26,8 @@ export interface CartItem {
   categoryId: string | null;
   category: string;
   productLink: string;
+  /** When it was put in the cart (ISO). */
+  createdAt: string;
 }
 
 export const cartLabel = (no: number) => `Cart ${String(no).padStart(2, "0")}`;
@@ -70,6 +72,7 @@ const toItem = (r: Prisma.ShoppingCartItemGetPayload<{ include: { category: { se
   categoryId: r.categoryId,
   category: r.category?.name ?? "",
   productLink: r.productLink ?? "",
+  createdAt: r.createdAt.toISOString(),
 });
 
 /** The items for a month (null means every month) and a category (null means all), oldest cart number first. */

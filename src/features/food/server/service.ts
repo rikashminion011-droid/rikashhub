@@ -180,7 +180,9 @@ export async function createFoodBulk(
   const priced = rows.map((row) => {
     const meal = pricing.meals[row.meal];
     const custom = new Map(meal.items.map((i) => [foodKey(i.name), i.pricePaise]));
-    return { row, amountPaise: priceNotes(row.notes, custom, meal.defaultPaise).totalPaise };
+    // A Nil entry (a meal not eaten) is always zero; otherwise an amount typed by hand wins over the worked-out price.
+    if (isNilNotes(row.notes)) return { row, amountPaise: 0 };
+    return { row, amountPaise: row.amountPaise ?? priceNotes(row.notes, custom, meal.defaultPaise).totalPaise };
   });
   const totalPaise = priced.reduce((s, p) => s + p.amountPaise, 0);
 

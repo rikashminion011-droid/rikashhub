@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { grocerySchema } from "@/features/grocery/model";
+import { LIFE_SCHEMAS } from "@/features/life/settings-registry";
 import { DEFAULT_PERCENT_OPTIONS } from "./split";
 
 /**
- * Everything Customized Settings keeps besides banks, categories and people: field labels and defaults,
+ * Everything Settings keeps besides banks, categories and people: field labels and defaults,
  * Split settings, and Credits Added settings. One validated JSON document per user, with these defaults
  * filling in anything not set yet.
  */
@@ -47,6 +49,17 @@ export const fieldsSchema = z.object({
   }),
 });
 
+/** A saved group of people with their percentages, chosen in one go (for example "Flatmates": Arun 33.33%, Bala 33.33%). */
+export const splitPresetSchema = z
+  .object({
+    id: z.string().min(1).max(40),
+    name: z.string().trim().min(1, "Name the preset.").max(40, "Use at most 40 characters."),
+    shares: z.array(z.object({ partyId: uuid, percent })).min(1, "Add at least one person to the preset.").max(20),
+  })
+  .refine((p) => new Set(p.shares.map((s) => s.partyId)).size === p.shares.length, { message: "A person can be in a preset only once.", path: ["shares"] })
+  .refine((p) => Math.round(p.shares.reduce((sum, s) => sum + s.percent, 0) * 100) <= 10000, { message: "A preset's percentages add up to more than 100%.", path: ["shares"] });
+export type SplitPreset = z.infer<typeof splitPresetSchema>;
+
 export const splitSchema = z.object({
   /** Whether the Split box is ticked when Quick Entry opens. */
   enabledByDefault: z.boolean(),
@@ -65,10 +78,56 @@ export const splitSchema = z.object({
   showAmount: z.boolean().default(true),
   /** With several people chosen: divide equally (₹50 and two people is ₹25 each), or give each the default percentage. */
   equalDivide: z.boolean().default(true),
+  /** The order people are listed in for a Split or a Debt (anyone not listed follows, in the order they were added). */
+  order: z.array(uuid).max(500).default([]),
+  /** Saved groups of people and percentages. */
+  presets: z.array(splitPresetSchema).max(50).default([]),
+  /** The preset a Split starts with when it is ticked (its people and percentages); null uses the default person. */
+  defaultPresetId: z.string().max(40).nullable().default(null),
+  /** Whether the people and percentages a preset or a category filled in can still be changed on the entry. */
+  allowManualEdit: z.boolean().default(true),
 });
 
 /** The Through list in Quick Entry: banks listed here are left out of its dropdowns (they still exist everywhere else). */
-export const banksSchema = z.object({ hiddenIds: z.array(uuid).max(500).default([]) });
+export const banksSchema = z.object({
+  hiddenIds: z.array(uuid).max(500).default([]),
+  /** Main files (a whole folder, such as Debit or GPay) left out of Quick Entry, whatever their accounts are set to. */
+  hiddenMainIds: z.array(uuid).max(500).default([]),
+  /** The order of the Through dropdown (anything not listed follows, in its own order). */
+  order: z.array(uuid).max(500).default([]),
+  /** Payment methods the Quick Switch (⇄ beside Through) skips. They can still be chosen from the dropdown. */
+  switchHiddenIds: z.array(uuid).max(500).default([]),
+  /** The order the Quick Switch moves through them, separate from the dropdown's. */
+  switchOrder: z.array(uuid).max(500).default([]),
+});
+
+/**
+ * What choosing a category does by itself, whether a Reason keyword picked it or you did: nothing, a Split with a saved preset,
+ * a Debt on a person (Debt Management), or a Shopping Portal (Shopping Credits). Only one of these, so Split and Debt never
+ * meet. Anything it fills in can still be changed before saving.
+ */
+export const CATEGORY_ACTIONS = ["NONE", "SPLIT", "DEBT", "SHOPPING"] as const;
+export type CategoryActionKind = (typeof CATEGORY_ACTIONS)[number];
+export const CATEGORY_ACTION_LABEL: Record<CategoryActionKind, string> = { NONE: "Do nothing", SPLIT: "Split", DEBT: "Debit To (Debt Management)", SHOPPING: "Shopping Credits" };
+export const categoryActionSchema = z
+  .object({
+    categoryId: uuid,
+    action: z.enum(CATEGORY_ACTIONS),
+    presetId: z.string().max(40).nullable().default(null),
+    partyId: uuid.nullable().default(null),
+    platformId: z.string().max(60).nullable().default(null),
+  })
+  .refine((a) => a.action !== "SPLIT" || a.presetId, { message: "Choose the split preset for each category set to Split.", path: ["presetId"] })
+  .refine((a) => a.action !== "DEBT" || a.partyId, { message: "Choose the person for each category set to Debit To.", path: ["partyId"] })
+  .refine((a) => a.action !== "SHOPPING" || a.platformId, { message: "Choose the shopping portal for each category set to Shopping Credits.", path: ["platformId"] });
+export type CategoryAction = z.infer<typeof categoryActionSchema>;
+
+/** The order categories are listed in, and what each one does when chosen. */
+export const categoriesSchema = z.object({
+  order: z.array(uuid).max(1000).default([]),
+  actions: z.array(categoryActionSchema).max(1000).default([]),
+});
+export type CategorySettings = z.infer<typeof categoriesSchema>;
 
 export const SWITCH_FEATURES = ["bank", "category", "split", "debt", "shopping", "credit", "foodNotes"] as const;
 export type SwitchFeature = (typeof SWITCH_FEATURES)[number];
@@ -132,7 +191,74 @@ export const creditsSchema = z.object({
   customCount: z.number().int().min(1).max(50),
 });
 
-export const settingsSchema = z.object({ fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema });
+/**
+ * The date filter each page opens on, until a month or dates are chosen on the page itself. "general" is the page's main Month /
+ * Dates filter; "hdfc" is its HDFC statement date filter (on the pages that have one).
+ */
+export const DATE_PAGES = [
+  { id: "dashboard", label: "Dashboard", hdfc: true },
+  { id: "creditPortal", label: "Credit Portal", hdfc: false },
+  { id: "monthlyDue", label: "Monthly Due", hdfc: true },
+  { id: "debt", label: "Debt Management", hdfc: true },
+  { id: "shopping", label: "Shopping Records", hdfc: false },
+] as const;
+export type DatePage = (typeof DATE_PAGES)[number]["id"];
+export const GENERAL_DATE_DEFAULTS = ["month", "all", "custom"] as const;
+export const HDFC_DATE_DEFAULTS = ["cycle", "all", "custom"] as const;
+export type GeneralDateDefault = (typeof GENERAL_DATE_DEFAULTS)[number];
+export type HdfcDateDefault = (typeof HDFC_DATE_DEFAULTS)[number];
+const isoDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Choose a date.");
+/** Custom dates: a From and To chosen in Settings (both empty unless "custom" is chosen). */
+const pageDates = (general: GeneralDateDefault, hdfc: HdfcDateDefault) =>
+  z
+    .object({
+      general: z.enum(GENERAL_DATE_DEFAULTS).default(general),
+      from: isoDate.or(z.literal("")).default(""),
+      to: isoDate.or(z.literal("")).default(""),
+      hdfc: z.enum(HDFC_DATE_DEFAULTS).default(hdfc),
+      hfrom: isoDate.or(z.literal("")).default(""),
+      hto: isoDate.or(z.literal("")).default(""),
+    })
+    .refine((d) => d.general !== "custom" || (d.from !== "" && d.to !== "" && d.from <= d.to), { message: "Choose a From date on or before the To date.", path: ["from"] })
+    .refine((d) => d.hdfc !== "custom" || (d.hfrom !== "" && d.hto !== "" && d.hfrom <= d.hto), { message: "Choose an HDFC From date on or before the To date.", path: ["hfrom"] })
+    .default({ general, from: "", to: "", hdfc, hfrom: "", hto: "" });
+
+/** The custom From and To a page opens on, when its default is Custom dates. */
+export function customDefault(d: { general: GeneralDateDefault; from: string; to: string }): { from: string; to: string } | undefined {
+  return d.general === "custom" && d.from && d.to ? { from: d.from, to: d.to } : undefined;
+}
+/** The custom HDFC From and To a page opens on, when its HDFC default is Custom dates. */
+export function customHdfcDefault(d: { hdfc: HdfcDateDefault; hfrom: string; hto: string }): { from: string; to: string } | undefined {
+  return d.hdfc === "custom" && d.hfrom && d.hto ? { from: d.hfrom, to: d.hto } : undefined;
+}
+export const datesSchema = z.object({
+  dashboard: pageDates("month", "cycle"),
+  creditPortal: pageDates("month", "cycle"),
+  monthlyDue: pageDates("month", "cycle"),
+  // Debt Management opens on everything recorded so far, its HDFC statement lines included.
+  debt: pageDates("all", "all"),
+  shopping: pageDates("month", "cycle"),
+});
+export type DateDefaults = z.infer<typeof datesSchema>;
+
+/**
+ * The ticks of Monthly Due: which parts are counted. Kept in the account, so they stay after a refresh, on other devices and
+ * after signing in again, until changed. Lists hold what is unticked, so anything new starts ticked.
+ */
+const tick = z.boolean().default(true);
+export const dueTicksSchema = z.object({
+  /** The four parts of My Due. */
+  myDue: z.object({ food: tick, hdfc: tick, shopping: tick, expenses: tick }).default({ food: true, hdfc: true, shopping: true, expenses: true }),
+  /** The three parts of My Balance (Debt Amount − My monthly bills − My Due). */
+  balance: z.object({ debt: tick, bills: tick, myDue: tick }).default({ debt: true, bills: true, myDue: true }),
+  /** My monthly bills that are left out, by month and name ("2026-11:electricity"), so a bill stays unticked when the list is saved again. */
+  billsOff: z.array(z.string().max(300)).max(1000).default([]),
+  /** Recipients left out of the Debt Amount. */
+  debtOff: z.array(uuid).max(500).default([]),
+});
+export type DueTicks = z.infer<typeof dueTicksSchema>;
+
+export const settingsSchema = z.object({ fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, categories: categoriesSchema, grocery: grocerySchema, ...LIFE_SCHEMAS });
 
 export type FieldsSettings = z.infer<typeof fieldsSchema>;
 export type SplitSettings = z.infer<typeof splitSchema>;
@@ -143,8 +269,8 @@ export type DebtSettings = z.infer<typeof debtSchema>;
 export type QuickPaySettingsData = z.infer<typeof settingsSchema>;
 export type SettingsSection = keyof QuickPaySettingsData;
 
-export const SECTION_SCHEMAS = { fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema } as const;
-export const SETTINGS_SECTIONS = ["fields", "split", "credits", "banks", "switch", "debt"] as const;
+export const SECTION_SCHEMAS = { fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, categories: categoriesSchema, grocery: grocerySchema, ...LIFE_SCHEMAS } as const;
+export const SETTINGS_SECTIONS = Object.keys(SECTION_SCHEMAS) as [SettingsSection, ...SettingsSection[]];
 
 export const DEFAULT_SETTINGS: QuickPaySettingsData = {
   fields: { labels: { ...DEFAULT_LABELS }, defaults: { type: "DEBIT", bankId: null, categoryId: null } },
@@ -159,9 +285,13 @@ export const DEFAULT_SETTINGS: QuickPaySettingsData = {
     showPercent: true,
     showAmount: true,
     equalDivide: true,
+    order: [],
+    presets: [],
+    defaultPresetId: null,
+    allowManualEdit: true,
   },
   credits: { source: "recent_credits", listSize: 10, defaultSelection: "none", customCount: 1 },
-  banks: { hiddenIds: [] },
+  banks: { hiddenIds: [], hiddenMainIds: [], order: [], switchHiddenIds: [], switchOrder: [] },
   switch: {
     bank: { enabled: true, mode: "SEQUENTIAL", order: [], startId: null },
     split: { enabled: true, mode: "SEQUENTIAL", order: [], startId: null },
@@ -178,6 +308,11 @@ export const DEFAULT_SETTINGS: QuickPaySettingsData = {
     hiddenPersonIds: [],
     defaultPercent: 100,
   },
+  dates: datesSchema.parse({}),
+  dueTicks: dueTicksSchema.parse({}),
+  categories: { order: [], actions: [] },
+  grocery: grocerySchema.parse({}),
+  ...(Object.fromEntries(Object.entries(LIFE_SCHEMAS).map(([k, schema]) => [k, schema.parse({})])) as { [K in keyof typeof LIFE_SCHEMAS]: z.infer<(typeof LIFE_SCHEMAS)[K]> }),
 };
 
 /** Percentages sorted, without repeats. */
@@ -193,7 +328,7 @@ export function parseSettings(stored: unknown): QuickPaySettingsData {
     const parsed = SECTION_SCHEMAS[key].safeParse(raw[key]);
     return (parsed.success ? parsed.data : DEFAULT_SETTINGS[key]) as QuickPaySettingsData[K];
   };
-  return { fields: read("fields"), split: read("split"), credits: read("credits"), banks: read("banks"), switch: read("switch"), debt: read("debt") };
+  return Object.fromEntries(SETTINGS_SECTIONS.map((k) => [k, read(k)])) as QuickPaySettingsData;
 }
 
 /** Which page a set of settings is for. Transaction History (with its edit pop-up and Add Bulk) can differ from Quick Entry. */

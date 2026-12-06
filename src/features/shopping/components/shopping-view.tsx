@@ -40,6 +40,8 @@ export function ShoppingView({
   addPerson,
   today,
   now,
+  defaultAll = false,
+  defaultRange,
 }: {
   platforms: PlatformRow[];
   activeId: string | null;
@@ -52,6 +54,10 @@ export function ShoppingView({
   addPerson: (name: string) => Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }>;
   today: string;
   now: string;
+  /** The page opens on All time (Settings > Default dates). */
+  defaultAll?: boolean;
+  /** Custom dates saved as the default (Settings > Default dates). */
+  defaultRange?: { from: string; to: string };
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -117,7 +123,7 @@ export function ShoppingView({
         ) : null}
       </div>
 
-      <PeriodFilter today={today}>
+      <PeriodFilter today={today} defaultAll={defaultAll} defaultRange={defaultRange} defaultLabel="Default dates">
         <Button type="button" onClick={() => setDialog({ editing: null })} disabled={platforms.length === 0}>
           <Plus /> Add New Purchase
         </Button>

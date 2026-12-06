@@ -17,6 +17,7 @@ import { listPlatforms, listPurchases } from "@/features/shopping/server/service
 import { istDateOf, istTimeOf, monthBounds } from "@/features/quick-pay/datetime";
 import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
 import { requireUser } from "@/lib/auth/session";
+import { customDefault } from "@/features/quick-pay/settings-model";
 import { getPrisma } from "@/lib/db/prisma";
 
 export const metadata: Metadata = { title: "Shopping Records" };
@@ -43,11 +44,19 @@ export default async function ShoppingPage({ searchParams }: PageProps<"/shoppin
   const pendingOnly = one(params.pending) === "1";
 
   let data;
+  let defaultAll = false;
+  let customRange: { from: string; to: string } | undefined;
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
     const [platforms, options] = await Promise.all([listPlatforms(db, user.id), getQuickPayOptions(db, user.id)]);
     const active = platforms.find((p) => p.id === one(params.platform)) ?? null;
+    // All time (chosen here, or the page's saved default): every purchase, with no date limit.
+    defaultAll = options.settings.dates.shopping.general === "all";
+    customRange = customDefault(options.settings.dates.shopping);
+    if (!isDate(rawFrom) && !isDate(rawTo) && (one(params.all) === "1" || (defaultAll && !isMonth(rawMonth)))) range = { from: null, to: null };
+    // Custom dates saved as the default, when nothing is chosen here.
+    else if (!isDate(rawFrom) && !isDate(rawTo) && !isMonth(rawMonth) && customRange) range = customRange;
     const list = await listPurchases(db, user.id, { platformId: active?.id ?? null, from: range.from, to: range.to, pendingOnly });
     data = { platforms, options, active, list };
   } catch (error) {
@@ -76,6 +85,8 @@ export default async function ShoppingPage({ searchParams }: PageProps<"/shoppin
         actions={{ addPlatform: addPlatformAction, renamePlatform: renamePlatformAction, removePlatform: removePlatformAction, createPurchase: createPurchaseAction, updatePurchase: updatePurchaseAction, deletePurchase: deletePurchaseAction, saveItems: saveItemsAction }}
         addPerson={addShoppingRecipientAction}
         today={today}
+        defaultAll={defaultAll}
+        defaultRange={customRange}
         now={istTimeOf(nowDate)}
       />
     </>

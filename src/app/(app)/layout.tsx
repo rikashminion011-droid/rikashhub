@@ -6,6 +6,8 @@ import { setOpeningBalanceAction } from "@/features/quick-pay/actions";
 import { resetNavLayoutAction, saveNavLayoutAction } from "@/features/navigation/actions";
 import { DEFAULT_LAYOUT, type NavLayout } from "@/features/navigation/model";
 import { getNavLayout } from "@/features/navigation/server/service";
+import { completeReminderAction, dismissReminderAction, dueRemindersAction, snoozeReminderAction } from "@/features/reminders/actions";
+import { ReminderWatcher } from "@/features/reminders/components/reminder-watcher";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 
@@ -32,6 +34,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <AppShell user={{ name: user.name, email: user.email }} navLayout={navLayout} navActions={{ save: saveNavLayoutAction, reset: resetNavLayoutAction }} headerExtra={balances.length > 0 ? <UpdateBalance key={balances.map((r) => `${r.id}:${r.amountPaise}`).join(",")} rows={balances} setOpeningBalance={setOpeningBalanceAction} /> : null}>
       <ReturnToQuickEntry />
+      <ReminderWatcher due={dueRemindersAction} complete={completeReminderAction} snooze={snoozeReminderAction} dismiss={dismissReminderAction} />
       {children}
     </AppShell>
   );

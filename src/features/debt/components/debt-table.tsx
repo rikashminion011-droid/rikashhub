@@ -36,7 +36,7 @@ function Remaining({ paise }: { paise: number }) {
 /** One row for every person: what they owe from splits, what they have paid, and what remains. */
 export function DebtTable({ summary: full, actions, settings, range, query }: { summary: DebtSummary; actions: DebtActions; settings: DebtSettings; range: { from: string | null; to: string | null; hdfc?: { from: string; to: string } | null }; query: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  // Customized Settings decides who is listed and which columns show.
+  // Settings decides who is listed and which columns show.
   const summary = visibleDebtRows(full, settings);
   const col = settings.columns;
 
@@ -47,8 +47,8 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
         <p className="font-medium">{full.rows.length === 0 ? "No users yet" : "Nobody to show"}</p>
         <p className="max-w-sm text-sm text-muted-foreground">
           {full.rows.length === 0
-            ? "Add the people you split expenses with in Customized Settings. They appear here automatically."
-            : "Everyone is hidden or settled under your Debt settings. Change them in Customized Settings."}
+            ? "Add the people you split expenses with in Settings. They appear here automatically."
+            : "Everyone is hidden or settled under your Debt settings. Change them in Settings."}
         </p>
         <Link href={full.rows.length === 0 ? "/quick-pay/settings?tab=split" : "/quick-pay/settings?tab=debt"} className="mt-1 text-sm font-medium underline underline-offset-4">
           {full.rows.length === 0 ? "Add users" : "Debt settings"}

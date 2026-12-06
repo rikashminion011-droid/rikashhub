@@ -6,7 +6,7 @@ import { PersonChips } from "./person-chips";
 import type { AddResult } from "./inline-add";
 import { formatINR, parseAmountInput } from "@/lib/finance";
 import { cn } from "@/lib/utils";
-import { withPeople, withShareValue, type FormShare, type FormState } from "../entry-state";
+import { sharesLocked, withPeople, withShareValue, type FormShare, type FormState } from "../entry-state";
 import { availablePersons } from "../availability";
 import { nextSwitch } from "../switching";
 import { resolveShares } from "../shares";
@@ -48,10 +48,12 @@ export function SplitControl({
   const nameOf = (id: string) => options.persons.find((p) => p.id === id)?.name ?? "Person";
   const several = form.shares.length > 1;
   const chosenIds = form.shares.map((s) => s.partyId);
-  // People left out of this kind of sharing in Customized Settings are not offered (one already chosen stays).
+  // People left out of this kind of sharing in Settings are not offered (one already chosen stays).
   const people = availablePersons(options, kind, chosenIds);
   const { showPercent, showAmount } = options.settings.split;
   const switchConfig = kind === "DEBT" ? options.settings.switch.debt : options.settings.switch.split;
+  // A preset's people and percentages stay as they are when Settings > Split does not allow changing them by hand.
+  const locked = sharesLocked(form, options.settings);
 
   const totals = amountPaise ? resolveShares(amountPaise, form.shares.map(({ partyId, method, value }) => ({ partyId, method, value }))) : null;
   const edit = (share: FormShare) => (method: "PERCENT" | "FIXED", value: string) => {
@@ -84,6 +86,7 @@ export function SplitControl({
 
   return (
     <div id={`${idPrefix}-field-split`} className="scroll-mt-24 space-y-2">
+      <fieldset disabled={locked} className="contents">
       <div className={chips ? "space-y-2" : "flex items-center gap-2"}>
         <div className="min-w-0 flex-1">{picker}</div>
         {form.shares.length === 1 ? (
@@ -131,6 +134,8 @@ export function SplitControl({
           ))}
         </ul>
       ) : null}
+      </fieldset>
+      {locked ? <p className="text-xs text-muted-foreground">Filled in from a Split preset. Changing the people or percentages by hand is turned off in Settings &gt; Split; untick Split to clear them.</p> : null}
 
       {/* Only said when there is something to say: a mistake, or the total across several people */}
       {errors.split || errors.splitValue || (totals && !totals.ok && form.shares.length > 0) ? (

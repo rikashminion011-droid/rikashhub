@@ -18,7 +18,7 @@ describe("emptyState", () => {
   it("starts empty with the built-in defaults: a Debit, nothing chosen, Split off", () => {
     expect(emptyState(DEFAULT_SETTINGS)).toMatchObject({ amount: "", type: "DEBIT", accountId: null, categoryId: null, splitKind: null, shares: [], creditsAdded: false, shoppingPlatformId: null, creditIds: [] });
   });
-  it("uses the defaults chosen in Customized Settings", () => {
+  it("uses the defaults chosen in Settings", () => {
     const s = settings({
       fields: { ...DEFAULT_SETTINGS.fields, defaults: { type: "CREDIT", bankId: "b1", categoryId: "c1" } },
       split: { ...DEFAULT_SETTINGS.split, enabledByDefault: true, defaultPercent: 25, defaultPartyId: "p1" },

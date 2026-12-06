@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ACCOUNT_ITEM, ALL_NAV_ITEMS, FOOD_ITEMS, NAV_ITEMS, QUICK_PAY_ITEMS, SLEEP_ITEMS } from "@/config/navigation";
+import { ACCOUNT_ITEM, ALL_NAV_ITEMS, FOOD_ITEMS, NAV_ITEMS, PLANNER_ITEMS, QUICK_PAY_ITEMS, SLEEP_ITEMS } from "@/config/navigation";
 
 /**
  * How the side navigator is laid out for a user: headings (sections), which page is in which, what each page is called,
@@ -36,6 +36,7 @@ export const DEFAULT_LAYOUT: NavLayout = {
     { id: "main", title: "", itemIds: NAV_ITEMS.map((i) => i.href) },
     { id: "quick-pay", title: "Quick Pay", itemIds: QUICK_PAY_ITEMS.map((i) => i.href) },
     { id: "food", title: "Food", itemIds: [...FOOD_ITEMS, ...SLEEP_ITEMS].map((i) => i.href) },
+    { id: "planner", title: "Planner", itemIds: PLANNER_ITEMS.map((i) => i.href) },
     { id: "account", title: "Account", itemIds: [ACCOUNT_ITEM.href] },
   ],
   titles: {},
@@ -44,6 +45,8 @@ export const DEFAULT_LAYOUT: NavLayout = {
 
 /** Which built-in section a page belongs to, for putting a page that is missing from a saved layout back. */
 const HOME_SECTION = new Map(DEFAULT_LAYOUT.sections.flatMap((s) => s.itemIds.map((id) => [id, s.id] as const)));
+/** Headings added after layouts were first saved: a saved layout without one gets it (with its pages), above Account. */
+const ADDED_LATER = new Set(["planner"]);
 
 export const layoutSchema = z.object({
   sections: z
@@ -78,7 +81,17 @@ export function normalizeLayout(input: unknown): NavLayout {
 
   for (const item of ALL_NAV_ITEMS) {
     if (placed.has(item.href)) continue;
-    const home = sections.find((s) => s.id === HOME_SECTION.get(item.href)) ?? sections.at(-1)!;
+    const homeId = HOME_SECTION.get(item.href);
+    let home = sections.find((s) => s.id === homeId);
+    // A page added later whose built-in heading this layout does not have yet: the heading is added, above Account.
+    const builtIn = DEFAULT_LAYOUT.sections.find((s) => s.id === homeId);
+    if (!home && builtIn && ADDED_LATER.has(builtIn.id) && !seenSections.has(builtIn.id)) {
+      home = { id: builtIn.id, title: builtIn.title, itemIds: [] };
+      seenSections.add(builtIn.id);
+      const account = sections.findIndex((s) => s.id === "account");
+      sections.splice(account < 0 ? sections.length : account, 0, home);
+    }
+    home ??= sections.at(-1)!;
     home.itemIds.push(item.href);
   }
 

@@ -1,8 +1,17 @@
-/** The pages Customized Settings can configure, and the sections of Quick Entry's settings. Kept out of the client component so server code (the page) can read them. */
+/** The pages Settings can configure, and the sections of Quick Entry's settings. Kept out of the client component so server code (the page) can read them. */
 export const SETTINGS_PAGES = [
   { id: "quick-entry", label: "Quick Entry" },
   { id: "gpay", label: "Transaction History" },
   { id: "food", label: "Food Tracking" },
+  { id: "grocery", label: "Grocery Notes" },
+  { id: "calories", label: "Calories" },
+  { id: "sleep", label: "Sleep Tracker" },
+  { id: "savings", label: "My Savings" },
+  { id: "calendar", label: "My Calendar" },
+  { id: "reminders", label: "Reminders" },
+  { id: "todo", label: "To-Do List" },
+  { id: "planner", label: "Daily Planner" },
+  { id: "habits", label: "Habits" },
   { id: "shopping", label: "Shopping Records" },
   { id: "credit-portal", label: "Credit Portal" },
   { id: "debt", label: "Debt Management" },

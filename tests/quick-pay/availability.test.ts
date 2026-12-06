@@ -8,7 +8,7 @@ const options = {
     { id: "b2", label: "GPay → IDFC", mainName: "GPay", name: "IDFC" },
   ],
   persons: [{ id: "p1", name: "Mukesh" }, { id: "p2", name: "Balan" }],
-  settings: { ...DEFAULT_SETTINGS, banks: { hiddenIds: ["b2"] }, split: { ...DEFAULT_SETTINGS.split, hiddenPersonIds: ["p2"] }, debt: { ...DEFAULT_SETTINGS.debt, hiddenPersonIds: ["p1"] } },
+  settings: { ...DEFAULT_SETTINGS, banks: { ...DEFAULT_SETTINGS.banks, hiddenIds: ["b2"] }, split: { ...DEFAULT_SETTINGS.split, hiddenPersonIds: ["p2"] }, debt: { ...DEFAULT_SETTINGS.debt, hiddenPersonIds: ["p1"] } },
 };
 
 describe("what Quick Entry offers", () => {

@@ -17,7 +17,7 @@ import {
   setKeywordsAction,
 } from "@/features/quick-pay/actions";
 import { SettingsCenter } from "@/features/quick-pay/components/settings-center";
-import { readSettingsTab, type SettingsTab } from "@/features/quick-pay/settings-tabs";
+import { isSettingsPage, readSettingsTab, type SettingsTab } from "@/features/quick-pay/settings-tabs";
 import { addFoodItemAction, deleteFoodItemAction, setMealPriceAction, updateFoodItemAction } from "@/features/food/actions";
 import { getFoodPricing } from "@/features/food/server/service";
 import type { FoodPricing } from "@/features/food/types";
@@ -30,7 +30,7 @@ import type { PersonRow } from "@/features/users/types";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 
-export const metadata: Metadata = { title: "Customized Settings" };
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/quick-pay/settings">) {
   const user = await requireUser();
@@ -52,7 +52,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/quick-p
     console.error("[quick-pay] could not load settings", error);
     return (
       <>
-        <PageHeader title="Customized Settings" />
+        <PageHeader title="Settings" />
         <DatabaseUnavailable />
       </>
     );
@@ -62,7 +62,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/quick-p
     <>
       <div className="mx-auto w-full max-w-3xl">
         <PageHeader
-          title="Customized Settings"
+          title="Settings"
           description="Choose a page, then set it up section by section. Changes apply across the whole app as soon as you save."
           actions={
             <Link href="/quick-pay" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
@@ -73,6 +73,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/quick-p
       </div>
       <SettingsCenter
         initialTab={tab}
+        initialPage={isSettingsPage(params.page) ? params.page : "quick-entry"}
         banks={banks}
         categories={categories}
         creditCategories={creditCategories}

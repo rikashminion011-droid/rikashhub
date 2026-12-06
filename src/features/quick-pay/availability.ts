@@ -4,20 +4,42 @@ import type { BankOption, CategoryOption, PersonOption, QuickPayOptions } from "
 import type { EntryType } from "./validation";
 
 /**
- * What Customized Settings lets Quick Entry offer. Banks and people left out there stay in your lists everywhere else, and one
+ * What Settings lets Quick Entry offer. Banks and people left out there stay in your lists everywhere else, and one
  * that is already chosen on an entry is still shown, so opening an old entry never loses its bank or person.
  */
 
-/** The banks offered in Through dropdowns. `keep` are ids that must stay (the bank already chosen). */
+/**
+ * A list put in a chosen order: the ids in `order` first, in that order, then everything else in its own order. Ids that no
+ * longer exist are skipped, so a removed bank or person never breaks the list.
+ */
+export function inOrder<T extends { id: string }>(items: readonly T[], order: readonly string[] | undefined): T[] {
+  if (!order || order.length === 0) return [...items];
+  const rank = new Map<string, number>();
+  order.forEach((id, i) => !rank.has(id) && rank.set(id, i));
+  return items
+    .map((item, i) => ({ item, i }))
+    .sort((a, b) => (rank.get(a.item.id) ?? order.length + a.i) - (rank.get(b.item.id) ?? order.length + b.i))
+    .map(({ item }) => item);
+}
+
+/** The banks offered in Through dropdowns, in the dropdown order. `keep` are ids that must stay (the bank already chosen). */
 export function visibleBanks(options: Pick<QuickPayOptions, "banks" | "settings">, keep: readonly (string | null)[] = []): BankOption[] {
   const hidden = new Set(options.settings.banks.hiddenIds);
-  return options.banks.filter((b) => !hidden.has(b.id) || keep.includes(b.id));
+  const mains = new Set(options.settings.banks.hiddenMainIds ?? []);
+  return inOrder(options.banks.filter((b) => !(hidden.has(b.id) || (b.mainId && mains.has(b.mainId))) || keep.includes(b.id)), options.settings.banks.order);
+}
+
+/** The payment methods the Quick Switch (⇄ beside Through) moves through, in its own order. */
+export function switchBanks(options: Pick<QuickPayOptions, "banks" | "settings">): BankOption[] {
+  const skipped = new Set(options.settings.banks.switchHiddenIds ?? []);
+  const mains = new Set(options.settings.banks.hiddenMainIds ?? []);
+  return inOrder(options.banks.filter((b) => !skipped.has(b.id) && !(b.mainId && mains.has(b.mainId))), options.settings.banks.switchOrder);
 }
 
 /** The people offered for a Split or a Debt. `keep` are people already chosen. */
 export function availablePersons(options: Pick<QuickPayOptions, "persons" | "settings">, kind: SplitKind, keep: readonly string[] = []): PersonOption[] {
   const hidden = new Set(kind === "DEBT" ? options.settings.debt.hiddenPersonIds : options.settings.split.hiddenPersonIds);
-  return options.persons.filter((p) => !hidden.has(p.id) || keep.includes(p.id));
+  return inOrder(options.persons.filter((p) => !hidden.has(p.id) || keep.includes(p.id)), options.settings.split.order);
 }
 
 /**
@@ -40,9 +62,10 @@ export function sharedCategories(debit: readonly CategoryOption[], credit: reado
 }
 
 /** The categories offered on an entry. A Debit and a Credit share the same list (see `sharedCategories`). */
-export function categoriesFor(options: Pick<QuickPayOptions, "categories" | "creditCategories">, type?: EntryType): CategoryOption[] {
+export function categoriesFor(options: Pick<QuickPayOptions, "categories" | "creditCategories"> & { settings?: Pick<QuickPayOptions["settings"], "categories"> }, type?: EntryType): CategoryOption[] {
   void type;
-  return sharedCategories(options.categories, options.creditCategories);
+  // The order chosen in Settings > Categories (sub-categories stay under their main one).
+  return inOrder(sharedCategories(options.categories, options.creditCategories), options.settings?.categories?.order);
 }
 
 /** The reason keywords that belong to the categories of a Debit, or of a Credit (a word never picks a category of the other kind). */

@@ -8,7 +8,7 @@ import { getPrisma } from "@/lib/db/prisma";
 import { monthBounds } from "@/features/quick-pay/datetime";
 import { parseOpeningBalance } from "@/features/quick-pay/validation";
 import { RateLimiter } from "@/lib/security/rate-limit";
-import { MAX_FOOD_BULK_ROWS, validateFoodBulk, type FoodBulkRowErrors, type FoodBulkRowInput } from "./bulk";
+import { MAX_FOOD_BULK_ROWS, bulkAmountPaise, validateFoodBulk, type FoodBulkRowErrors, type FoodBulkRowInput } from "./bulk";
 import { MEALS, isMeal, validateFoodEntry, type Meal } from "./pricing";
 import {
   addFoodItem,
@@ -95,10 +95,10 @@ export async function saveFoodEntryAction(raw: unknown): Promise<FoodResult<{ en
 const bulkSchema = z.object({
   requestId: id,
   rows: z
-    .array(z.object({ key: z.string().max(64), date: z.string().max(10), time: z.string().max(5), meal: z.string().max(10), notes: z.string().max(2000) }))
+    .array(z.object({ key: z.string().max(64), date: z.string().max(10), time: z.string().max(5), meal: z.string().max(10), notes: z.string().max(2000), amount: z.string().max(20).optional() }))
     .max(MAX_FOOD_BULK_ROWS * 2),
-  /** Saved meals whose text was changed in the sheet. */
-  updates: z.array(z.object({ id, meal: z.string().max(10), notes: z.string().max(2000) })).max(MAX_FOOD_BULK_ROWS * 2).default([]),
+  /** Saved meals whose text or amount was changed in the sheet. An amount is sent only when it was typed by hand. */
+  updates: z.array(z.object({ id, meal: z.string().max(10), notes: z.string().max(2000), amount: z.string().max(20).optional() })).max(MAX_FOOD_BULK_ROWS * 2).default([]),
   /** Saved meals whose box was cleared. */
   deletes: z.array(id).max(MAX_FOOD_BULK_ROWS * 2).default([]),
 });
@@ -115,13 +115,14 @@ export async function saveFoodBulkAction(
     for (const u of updates) {
       const checked = validateFoodEntry({ meal: u.meal, notes: u.notes });
       if (!checked.ok) return { ok: false, error: Object.values(checked.errors)[0] ?? "Check the entry.", rowErrors: {} };
+      if (bulkAmountPaise(u.amount) === null) return { ok: false, error: "Enter the amount like 60 or 60.50.", rowErrors: {} };
     }
     if (creates.rows.length + updates.length + deletes.length === 0) return { ok: false, error: "Nothing was changed.", rowErrors: {} };
 
     const { user, db } = await context();
     const saved = creates.rows.length > 0 ? await createFoodBulk(db, user.id, parsed.data.requestId, creates.rows) : { count: 0, duplicate: false, totalPaise: 0 };
     // Changes to meals that were already saved: the text is changed, or the meal is removed when its box was cleared.
-    for (const u of updates) await updateFoodEntry(db, user.id, { id: u.id, meal: u.meal as Meal, notes: u.notes.trim() });
+    for (const u of updates) await updateFoodEntry(db, user.id, { id: u.id, meal: u.meal as Meal, notes: u.notes.trim(), amountPaise: bulkAmountPaise(u.amount) ?? undefined });
     for (const d of deletes) await deleteFoodEntry(db, user.id, d);
     refresh();
     return { ok: true, ...saved, count: saved.count + updates.length + deletes.length };

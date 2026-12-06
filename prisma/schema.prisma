@@ -221,6 +221,20 @@ model User {
   cartCategories         ShoppingCartCategory[]
   cartItems              ShoppingCartItem[]
   sleepSessions          SleepSession[]
+  groceryItems           GroceryItem[]
+  savingsGoals           SavingsGoal[]
+  savingsGoalEntries     SavingsGoalEntry[]
+  userReminders          UserReminder[]
+  todoTasks              TodoTask[]
+  plannerActivities      PlannerActivity[]
+  habits                 Habit[]
+  habitChecks            HabitCheck[]
+  nutritionFoods         NutritionFood[]
+  calorieEntries         CalorieEntry[]
+  sleepEvents            SleepEvent[]
+  sleepCheckins          SleepCheckin[]
+  foodProfiles           FoodProfile[]
+  foodProfileEntries     FoodProfileEntry[]
   creditPreference       CreditPreference?
   recipientViewPrefs     RecipientViewPref[]
   shoppingPurchases      ShoppingPurchase[]
@@ -1346,4 +1360,367 @@ model RecipientViewPref {
 
   @@unique([userId, partyId])
   @@map("recipient_view_prefs")
+}
+
+/// Grocery Notes: one row for each item on a month's list. Units and statuses are chosen in Settings and kept here by their
+/// stable ids, so renaming one never changes past lists. "Others" keeps the typed detail beside it.
+model GroceryItem {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  /// The month the list is for: "2026-12".
+  month         String
+  /// The serial number on that month's list.
+  position      Int
+  name          String
+  /// Quantity in thousandths (1.5 kg is 1500), so it is kept exactly.
+  quantityMilli Int?
+  unitId        String?
+  unitOther     String?
+  ratePaise     Int?
+  totalPaise    Int       @default(0)
+  notes         String?
+  place         String?
+  statusId      String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt, month])
+  @@map("grocery_items")
+}
+
+/// My Savings: a goal (Bike, Rental Deposit…) with a target. What is saved comes from its manual entries and, when a bank
+/// account is linked, from the matching credits and self transfers into that account (read from the transactions themselves,
+/// so editing or deleting a transaction changes the goal too).
+model SavingsGoal {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @db.Uuid
+  name              String
+  /// A category id from Settings (stable, so renaming a category keeps its goals).
+  categoryId        String?
+  target            Decimal   @db.Decimal(14, 2)
+  /// Money already saved before the goal was added here.
+  openingAmount     Decimal   @default(0) @db.Decimal(14, 2)
+  startDate         DateTime  @db.Date
+  targetDate        DateTime? @db.Date
+  accountId         String?   @db.Uuid
+  /// The share (0–100) of each matching transaction into the linked account that counts for this goal.
+  allocationPercent Decimal   @default(100) @db.Decimal(5, 2)
+  /// "ACTIVE", "PAUSED", "COMPLETED" or "ARCHIVED".
+  status            String    @default("ACTIVE")
+  notes             String?
+  position          Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries SavingsGoalEntry[]
+
+  @@index([userId, deletedAt])
+  @@map("savings_goals")
+}
+
+/// A manual contribution or withdrawal of a savings goal, or ASSIGN: a whole transaction given to one goal (a transaction can
+/// be assigned only once, so it can never count twice).
+model SavingsGoalEntry {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  goalId        String    @db.Uuid
+  /// "CONTRIBUTION", "WITHDRAWAL", "ASSIGN" or "EXCLUDE" (a matching transaction left out of every goal).
+  kind          String
+  amount        Decimal   @default(0) @db.Decimal(14, 2)
+  date          DateTime  @db.Date
+  transactionId String?   @db.Uuid
+  note          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal SavingsGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([userId, goalId, deletedAt])
+  @@map("savings_goal_entries")
+}
+
+/// Reminders you set yourself (the older "reminders" table holds automatic bill alerts).
+model UserReminder {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  title          String
+  description    String?
+  categoryId     String?
+  dueAt          DateTime  @db.Timestamptz(3)
+  remindMe       Boolean   @default(true)
+  /// "NONE", "DAILY", "WEEKLY" or "MONTHLY".
+  repeat         String    @default("NONE")
+  /// "ACTIVE" or "COMPLETED".
+  status         String    @default("ACTIVE")
+  snoozedUntil   DateTime? @db.Timestamptz(3)
+  /// When it last popped up, so one moment is never announced twice.
+  notifiedAt     DateTime? @db.Timestamptz(3)
+  dismissedAt    DateTime? @db.Timestamptz(3)
+  completedAt    DateTime? @db.Timestamptz(3)
+  /// What it is for, when made from another page: "planner", "habit" or "todo", and that record's id.
+  sourceType     String?
+  sourceId       String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt, status, dueAt])
+  @@map("user_reminders")
+}
+
+/// To-Do List: a task on a date.
+model TodoTask {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  title       String
+  categoryId  String?
+  date        DateTime  @db.Date
+  description String?
+  /// "LOW", "MEDIUM" or "HIGH".
+  priority    String    @default("MEDIUM")
+  done        Boolean   @default(false)
+  doneAt      DateTime? @db.Timestamptz(3)
+  /// "HH:mm", optional.
+  dueTime     String?
+  notes       String?
+  position    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planned PlannerActivity?
+
+  @@index([userId, deletedAt, date])
+  @@map("todo_tasks")
+}
+
+/// Daily Planner: an activity on a date, at a time or unscheduled. It can be linked to one To-Do task (their completion stays in step).
+model PlannerActivity {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  title       String
+  categoryId  String?
+  date        DateTime  @db.Date
+  /// "HH:mm"; both empty for an unscheduled activity.
+  startTime   String?
+  endTime     String?
+  priority    String    @default("MEDIUM")
+  description String?
+  location    String?
+  /// "PLANNED", "DONE" or "SKIPPED".
+  status      String    @default("PLANNED")
+  notes       String?
+  todoTaskId  String?   @unique @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  todoTask TodoTask? @relation(fields: [todoTaskId], references: [id], onDelete: SetNull)
+
+  @@index([userId, deletedAt, date])
+  @@map("planner_activities")
+}
+
+/// New Habit: something to do on a schedule.
+model Habit {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  name        String
+  categoryId  String?
+  description String?
+  startDate   DateTime  @db.Date
+  endDate     DateTime? @db.Date
+  /// "DAILY", "WEEKLY", "MONTHLY", "YEARLY" or "CUSTOM" (chosen weekdays).
+  frequency   String    @default("DAILY")
+  /// For CUSTOM: the weekdays (0 Sunday … 6 Saturday).
+  weekdays    Int[]     @default([])
+  /// How many times in each period counts as done.
+  target      Int       @default(1)
+  /// "HH:mm" when a reminder is wanted.
+  reminderTime String?
+  /// "ACTIVE", "COMPLETED" or "ARCHIVED".
+  status      String    @default("ACTIVE")
+  position    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checks HabitCheck[]
+
+  @@index([userId, deletedAt])
+  @@map("habits")
+}
+
+/// One completion of a habit in a period: "2026-12-06" (a day), "2026-W49" (a week), "2026-12" (a month) or "2026" (a year).
+model HabitCheck {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  habitId   String   @db.Uuid
+  periodKey String
+  count     Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@unique([habitId, periodKey])
+  @@index([userId, periodKey])
+  @@map("habit_checks")
+}
+
+/// The Food & Nutrition Library: a food with its nutrition for a basis amount (100 g, 100 ml or one serving).
+model NutritionFood {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  name        String
+  nameKey     String
+  /// The amount the values below are for, in basisUnit ("100" and "g", or "1" and "serving").
+  basisAmount Decimal   @db.Decimal(10, 2)
+  basisUnit   String
+  /// A serving, when one is saved ("1 cup = 240 ml"): its size in basisUnit.
+  servingSize Decimal?  @db.Decimal(10, 2)
+  servingName String?
+  calories    Decimal   @db.Decimal(10, 2)
+  protein     Decimal   @default(0) @db.Decimal(10, 2)
+  carbs       Decimal   @default(0) @db.Decimal(10, 2)
+  fat         Decimal   @default(0) @db.Decimal(10, 2)
+  fibre       Decimal   @default(0) @db.Decimal(10, 2)
+  /// "MANUAL" (typed by you), "VERIFIED" (checked against a label or source) or "RECIPE" (worked out from its ingredients).
+  source      String    @default("MANUAL")
+  /// For a recipe: [{ foodId, amount }] in each ingredient's basis unit.
+  ingredients Json?
+  uses        Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt, nameKey])
+  @@map("nutrition_foods")
+}
+
+/// Calories: one food eaten in a meal session on a date.
+model CalorieEntry {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  date        DateTime  @db.Date
+  /// A meal session id from Settings (Breakfast, Lunch…).
+  sessionId   String
+  foodId      String?   @db.Uuid
+  name        String
+  quantity    Decimal   @db.Decimal(10, 2)
+  unit        String
+  servingSize String?
+  calories    Decimal   @db.Decimal(10, 2)
+  protein     Decimal   @default(0) @db.Decimal(10, 2)
+  carbs       Decimal   @default(0) @db.Decimal(10, 2)
+  fat         Decimal   @default(0) @db.Decimal(10, 2)
+  fibre       Decimal   @default(0) @db.Decimal(10, 2)
+  /// "CALCULATED" (from the library), "ESTIMATED" or "MANUAL" (typed or changed by you).
+  valueSource String    @default("MANUAL")
+  notes       String?
+  /// The Food Entry meal it came from, when reused from there.
+  foodEntryId String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt, date])
+  @@map("calorie_entries")
+}
+
+/// Sleep Tracking: one action pressed (Going to Bed, Fell Asleep, Wake Up…) at a moment. Sessions are worked out from these.
+model SleepEvent {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  /// An action id from Settings.
+  actionId  String
+  at        DateTime  @db.Timestamptz(3)
+  note      String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt, at])
+  @@map("sleep_events")
+}
+
+/// The morning check-in after a sleep: quality, energy, mood and notes for a date.
+model SleepCheckin {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  date      DateTime @db.Date
+  quality   Int?
+  energy    Int?
+  mood      String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("sleep_checkins")
+}
+
+/// A food tracking profile (Pandias Hotel, Office Food, a subscription…), with its own meal types, items, prices and records.
+/// The original Monthly Food Tracking stays as it is and is shown as the built-in profile.
+model FoodProfile {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  name      String
+  /// Meal types, items, prices, keywords and subscription details, checked by the app.
+  config    Json
+  position  Int       @default(0)
+  hidden    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries FoodProfileEntry[]
+
+  @@index([userId, deletedAt])
+  @@map("food_profiles")
+}
+
+/// One meal recorded in a food tracking profile.
+model FoodProfileEntry {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  profileId  String    @db.Uuid
+  /// A meal type id from the profile.
+  mealId     String
+  occurredAt DateTime  @db.Timestamptz(3)
+  notes      String    @default("")
+  amount     Decimal   @db.Decimal(10, 2)
+  /// True when the meal is covered by the profile's subscription (no separate payment).
+  covered    Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile FoodProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([userId, profileId, deletedAt, occurredAt])
+  @@map("food_profile_entries")
 }

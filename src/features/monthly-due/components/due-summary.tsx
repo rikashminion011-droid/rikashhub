@@ -2,62 +2,69 @@
 
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatClock, formatLongDate } from "@/features/quick-pay/date-format";
 import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
 import { formatINR } from "@/lib/finance";
 import { cn } from "@/lib/utils";
-import { computeBalances } from "../model";
+import type { saveSettingsAction } from "@/features/quick-pay/actions";
+import type { DueTicks } from "@/features/quick-pay/settings-model";
+import { billKey, tickedFigures } from "../model";
+
+type SaveTicks = typeof saveSettingsAction;
 import type { DueItem, DueOverview } from "../server/service";
 
 type Key = "myDue" | "bills" | "debt" | "myBalance" | "new";
 type Part = "food" | "hdfc" | "shopping" | "expenses";
 
-const COUNTED_KEY = "rikash.myDue.counted";
-const ALL_COUNTED = { food: true, hdfc: true, shopping: true, expenses: true };
-const COUNTED_EVENT = "rikash-my-due-counted";
+/** Where My Due's ticks used to be kept (this browser only). They are moved to the account once, then this is cleared. */
+const OLD_COUNTED_KEY = "rikash.myDue.counted";
 
-/** Which parts of My Due are ticked, kept in this browser so a refresh does not change them. Storage can be blocked: then all stay ticked. */
-function readCounted(): string {
-  try {
-    return window.localStorage.getItem(COUNTED_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-function subscribeCounted(onChange: () => void) {
-  window.addEventListener(COUNTED_EVENT, onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    window.removeEventListener(COUNTED_EVENT, onChange);
-    window.removeEventListener("storage", onChange);
-  };
-}
-function useCounted(): [Record<Part, boolean>, (part: Part, on: boolean) => void] {
-  const raw = useSyncExternalStore(subscribeCounted, readCounted, () => "");
-  let counted: Record<Part, boolean> = ALL_COUNTED;
-  try {
-    if (raw) counted = { ...ALL_COUNTED, ...(JSON.parse(raw) as Partial<Record<Part, boolean>>) };
-  } catch {
-    counted = ALL_COUNTED;
-  }
-  const set = useCallback((part: Part, on: boolean) => {
+/**
+ * The ticks of Monthly Due, saved to the account: they stay after a refresh, on other devices and after signing in again until
+ * changed. The screen changes at once; the save follows, and a failed save puts the tick back.
+ */
+function useTicks(initial: DueTicks, save: SaveTicks): [DueTicks, (next: DueTicks) => void] {
+  const [ticks, setTicks] = useState(initial);
+  const latest = useRef(initial);
+  const update = useCallback(
+    (next: DueTicks) => {
+      const before = latest.current;
+      latest.current = next;
+      setTicks(next);
+      void save({ section: "dueTicks", value: next }).then(
+        (r) => {
+          if (r.ok || latest.current !== next) return;
+          latest.current = before;
+          setTicks(before);
+          toast.error(`The tick could not be saved. ${r.error}`);
+        },
+        () => {
+          if (latest.current !== next) return;
+          latest.current = before;
+          setTicks(before);
+          toast.error("The tick could not be saved. Check your connection and try again.");
+        },
+      );
+    },
+    [save],
+  );
+  // Ticks kept in this browser by an earlier version are moved to the account once.
+  useEffect(() => {
     try {
-      let current = ALL_COUNTED as Record<Part, boolean>;
-      try {
-        const stored = window.localStorage.getItem(COUNTED_KEY);
-        if (stored) current = { ...ALL_COUNTED, ...(JSON.parse(stored) as Partial<Record<Part, boolean>>) };
-      } catch {
-        /* start from all ticked */
-      }
-      window.localStorage.setItem(COUNTED_KEY, JSON.stringify({ ...current, [part]: on }));
-      window.dispatchEvent(new Event(COUNTED_EVENT));
+      const old = window.localStorage.getItem(OLD_COUNTED_KEY);
+      if (!old) return;
+      window.localStorage.removeItem(OLD_COUNTED_KEY);
+      const parsed = JSON.parse(old) as Partial<DueTicks["myDue"]>;
+      const untouched = Object.values(latest.current.myDue).every(Boolean);
+      if (untouched && Object.values(parsed).some((v) => v === false)) update({ ...latest.current, myDue: { ...latest.current.myDue, ...parsed } });
     } catch {
-      /* storage is not available: the tick simply is not remembered */
+      /* storage is blocked or the old value is unreadable: nothing to move */
     }
-  }, []);
-  return [counted, set];
+  }, [update]);
+  return [ticks, update];
 }
 
 const signed = (paise: number) => (paise < 0 ? `−${formatINR(-paise)}` : formatINR(paise));
@@ -74,9 +81,16 @@ const monthLabel = (month: string) => monthName.format(new Date(`${month}-01T00:
  * to see what it is made of. My monthly bills have their own total. The Debt Amount is what the chosen recipients still owe;
  * My Balance is Debt Amount - My monthly bills - My Due; New Balance is the total of Update Balance + My Balance.
  */
-export function DueSummary({ o, periodQuery }: { o: DueOverview; periodQuery: string }) {
+export function DueSummary({ o, periodQuery, ticks: savedTicks, saveTicks }: { o: DueOverview; periodQuery: string; ticks: DueTicks; saveTicks: SaveTicks }) {
   const [open, setOpen] = useState<Key | null>("myDue");
-  const [counted, setCounted] = useCounted();
+  const [ticks, setTicks] = useTicks(savedTicks, saveTicks);
+  const counted = ticks.myDue;
+  const setCounted = (part: Part, on: boolean) => setTicks({ ...ticks, myDue: { ...ticks.myDue, [part]: on } });
+  const billOn = (r: { month: string; name: string }) => !ticks.billsOff.includes(billKey(r));
+  const setBill = (r: { month: string; name: string }, on: boolean) => setTicks({ ...ticks, billsOff: on ? ticks.billsOff.filter((k) => k !== billKey(r)) : [...new Set([...ticks.billsOff, billKey(r)])] });
+  const debtOn = (partyId: string) => !ticks.debtOff.includes(partyId);
+  const setDebt = (partyId: string, on: boolean) => setTicks({ ...ticks, debtOff: on ? ticks.debtOff.filter((k) => k !== partyId) : [...new Set([...ticks.debtOff, partyId])] });
+  const setBalance = (term: keyof DueTicks["balance"], on: boolean) => setTicks({ ...ticks, balance: { ...ticks.balance, [term]: on } });
   const [shown, setShown] = useState<Record<Part, boolean>>({ food: false, hdfc: false, shopping: false, expenses: false });
   const toggle = (k: Key) => setOpen((cur) => (cur === k ? null : k));
 
@@ -86,14 +100,13 @@ export function DueSummary({ o, periodQuery }: { o: DueOverview; periodQuery: st
     { key: "shopping", title: "Shopping Records", totalPaise: o.shopping.totalPaise, link: { href: "/shopping", label: "Open Shopping Records" } },
     { key: "expenses", title: "My other expenses", totalPaise: o.expenses.totalPaise },
   ];
-  const myDue = parts.reduce((s, p) => s + (counted[p.key] ? p.totalPaise : 0), 0);
-  const { myBalancePaise, newBalancePaise } = computeBalances({ debtPaise: o.debtAmountPaise, billsPaise: o.bills.totalPaise, myDuePaise: myDue, oldPaise: o.updateBalance.totalPaise });
+  const { myDuePaise: myDue, billsPaise, debtPaise, myBalancePaise, newBalancePaise } = tickedFigures(o, ticks);
 
   const cards: { key: Key; label: string; value: string; note: string; tone?: string }[] = [
     { key: "myDue", label: "My Due", value: formatINR(myDue), note: "Ticked: Food, HDFC statement, Shopping, My other expenses" },
-    { key: "bills", label: "My monthly bills", value: formatINR(o.bills.totalPaise), note: "Bills of the months in this period" },
-    { key: "debt", label: "Debt Amount", value: formatINR(o.debtAmountPaise), note: "Remaining, from the recipients chosen in Debt Management" },
-    { key: "myBalance", label: "My Balance", value: signed(myBalancePaise), note: "Debt Amount − My monthly bills − My Due", tone: myBalancePaise < 0 ? "text-destructive" : undefined },
+    { key: "bills", label: "My monthly bills", value: formatINR(billsPaise), note: "Ticked bills of the months in this period" },
+    { key: "debt", label: "Debt Amount", value: formatINR(debtPaise), note: "Remaining, from the ticked recipients chosen in Debt Management" },
+    { key: "myBalance", label: "My Balance", value: signed(myBalancePaise), note: "Ticked: Debt Amount − My monthly bills − My Due", tone: myBalancePaise < 0 ? "text-destructive" : undefined },
     { key: "new", label: "New Balance", value: signed(newBalancePaise), note: "Total of Update Balance + My Balance", tone: newBalancePaise < 0 ? "text-destructive" : undefined },
   ];
 
@@ -174,10 +187,10 @@ export function DueSummary({ o, periodQuery }: { o: DueOverview; periodQuery: st
       {open === "bills" ? (
         <div className="space-y-2 rounded-xl border bg-card p-4">
           <h2 className="text-sm font-semibold">My monthly bills</h2>
-          <MonthRows rows={o.bills.rows} />
+          <MonthRows rows={o.bills.rows} isOn={billOn} onToggle={setBill} />
           <p className="flex justify-between gap-4 pt-1 text-sm font-semibold tabular-nums">
-            <span>Total</span>
-            <span>{formatINR(o.bills.totalPaise)}</span>
+            <span>Total (ticked)</span>
+            <span>{formatINR(billsPaise)}</span>
           </p>
         </div>
       ) : null}
@@ -196,26 +209,31 @@ export function DueSummary({ o, periodQuery }: { o: DueOverview; periodQuery: st
             <table className="w-full max-w-md text-sm">
               <thead className="text-xs text-muted-foreground">
                 <tr className="border-b">
+                  <th scope="col" className="w-8 py-2 pr-1 text-left font-medium"><span className="sr-only">Counted</span></th>
                   <th scope="col" className="py-2 pr-3 text-left font-medium">Recipient</th>
                   <th scope="col" className="py-2 pl-3 text-right font-medium">Remaining</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {o.debt.people.map((p) => (
-                  <tr key={p.partyId}>
+                  <tr key={p.partyId} className={cn(!debtOn(p.partyId) && "text-muted-foreground")}>
+                    <td className="py-2 pr-1">
+                      <Checkbox checked={debtOn(p.partyId)} onCheckedChange={(on) => setDebt(p.partyId, on === true)} aria-label={`Count ${p.name} in the Debt Amount`} />
+                    </td>
                     <td className="py-2 pr-3">
                       <Link href={`/debt/${p.partyId}${periodQuery}`} className="font-medium underline-offset-4 hover:underline">
                         {p.name}
                       </Link>
                     </td>
-                    <td className="py-2 pl-3 text-right font-medium tabular-nums">{signed(p.remainingPaise)}</td>
+                    <td className={cn("py-2 pl-3 text-right font-medium tabular-nums", !debtOn(p.partyId) && "line-through")}>{signed(p.remainingPaise)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="border-t font-semibold">
-                  <td className="py-2 pr-3">Total remaining</td>
-                  <td className="py-2 pl-3 text-right tabular-nums">{signed(o.debt.remainingPaise)}</td>
+                  <td />
+                  <td className="py-2 pr-3">Debt Amount (ticked)</td>
+                  <td className="py-2 pl-3 text-right tabular-nums">{signed(debtPaise)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -226,15 +244,18 @@ export function DueSummary({ o, periodQuery }: { o: DueOverview; periodQuery: st
       {open === "myBalance" ? (
         <div className="max-w-md space-y-1 rounded-xl border bg-card p-4 text-sm">
           <h2 className="text-sm font-semibold">My Balance</h2>
-          {[
-            ["Debt Amount", formatINR(o.debtAmountPaise)],
-            ["− My monthly bills", formatINR(o.bills.totalPaise)],
-            ["− My Due", formatINR(myDue)],
-          ].map(([label, value]) => (
-            <p key={label} className="flex justify-between gap-4 tabular-nums">
-              <span className="text-muted-foreground">{label}</span>
-              <span>{value}</span>
-            </p>
+          {(
+            [
+              ["debt", "Debt Amount", formatINR(debtPaise)],
+              ["bills", "− My monthly bills", formatINR(billsPaise)],
+              ["myDue", "− My Due", formatINR(myDue)],
+            ] as const
+          ).map(([term, label, value]) => (
+            <label key={term} className="flex cursor-pointer items-center gap-3 tabular-nums">
+              <Checkbox checked={ticks.balance[term]} onCheckedChange={(on) => setBalance(term, on === true)} aria-label={`Count ${label.replace("− ", "")} in My Balance`} />
+              <span className="flex-1 text-muted-foreground">{label}</span>
+              <span className={cn(!ticks.balance[term] && "text-muted-foreground line-through")}>{value}</span>
+            </label>
           ))}
           <p className="flex justify-between gap-4 border-t pt-1 font-semibold tabular-nums">
             <span>My Balance</span>
@@ -272,19 +293,25 @@ export function DueSummary({ o, periodQuery }: { o: DueOverview; periodQuery: st
   );
 }
 
-/** Named amounts with the month each belongs to. */
-function MonthRows({ rows }: { rows: { id: string; name: string; amountPaise: number; month: string }[] }) {
+/** Named amounts with the month each belongs to. With isOn and onToggle, each row has a tick and an unticked row is struck out. */
+function MonthRows({ rows, isOn, onToggle }: { rows: { id: string; name: string; amountPaise: number; month: string }[]; isOn?: (row: { month: string; name: string }) => boolean; onToggle?: (row: { month: string; name: string }, on: boolean) => void }) {
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">Nothing for the months in this period.</p>;
   return (
     <ul className="divide-y rounded-lg border text-sm">
-      {rows.map((r) => (
-        <li key={r.id} className="flex items-center justify-between gap-3 px-3 py-1.5">
-          <span className="min-w-0 break-words">
-            {r.name} <span className="text-xs text-muted-foreground">· {monthLabel(r.month)}</span>
-          </span>
-          <span className="shrink-0 font-medium tabular-nums">{formatINR(r.amountPaise)}</span>
-        </li>
-      ))}
+      {rows.map((r) => {
+        const on = isOn ? isOn(r) : true;
+        return (
+          <li key={r.id} className={cn("flex items-center justify-between gap-3 px-3 py-1.5", !on && "text-muted-foreground")}>
+            <span className="flex min-w-0 items-center gap-3">
+              {onToggle ? <Checkbox checked={on} onCheckedChange={(v) => onToggle(r, v === true)} aria-label={`Count ${r.name} (${monthLabel(r.month)}) in My monthly bills`} /> : null}
+              <span className="min-w-0 break-words">
+                {r.name} <span className="text-xs text-muted-foreground">· {monthLabel(r.month)}</span>
+              </span>
+            </span>
+            <span className={cn("shrink-0 font-medium tabular-nums", !on && "line-through")}>{formatINR(r.amountPaise)}</span>
+          </li>
+        );
+      })}
     </ul>
   );
 }

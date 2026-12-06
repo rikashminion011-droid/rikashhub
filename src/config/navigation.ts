@@ -1,4 +1,11 @@
 import {
+  Bell,
+  Soup,
+  CalendarDays,
+  CalendarRange,
+  Flame,
+  ListTodo,
+  Sprout,
   CalendarClock,
   CreditCard,
   Flag,
@@ -7,6 +14,7 @@ import {
   LayoutDashboard,
   PiggyBank,
   ShoppingBag,
+  ShoppingBasket,
   ShoppingCart,
   History,
   Landmark,
@@ -91,15 +99,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     ],
   },
   {
-    title: "Savings",
+    title: "My Savings",
     href: "/savings",
     icon: PiggyBank,
-    description: "Savings accounts, deposits and growth.",
-    planned: [
-      "Multiple savings accounts and an emergency fund",
-      "Deposits, withdrawals and interest",
-      "Savings growth, linked to your milestones",
-    ],
+    description: "Savings goals linked to your bank accounts, counted automatically from the money that comes in.",
+    planned: [],
   },
 ];
 
@@ -134,7 +138,7 @@ export const QUICK_PAY_ITEMS: readonly NavItem[] = [
     planned: [],
   },
   {
-    title: "Customized Settings",
+    title: "Settings",
     href: "/quick-pay/settings",
     icon: Settings2,
     description: "Users, banks, categories, fields, Split and Credits Added in one place.",
@@ -151,6 +155,27 @@ export const FOOD_ITEMS: readonly NavItem[] = [
     description: "Meals saved from Quick Entry, day by day, with prices and Meal Records.",
     planned: [],
   },
+  {
+    title: "Food Profiles",
+    href: "/food-profiles",
+    icon: Soup,
+    description: "Other places you eat (a hotel, office food, a tiffin subscription), each with its own meals and prices.",
+    planned: [],
+  },
+  {
+    title: "Grocery Notes",
+    href: "/grocery",
+    icon: ShoppingBasket,
+    description: "Each month's grocery list: quantities, rates, where to buy and what is bought.",
+    planned: [],
+  },
+  {
+    title: "Calories",
+    href: "/calories",
+    icon: Flame,
+    description: "Calories and nutrition by meal, from your own food library, with daily totals and targets.",
+    planned: [],
+  },
 ];
 
 /** Sleep Tracker, in its own group beside Monthly Food Tracking. */
@@ -164,6 +189,15 @@ export const SLEEP_ITEMS: readonly NavItem[] = [
   },
 ];
 
+/** Planning pages, in their own group. */
+export const PLANNER_ITEMS: readonly NavItem[] = [
+  { title: "My Calendar", href: "/calendar", icon: CalendarRange, description: "Everything with a date in one calendar: reminders, tasks, plans, habits, meals, sleep, savings and bills.", planned: [] },
+  { title: "Daily Planner", href: "/planner", icon: CalendarDays, description: "Plan each day on a timeline, with your tasks and reminders beside it.", planned: [] },
+  { title: "To-Do List", href: "/todo", icon: ListTodo, description: "Tasks as sticky notes, by date, priority and category.", planned: [] },
+  { title: "Reminders", href: "/reminders", icon: Bell, description: "Reminders that pop up on time, with snooze and repeats.", planned: [] },
+  { title: "Habits", href: "/habits", icon: Sprout, description: "Habits on a grid, with streaks and completion rates.", planned: [] },
+];
+
 /** Shown below the modules, under "Account". */
 export const ACCOUNT_ITEM: NavItem = {
   title: "User",
@@ -174,7 +208,7 @@ export const ACCOUNT_ITEM: NavItem = {
 };
 
 /** Every page that can appear in the side navigator, in its built-in order. The page address is its identity. */
-export const ALL_NAV_ITEMS: readonly NavItem[] = [...NAV_ITEMS, ...QUICK_PAY_ITEMS, ...FOOD_ITEMS, ...SLEEP_ITEMS, ACCOUNT_ITEM];
+export const ALL_NAV_ITEMS: readonly NavItem[] = [...NAV_ITEMS, ...QUICK_PAY_ITEMS, ...FOOD_ITEMS, ...SLEEP_ITEMS, ...PLANNER_ITEMS, ACCOUNT_ITEM];
 const ALL_ITEMS = ALL_NAV_ITEMS;
 
 /** The item for a path. When several match (/quick-pay and /quick-pay/transactions) the most specific one wins. */

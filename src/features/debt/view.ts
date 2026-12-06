@@ -2,7 +2,7 @@ import type { DebtSettings } from "@/features/quick-pay/settings-model";
 import type { DebtRow, DebtSummary } from "./types";
 
 /**
- * What the Debt Management page shows, following Customized Settings: people left out there are not listed, and (when asked)
+ * What the Debt Management page shows, following Settings: people left out there are not listed, and (when asked)
  * so are people who are settled. The totals are worked out again from the people who are listed.
  */
 /** Adds up a list of rows into a summary. Pure, so the page and the server share it. */

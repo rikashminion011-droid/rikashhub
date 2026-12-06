@@ -38,8 +38,8 @@ export async function getBankTree(db: PrismaClient, userId: string): Promise<Ban
 export function bankOptionsFrom(tree: readonly BankTreeNode[]): BankOption[] {
   return tree.flatMap((main) =>
     main.accounts.length === 0
-      ? [{ id: main.id, label: main.name, mainName: main.name, name: main.name }]
-      : main.accounts.map((a) => ({ id: a.id, label: arrow(main.name, a.name), mainName: main.name, name: a.name })),
+      ? [{ id: main.id, label: main.name, mainName: main.name, mainId: main.id, name: main.name }]
+      : main.accounts.map((a) => ({ id: a.id, label: arrow(main.name, a.name), mainName: main.name, mainId: main.id, name: a.name })),
   );
 }
 

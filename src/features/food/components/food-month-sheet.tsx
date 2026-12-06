@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { ColumnFilter } from "@/features/quick-pay/components/column-filter";
 import { formatLongDate } from "@/features/quick-pay/date-format";
 import { istDateOf, monthBounds } from "@/features/quick-pay/datetime";
+import { parseAmountInput } from "@/lib/finance/money";
 import { cn } from "@/lib/utils";
 import type { getFoodMonthAction, saveFoodBulkAction } from "../actions";
 import { datesBetween, formatRupeesPlain } from "../grid";
@@ -29,6 +30,10 @@ interface SheetRow {
   /** The saved meals this box was filled from (none for a box that is new), and the text they gave. */
   ids: Record<Meal, string[]>;
   orig: Record<Meal, string>;
+  /** An amount typed by hand for the box (null: worked out from the prices, or the saved amount while the text is unchanged). */
+  amt: Record<Meal, string | null>;
+  /** What the saved meals of the box add up to, in paise. */
+  saved: Record<Meal, number>;
 }
 
 const NO_ROWS: SheetRow[] = [];
@@ -44,7 +49,7 @@ const monthRows = (month: string, entries: readonly FoodEntryRow[]): SheetRow[] 
     byCell.set(key, [...(byCell.get(key) ?? []), e]);
   }
   return datesBetween(b.from, b.to).map((date) => {
-    const row: SheetRow = { key: `${month}:${date}`, date, extra: false, cells: blank(""), ids: blank<string[]>([]), orig: blank("") };
+    const row: SheetRow = { key: `${month}:${date}`, date, extra: false, cells: blank(""), ids: blank<string[]>([]), orig: blank(""), amt: blank<string | null>(null), saved: blank(0) };
     for (const m of MEALS) {
       const found = (byCell.get(`${date}:${m}`) ?? []).sort((x, y) => x.occurredAt.localeCompare(y.occurredAt));
       if (found.length === 0) continue;
@@ -52,6 +57,7 @@ const monthRows = (month: string, entries: readonly FoodEntryRow[]): SheetRow[] 
       row.cells[m] = text;
       row.orig[m] = text;
       row.ids[m] = found.map((e) => e.id);
+      row.saved[m] = found.reduce((s, e) => s + e.amountPaise, 0);
     }
     return row;
   });
@@ -100,7 +106,14 @@ export function FoodMonthSheet({
   const rows = sheets[month] ?? NO_ROWS;
   const prices = useMemo(() => Object.fromEntries(MEALS.map((m) => [m, new Map(pricing.meals[m].items.map((i) => [foodKey(i.name), i.pricePaise]))])) as Record<Meal, Map<string, number>>, [pricing]);
   const cost = (meal: Meal, text: string) => (text.trim() ? priceNotes(text, prices[meal], pricing.meals[meal].defaultPaise).totalPaise : 0);
-  const rowTotal = (r: SheetRow) => MEALS.reduce((s, m) => s + (foodKey(r.cells[m]) === "nil" ? 0 : cost(m, r.cells[m])), 0);
+  /** The amount a box stands for: Nil is zero, a typed amount wins, a saved box keeps its saved amount until its text changes. */
+  const amountOf = (r: SheetRow, m: Meal) => {
+    if (!r.cells[m].trim() || foodKey(r.cells[m]) === "nil") return 0;
+    if (r.amt[m] !== null) return parseAmountInput(r.amt[m]!) ?? 0;
+    if (r.ids[m].length > 0 && r.cells[m].trim() === r.orig[m].trim()) return r.saved[m];
+    return cost(m, r.cells[m]);
+  };
+  const rowTotal = (r: SheetRow) => MEALS.reduce((s, m) => s + amountOf(r, m), 0);
   const monthTotal = rows.reduce((s, r) => s + rowTotal(r), 0);
   const filledCount = Object.values(sheets).flat().reduce((n, r) => n + MEALS.filter((m) => r.cells[m].trim()).length, 0);
 
@@ -123,6 +136,11 @@ export function FoodMonthSheet({
   const edit = (key: string, meal: Meal, text: string) => {
     setError(null);
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, cells: { ...r.cells, [meal]: text } } : r)));
+  };
+  /** An amount typed by hand; clearing the box goes back to the worked-out (or saved) amount. */
+  const editAmount = (key: string, meal: Meal, text: string) => {
+    setError(null);
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, amt: { ...r.amt, [meal]: text.trim() === "" ? null : text } } : r)));
   };
 
   async function chooseMonth(next: string) {
@@ -166,21 +184,24 @@ export function FoodMonthSheet({
   async function save() {
     if (saving) return;
     setError(null);
-    const creates: { key: string; date: string; time: string; meal: Meal; notes: string }[] = [];
-    const updates: { id: string; meal: Meal; notes: string }[] = [];
+    const creates: { key: string; date: string; time: string; meal: Meal; notes: string; amount?: string }[] = [];
+    const updates: { id: string; meal: Meal; notes: string; amount?: string }[] = [];
     const deletes: string[] = [];
     for (const r of Object.values(sheets).flat()) {
       for (const m of MEALS) {
         const text = r.cells[m].trim();
         const ids = r.ids[m];
+        const typed = r.amt[m] !== null && text !== "" && foodKey(text) !== "nil" ? r.amt[m]!.trim() : null;
+        if (typed !== null && parseAmountInput(typed) === null) return setError(`Check the amount of ${MEAL_LABEL[m]} on ${formatLongDate(r.date)}: enter it like 60 or 60.50.`);
+        const amount = typed !== null ? { amount: typed } : {};
         if (ids.length === 0) {
-          if (text) creates.push({ key: `${r.key}:${m}`, date: r.date, time: r.date === today && MEAL_TIME[m] > nowTime ? nowTime : MEAL_TIME[m], meal: m, notes: text });
-        } else if (text !== r.orig[m].trim()) {
-          if (text === "") deletes.push(...ids);
-          else {
-            updates.push({ id: ids[0]!, meal: m, notes: text });
-            deletes.push(...ids.slice(1));
-          }
+          if (text) creates.push({ key: `${r.key}:${m}`, date: r.date, time: r.date === today && MEAL_TIME[m] > nowTime ? nowTime : MEAL_TIME[m], meal: m, notes: text, ...amount });
+        } else if (text === "") {
+          if (r.orig[m].trim() !== "") deletes.push(...ids);
+        } else if (text !== r.orig[m].trim() || (typed !== null && parseAmountInput(typed) !== r.saved[m])) {
+          // The text changed, or only the amount: either way the first saved meal of the box carries it and the others go.
+          updates.push({ id: ids[0]!, meal: m, notes: text, ...amount });
+          deletes.push(...ids.slice(1));
         }
       }
     }
@@ -301,7 +322,26 @@ export function FoodMonthSheet({
                             onKeyDown={(e) => onKeyDown(e, ri, ci)}
                             className={cn("h-9 text-base sm:text-sm", nil && "font-extrabold")}
                           />
-                          {r.cells[m].trim() && !nil ? <p className="px-1 pt-0.5 text-[11px] text-muted-foreground tabular-nums">{formatRupeesPlain(cost(m, r.cells[m]))}</p> : null}
+                          {r.cells[m].trim() && !nil ? (
+                            <label className="mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+                              <span aria-hidden>₹</span>
+                              <input
+                                inputMode="decimal"
+                                autoComplete="off"
+                                disabled={future}
+                                aria-label={`Amount of ${MEAL_LABEL[m]} on ${formatLongDate(r.date)}`}
+                                title="Type an amount to change it; clear it to use the price from Customize"
+                                value={r.amt[m] ?? String(amountOf(r, m) / 100)}
+                                onChange={(e) => editAmount(r.key, m, e.target.value)}
+                                onFocus={(e) => e.currentTarget.select()}
+                                className={cn(
+                                  "h-6 w-20 rounded border border-transparent bg-transparent px-1 text-[12px] tabular-nums outline-none hover:border-input focus-visible:border-ring focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/40",
+                                  r.amt[m] !== null && "border-input bg-background font-semibold text-foreground",
+                                )}
+                              />
+                              {r.amt[m] !== null ? <span className="text-primary">edited</span> : null}
+                            </label>
+                          ) : null}
                         </td>
                       );
                     })}
@@ -318,11 +358,11 @@ export function FoodMonthSheet({
         <Button
           type="button"
           variant="outline"
-          onClick={() => setRows((rs) => [...rs, { key: `${month}:extra:${crypto.randomUUID()}`, date: rs.at(-1)?.date && rs.at(-1)!.date <= today ? rs.at(-1)!.date : today, extra: true, cells: blank(""), ids: blank<string[]>([]), orig: blank("") }])}
+          onClick={() => setRows((rs) => [...rs, { key: `${month}:extra:${crypto.randomUUID()}`, date: rs.at(-1)?.date && rs.at(-1)!.date <= today ? rs.at(-1)!.date : today, extra: true, cells: blank(""), ids: blank<string[]>([]), orig: blank(""), amt: blank<string | null>(null), saved: blank(0) }])}
         >
           <Plus /> Add row
         </Button>
-        <p className="text-xs text-muted-foreground">What is already saved is shown: change it, or clear a box to remove that meal. Type Nil for a meal that was not eaten. Prices come from Customize.</p>
+        <p className="text-xs text-muted-foreground">What is already saved is shown: change it, or clear a box to remove that meal. Type Nil for a meal that was not eaten. Prices come from Customize; type in the ₹ box under a meal to change its amount.</p>
       </div>
 
       {error ? (

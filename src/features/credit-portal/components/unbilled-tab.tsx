@@ -35,6 +35,8 @@ export function UnbilledTab({
   addPerson,
   today,
   defaultRange,
+  defaultAll,
+  defaultLabel,
   exportHref,
 }: {
   portalId: string;
@@ -45,6 +47,10 @@ export function UnbilledTab({
   today: string;
   /** The period shown when none is chosen (HDFC: the 16th to the 15th). Without one, the current month. */
   defaultRange?: { from: string; to: string };
+  /** The page opens on All time (Settings > Default dates). */
+  defaultAll?: boolean;
+  /** What resetting the dates goes back to, when it is not the billing cycle. */
+  defaultLabel?: string;
   exportHref: string;
 }) {
   const router = useRouter();
@@ -84,7 +90,7 @@ export function UnbilledTab({
 
   return (
     <div className="space-y-4">
-      <PeriodFilter today={today} defaultRange={defaultRange}>
+      <PeriodFilter today={today} defaultRange={defaultRange} defaultAll={defaultAll} defaultLabel={defaultLabel}>
         <Button type="button" variant="outline" onClick={() => setSheet(true)}>
           <FilePlus2 /> Add Bulk
         </Button>

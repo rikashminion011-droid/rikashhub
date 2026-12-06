@@ -12,7 +12,7 @@ import {
   type SettingsSection,
 } from "../settings-model";
 
-/** Saved Customized Settings (labels and defaults, Split, Credits Added) and the keywords that pick categories. */
+/** Saved Settings (labels and defaults, Split, Credits Added) and the keywords that pick categories. */
 
 /**
  * The saved settings. For Transaction History, each section that was customized there is used; every other section follows

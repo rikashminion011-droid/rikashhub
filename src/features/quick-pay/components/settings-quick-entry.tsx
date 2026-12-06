@@ -4,8 +4,10 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CascadingSelect } from "@/components/shared/cascading-select";
 import { SortableList } from "@/components/shared/sortable-list";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
+import { inOrder } from "../availability";
 import { groupBanks, groupCategories } from "../cascade";
 import {
   DEBT_COLUMNS,
@@ -72,44 +74,92 @@ export function DefaultChoice({
 /** The banks you can pick (a main file without accounts, or each account under one), in list order. */
 export const bankLeaves = (banks: readonly BankOption[]) => banks;
 
+/**
+ * Every payment method (bank and the accounts under it, such as GPay → Canara, HDFC, IDFC, DBS) with two separate ticks: shown in
+ * the Through dropdown, and used by the Quick Switch (⇄). Each list has its own order. Unticking both hides a method without
+ * deleting it: it stays in your list, in balances and on past entries.
+ */
 export function BankVisibilitySection({ target = "Quick Entry", settings, banks, actions, onSaved }: { target?: string; settings: BanksSettings; banks: readonly BankOption[]; actions: SettingsFormActions; onSaved: OnSaved }) {
   const { draft, setDraft, saving, error, dirty, save, reset } = useSection("banks", settings, actions, onSaved);
   const hidden = new Set(draft.hiddenIds);
+  const skipped = new Set(draft.switchHiddenIds);
   const groups = useMemo(() => {
     const map = new Map<string, BankOption[]>();
     for (const b of banks) map.set(b.mainName, [...(map.get(b.mainName) ?? []), b]);
     return [...map.entries()];
   }, [banks]);
+  const mainsOff = new Set(draft.hiddenMainIds);
+  const toggle = (list: string[], id: string, on: boolean) => (on ? list.filter((x) => x !== id) : [...list, id]);
+  const mainOff = (b: BankOption) => Boolean(b.mainId && mainsOff.has(b.mainId));
+  const dropdown = inOrder(banks.filter((b) => !hidden.has(b.id) && !mainOff(b)), draft.order);
+  const quick = inOrder(banks.filter((b) => !skipped.has(b.id) && !mainOff(b)), draft.switchOrder);
+  const everything = (on: boolean) => setDraft({ ...draft, hiddenIds: on ? [] : banks.map((b) => b.id), switchHiddenIds: on ? [] : banks.map((b) => b.id), hiddenMainIds: on ? [] : [...new Set(banks.flatMap((b) => (b.mainId ? [b.mainId] : [])))] });
 
   return (
     <SectionCard
-      title={`Banks shown in ${target}`}
-      description={`Untick a bank to leave it out of the Through dropdowns in ${target}${target === "Quick Entry" ? " and Self Transfer" : ""}. It stays in your list, in balances and on past entries.`}
+      title={`Payment methods in ${target}`}
+      description={`Choose which payment methods appear in the Through dropdown${target === "Quick Entry" ? " (and Self Transfer)" : ""} and which ones the Quick Switch (⇄) moves through, and put each in its own order. Untick both to hide a method without deleting it. The default payment method is chosen above.`}
       footer={<SaveBar dirty={dirty} saving={saving} error={error} onSave={save} onReset={reset} />}
     >
       {banks.length === 0 ? (
         <p className="text-sm text-muted-foreground">Add a bank above first.</p>
       ) : (
-        <div className="space-y-4">
-          {groups.map(([main, list]) => (
-            <div key={main} className="space-y-1.5">
-              <p className="text-xs font-semibold text-muted-foreground uppercase">{main}</p>
-              <ul className="flex flex-wrap gap-x-6 gap-y-2">
-                {list.map((bank) => (
-                  <li key={bank.id}>
-                    <label className="flex cursor-pointer items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={!hidden.has(bank.id)}
-                        onCheckedChange={(v) => setDraft({ ...draft, hiddenIds: v === true ? draft.hiddenIds.filter((id) => id !== bank.id) : [...draft.hiddenIds, bank.id] })}
-                      />
-                      {bank.name}
-                    </label>
-                  </li>
-                ))}
-              </ul>
+        <>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => everything(true)}>
+              Select All
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => everything(false)}>
+              Deselect All
+            </Button>
+          </div>
+          <div className="space-y-4">
+            {groups.map(([main, list]) => {
+              const mainId = list[0]?.mainId;
+              const folder = mainId && list.length > 0 && !(list.length === 1 && list[0]!.id === mainId);
+              return (
+              <div key={main} className="space-y-1.5">
+                {folder ? (
+                  <label className="flex w-fit cursor-pointer items-center gap-2 text-xs font-semibold text-muted-foreground uppercase">
+                    <Checkbox aria-label={`Show the ${main} folder in ${target}`} checked={!mainsOff.has(mainId)} onCheckedChange={(v) => setDraft({ ...draft, hiddenMainIds: toggle(draft.hiddenMainIds, mainId, v === true) })} />
+                    {main}
+                    {mainsOff.has(mainId) ? <span className="font-normal normal-case">(hidden: its accounts are not offered)</span> : null}
+                  </label>
+                ) : (
+                  <p className="text-xs font-semibold text-muted-foreground uppercase">{main}</p>
+                )}
+                <ul className="divide-y rounded-xl border">
+                  {list.map((bank) => (
+                    <li key={bank.id} className="flex flex-wrap items-center gap-x-6 gap-y-1 px-3 py-2">
+                      <span className={cn("min-w-24 flex-1 text-sm font-medium", hidden.has(bank.id) && skipped.has(bank.id) && "text-muted-foreground line-through")}>{bank.name}</span>
+                      <label className="flex cursor-pointer items-center gap-2 text-sm">
+                        <Checkbox aria-label={`Show ${bank.label} in the Payment Method dropdown`} checked={!hidden.has(bank.id)} onCheckedChange={(v) => setDraft({ ...draft, hiddenIds: toggle(draft.hiddenIds, bank.id, v === true) })} />
+                        Show in Payment Method Dropdown
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-2 text-sm">
+                        <Checkbox aria-label={`Show ${bank.label} in Quick Switch`} checked={!skipped.has(bank.id)} onCheckedChange={(v) => setDraft({ ...draft, switchHiddenIds: toggle(draft.switchHiddenIds, bank.id, v === true) })} />
+                        Show in Quick Switch
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">Dropdown order</p>
+              <SortableList items={dropdown.map((b) => ({ id: b.id, label: b.label }))} onChange={(order) => setDraft({ ...draft, order })} emptyText="Nothing is shown in the dropdown." />
             </div>
-          ))}
-        </div>
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">Quick Switch order</p>
+              <SortableList items={quick.map((b) => ({ id: b.id, label: b.label }))} onChange={(switchOrder) => setDraft({ ...draft, switchOrder })} emptyText="The Quick Switch has nothing to move through." />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">Accounts under one main bank stay together in the dropdown, which follows the first of them. A Custom order in the Switch tab still takes over the Quick Switch order when set.</p>
+        </>
       )}
     </SectionCard>
   );
