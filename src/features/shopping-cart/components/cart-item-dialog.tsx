@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { MonthPicker } from "@/components/shared/date-picker";
+import { OthersInput } from "@/components/shared/others-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { isOthersName } from "@/lib/others";
 import type { CartActions } from "../actions";
 import type { CartCategory, CartItem } from "../server/service";
 
@@ -46,6 +48,8 @@ function Body({ item, categories, defaultMonth, actions, onClose }: { item: Cart
   const [month, setMonth] = useState(item?.plannedMonth ?? defaultMonth);
   const [category, setCategory] = useState<string>(item?.categoryId ?? "");
   const [newCategory, setNewCategory] = useState("");
+  const [categoryDetail, setCategoryDetail] = useState(item?.categoryDetail ?? "");
+  const categoryIsOthers = isOthersName(category === NEW ? newCategory : categories.find((c) => c.id === category)?.name);
   const [link, setLink] = useState(item?.productLink ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +57,7 @@ function Body({ item, categories, defaultMonth, actions, onClose }: { item: Cart
   async function save() {
     setSaving(true);
     setError(null);
-    const body = { name, plannedMonth: month, categoryId: category && category !== NEW ? category : null, newCategory: category === NEW ? newCategory : undefined, productLink: link };
+    const body = { name, plannedMonth: month, categoryId: category && category !== NEW ? category : null, newCategory: category === NEW ? newCategory : undefined, categoryDetail: categoryIsOthers ? categoryDetail : undefined, productLink: link };
     const r = item ? await actions.update({ id: item.id, ...body }) : await actions.add(body);
     setSaving(false);
     if (!r.ok) return setError(r.error);
@@ -102,6 +106,7 @@ function Body({ item, categories, defaultMonth, actions, onClose }: { item: Cart
         </div>
       </div>
       {category === NEW ? <Input aria-label="New category name" value={newCategory} maxLength={40} onChange={(e) => setNewCategory(e.target.value)} placeholder="New category name" className="h-10 text-base sm:text-sm" /> : null}
+      {categoryIsOthers ? <OthersInput label="Category" value={categoryDetail} onChange={setCategoryDetail} className="h-10" /> : null}
       <div className="space-y-1">
         <label htmlFor="cart-link" className="text-xs font-medium text-muted-foreground">
           Product link (optional)

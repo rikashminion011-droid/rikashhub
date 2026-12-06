@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import type { addBankAction, addCategoryAction, addSubBankAction, addSubCategoryAction, removeBankAction, removeCategoryAction, renameBankAction, renameCategoryAction, setKeywordsAction } from "../actions";
 import { sharedCategories } from "../availability";
 import { DATE_PAGES, type DateDefaults, type DatePage, type GeneralDateDefault, type HdfcDateDefault, type QuickPaySettingsData } from "../settings-model";
-import { SETTINGS_PAGES, type SettingsPage, type SettingsTab } from "../settings-tabs";
+import { SETTINGS_MODULES, SETTINGS_PAGES, type SettingsPage, type SettingsTab } from "../settings-tabs";
 import type { BankOption, BankTreeNode, CategoryTreeNode, QuickPayOptions } from "../types";
 import { GrocerySettingsSection } from "@/features/grocery/components/grocery-settings";
 import { LifeSettings, isLifeSettingsPage } from "@/features/life/components/life-settings";
@@ -187,11 +187,15 @@ export function SettingsCenter({
           onChange={(e) => setPage(e.target.value as SettingsPage)}
           className="h-10 min-w-56 rounded-lg border border-input bg-background px-3 text-base font-medium outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm"
         >
-          {SETTINGS_PAGES.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-              {p.id === "quick-entry" ? " (default)" : ""}
-            </option>
+          {SETTINGS_MODULES.map((m) => (
+            <optgroup key={m.id} label={m.label}>
+              {SETTINGS_PAGES.filter((p) => p.module === m.id).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                  {p.id === "quick-entry" ? " (default)" : ""}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </div>

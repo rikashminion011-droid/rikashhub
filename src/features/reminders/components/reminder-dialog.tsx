@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field, selectClass, textareaClass } from "@/features/life/components/fields";
+import { LabelPicker } from "@/features/life/components/label-picker";
 import { SettingCheck } from "@/features/life/components/label-list-editor";
-import { offered } from "@/features/life/labels";
+import { defaultLabelId } from "@/features/life/labels";
 import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
 import { REPEATS, REPEAT_LABEL, type ReminderInput, type ReminderRow, type RemindersSettings } from "../model";
 
@@ -16,7 +17,7 @@ export function ReminderDialog({ open, onOpenChange, reminder, preset, settings,
   const at = reminder ? new Date(reminder.dueAt) : null;
   const [title, setTitle] = useState(reminder?.title ?? preset?.title ?? "");
   const [description, setDescription] = useState(reminder?.description ?? preset?.description ?? "");
-  const [categoryId, setCategoryId] = useState(reminder?.categoryId ?? preset?.categoryId ?? "");
+  const [categoryId, setCategoryId] = useState(reminder ? (reminder.categoryId ?? "") : (preset?.categoryId ?? defaultLabelId(settings.categories)));
   const [date, setDate] = useState(at ? istDateOf(at) : (preset?.date ?? today));
   const [time, setTime] = useState(at ? istTimeOf(at) : (preset?.time ?? "09:00"));
   const [remindMe, setRemindMe] = useState(reminder?.remindMe ?? preset?.remindMe ?? settings.remindByDefault);
@@ -52,14 +53,7 @@ export function ReminderDialog({ open, onOpenChange, reminder, preset, settings,
               <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="text-base sm:text-sm" />
             </Field>
             <Field label="Category">
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={selectClass}>
-                <option value="">None</option>
-                {offered(settings.categories, categoryId).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
             </Field>
             <Field label="Repeat">
               <select value={repeat} onChange={(e) => setRepeat(e.target.value as typeof repeat)} className={selectClass}>

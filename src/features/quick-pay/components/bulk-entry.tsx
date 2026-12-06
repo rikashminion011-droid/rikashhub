@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { CascadingSelect } from "@/components/shared/cascading-select";
+import { OthersInput } from "@/components/shared/others-input";
 import { SwapArrowsIcon } from "@/components/shared/swap-icon";
 import { DatePicker, TimePicker } from "@/components/shared/date-picker";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
@@ -14,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { formatINR, parseAmountInput } from "@/lib/finance";
+import { isOthersName } from "@/lib/others";
 import { cn } from "@/lib/utils";
 import type { BulkDraftActions, getRecentCreditsAction, saveBulkAction, saveTransferAction } from "../actions";
 import type { RecentCredit } from "../types";
@@ -38,6 +40,12 @@ import { SelfTransferDialog, SelfTransferItem } from "./transfer-dialog";
 import { useQuickAdd, type QuickAddHostActions } from "./use-quick-add";
 
 const bankName = (options: QuickPayOptions, id: string) => options.banks.find((b) => b.id === id)?.name ?? "Bank";
+/** A category or bank named Others asks what it was, the same as in Quick Entry. */
+const categoryIsOthers = (options: QuickPayOptions, id: string | null) => Boolean(id && isOthersName(options.categories.find((c) => c.id === id)?.name));
+const bankIsOthers = (options: QuickPayOptions, id: string | null) => {
+  const bank = id ? options.banks.find((b) => b.id === id) : undefined;
+  return Boolean(bank && (isOthersName(bank.name) || isOthersName(bank.mainName)));
+};
 const newKey = () => crypto.randomUUID();
 const newRequestId = () => crypto.randomUUID();
 
@@ -654,6 +662,7 @@ export function BulkEntry({
                         ) : null}
                       </div>
                     )}
+                    {!row.transfer && categoryIsOthers(options, row.categoryId) ? <OthersInput className="mt-1 h-8" label={`Row ${index + 1} category`} placeholder="Others – which?" value={row.categoryOther ?? ""} onChange={(v) => update(row.key, { categoryOther: v })} /> : null}
                   </td>
                   <td data-col={5} className="border-r border-border/60 px-1 py-1 align-top max-lg:block max-lg:border-0 max-lg:p-0 max-lg:col-span-2">
                     <span className="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">Through</span>
@@ -682,6 +691,7 @@ export function BulkEntry({
                         ) : null}
                       </div>
                     )}
+                    {!row.transfer && bankIsOthers(options, row.accountId) ? <OthersInput className="mt-1 h-8" label={`Row ${index + 1} bank`} placeholder="Others – which?" value={row.bankOther ?? ""} onChange={(v) => update(row.key, { bankOther: v })} /> : null}
                     {e.bank ? <p className="mt-0.5 text-[11px] text-destructive">{e.bank}</p> : null}
                   </td>
                   <td className="border-r border-border/60 px-1 py-1 align-top max-lg:block max-lg:border-0 max-lg:p-0">

@@ -176,6 +176,10 @@ export interface BulkRowInput {
   creditedById?: string | null;
   /** For a Credit row left as Others: who it was ("Local Vegetable Shop"). */
   creditedByOther?: string;
+  /** For a row whose category is Others: what it was ("Local Vegetable Shop"). */
+  categoryOther?: string;
+  /** For a row whose bank is Others: which one. */
+  bankOther?: string;
   /** For a Debit row: the credit attached to it from Credit History (one at most). */
   creditIds?: readonly string[];
   /** Whether the people in `shares` share this debit (SPLIT, the default) or owe it (DEBT, a Debit only). */
@@ -270,7 +274,7 @@ export function validateBulkRow(row: BulkRowInput, now: Date): { ok: true; value
     ok: true,
     value: row.transfer
       ? { key: row.key, type, amountPaise, occurredAt, reason, accountId: row.transfer.fromId, categoryId: null, shares: [], transfer: { toId: row.transfer.toId } }
-      : { key: row.key, type, amountPaise, occurredAt, reason, accountId: row.accountId!, categoryId: row.categoryId, shares, transfer: null, creditedById: type === "CREDIT" ? (row.creditedById ?? null) : null, others: cleanOthers({ creditedBy: type === "CREDIT" && !row.creditedById ? row.creditedByOther : undefined }), creditIds: type === "DEBIT" ? [...new Set(row.creditIds ?? [])] : [], splitKind: shares.length > 0 ? (row.splitKind === "DEBT" ? "DEBT" : "SPLIT") : null },
+      : { key: row.key, type, amountPaise, occurredAt, reason, accountId: row.accountId!, categoryId: row.categoryId, shares, transfer: null, creditedById: type === "CREDIT" ? (row.creditedById ?? null) : null, others: cleanOthers({ category: row.categoryId ? row.categoryOther : undefined, bank: row.bankOther, creditedBy: type === "CREDIT" && !row.creditedById ? row.creditedByOther : undefined }), creditIds: type === "DEBIT" ? [...new Set(row.creditIds ?? [])] : [], splitKind: shares.length > 0 ? (row.splitKind === "DEBT" ? "DEBT" : "SPLIT") : null },
   };
 }
 

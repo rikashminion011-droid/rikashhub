@@ -82,6 +82,7 @@ export async function removePlatformAction(raw: unknown): Promise<ShopResult> {
 
 const purchase = z.object({
   platformId: id,
+  platformDetail: z.string().max(200).optional(),
   date: z.string().max(10),
   time: z.string().max(5),
   reason: z.string().max(300),
@@ -99,7 +100,7 @@ function toInput(p: z.infer<typeof purchase>) {
     throw new ExpenseError("Choose a valid date and time.");
   }
   if (p.recipientIds.length === 0) throw new ExpenseError("Choose at least one recipient.");
-  return { platformId: p.platformId, occurredAt, reason: p.reason, amountPaise, recipientIds: p.recipientIds };
+  return { platformId: p.platformId, platformDetail: p.platformDetail, occurredAt, reason: p.reason, amountPaise, recipientIds: p.recipientIds };
 }
 
 export async function createPurchaseAction(raw: unknown): Promise<ShopResult<{ id: string }>> {

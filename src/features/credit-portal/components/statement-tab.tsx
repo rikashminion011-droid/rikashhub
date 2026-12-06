@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CascadingSelect } from "@/components/shared/cascading-select";
+import { OthersInput } from "@/components/shared/others-input";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -17,6 +18,7 @@ import { formatClock, formatLongDate } from "@/features/quick-pay/date-format";
 import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
 import type { CategoryOption } from "@/features/quick-pay/types";
 import { formatINR } from "@/lib/finance";
+import { isOthersName } from "@/lib/others";
 import { cn } from "@/lib/utils";
 import type { PortalActions } from "../actions";
 import { recipientShare, type StatementSummary } from "../model";
@@ -96,8 +98,9 @@ export function StatementTab({
     return { ok: true, id: r.id };
   };
 
-  async function save(row: StatementRow, change: Partial<{ reason: string; recipientIds: string[]; categoryId: string | null }>) {
-    const next = { reason: row.reason, recipientIds: row.recipientIds, categoryId: row.categoryId, ...change };
+  const categoryName = (id: string | null) => (id ? ([...categories, ...creditCategories].find((c) => c.id === id)?.name ?? "") : "");
+  async function save(row: StatementRow, change: Partial<{ reason: string; recipientIds: string[]; categoryId: string | null; categoryDetail: string }>) {
+    const next = { reason: row.reason, recipientIds: row.recipientIds, categoryId: row.categoryId, categoryDetail: row.categoryDetail, ...change };
     const r = await actions.updateStatementEntry({ id: row.id, ...next });
     if (!r.ok) toast.error(r.error);
     else router.refresh();
@@ -195,6 +198,7 @@ export function StatementTab({
                     <td className="px-3 py-1.5">
                       <div className="w-full min-w-0">
                         <CascadingSelect compact clearable ariaLabel={`Category of ${r.details}`} groups={credit ? creditGroups : debitGroups} value={r.categoryId} onChange={(v) => void save(r, { categoryId: v })} placeholder="Category" searchPlaceholder="Search categories…" />
+                        {isOthersName(categoryName(r.categoryId)) ? <OthersInputOnBlur key={`${r.id}-${r.categoryDetail}`} label={`Category of ${r.details}`} initial={r.categoryDetail} onSave={(v) => void save(r, { categoryDetail: v })} /> : null}
                       </div>
                     </td>
                     <td className="px-2 py-1.5 text-right">
@@ -517,5 +521,15 @@ function RecipientTotals({ rows, people, recipientPage }: { rows: StatementRow[]
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** The Others box in a statement row: saved when you leave it, like the Reason beside it. */
+function OthersInputOnBlur({ label, initial, onSave }: { label: string; initial: string; onSave: (value: string) => void }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <div onBlur={() => value.trim() !== initial && onSave(value)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}>
+      <OthersInput label={label} placeholder="Others – which?" value={value} onChange={setValue} className="mt-1 h-8" />
+    </div>
   );
 }

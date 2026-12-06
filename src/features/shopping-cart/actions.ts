@@ -39,6 +39,7 @@ const itemSchema = z.object({
   plannedMonth: z.string().max(7),
   categoryId: id.nullable(),
   newCategory: z.string().max(80).optional(),
+  categoryDetail: z.string().max(200).optional(),
   productLink: z.string().max(2100),
 });
 

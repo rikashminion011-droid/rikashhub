@@ -1054,21 +1054,23 @@ model CreditPortalEntry {
 
 /// A line of an imported statement. It is a debit or a credit (never both).
 model CreditStatementEntry {
-  id           String    @id @default(uuid()) @db.Uuid
-  userId       String    @db.Uuid
-  portalId     String    @db.Uuid
-  occurredAt   DateTime  @db.Timestamptz(3)
-  details      String
-  reason       String?
-  debit        Decimal   @default(0) @db.Decimal(14, 2)
-  credit       Decimal   @default(0) @db.Decimal(14, 2)
-  recipientIds String[]  @db.Uuid
-  categoryId   String?   @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  portalId       String    @db.Uuid
+  occurredAt     DateTime  @db.Timestamptz(3)
+  details        String
+  reason         String?
+  debit          Decimal   @default(0) @db.Decimal(14, 2)
+  credit         Decimal   @default(0) @db.Decimal(14, 2)
+  recipientIds   String[]  @db.Uuid
+  categoryId     String?   @db.Uuid
+  /// For an Others category: what it was.
+  categoryDetail String?
   /// Stops the same statement line being imported twice.
-  dedupeKey    String
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  deletedAt    DateTime?
+  dedupeKey      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
 
   user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   portal CreditPortal @relation(fields: [portalId], references: [id], onDelete: Cascade)
@@ -1100,26 +1102,28 @@ model ShoppingPlatform {
 
 /// One shopping trip. It stays Pending until its image, recipients and item table are filled in.
 model ShoppingPurchase {
-  id            String    @id @default(uuid()) @db.Uuid
-  userId        String    @db.Uuid
-  platformId    String    @db.Uuid
-  occurredAt    DateTime  @db.Timestamptz(3)
-  reason        String
-  amount        Decimal   @db.Decimal(14, 2)
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  platformId     String    @db.Uuid
+  /// For an Others platform: which one ("Local Vegetable Shop").
+  platformDetail String?
+  occurredAt     DateTime  @db.Timestamptz(3)
+  reason         String
+  amount         Decimal   @db.Decimal(14, 2)
   /// People the purchase is for (ids of expense_parties).
-  recipientIds  String[]  @db.Uuid
-  imageData     Bytes?
-  imageType     String?
+  recipientIds   String[]  @db.Uuid
+  imageData      Bytes?
+  imageType      String?
   /// True once the item table has been saved.
-  detailsSaved  Boolean   @default(false)
+  detailsSaved   Boolean   @default(false)
   /// "MANUAL" or "QUICK_ENTRY".
-  source        String    @default("MANUAL")
+  source         String    @default("MANUAL")
   /// The Quick Entry transaction this came from, so it is never created twice.
-  transactionId String?   @db.Uuid
-  dedupeKey     String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  deletedAt     DateTime?
+  transactionId  String?   @db.Uuid
+  dedupeKey      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
 
   user     User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   platform ShoppingPlatform       @relation(fields: [platformId], references: [id], onDelete: Cascade)
@@ -1294,17 +1298,19 @@ model ShoppingCartCategory {
 
 /// Something planned to be bought. cartNo is permanent: Cart 01, Cart 02... and a number is never given out twice.
 model ShoppingCartItem {
-  id           String    @id @default(uuid()) @db.Uuid
-  userId       String    @db.Uuid
-  cartNo       Int
-  name         String
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  cartNo         Int
+  name           String
   /// The month it is planned for: "2026-11".
-  plannedMonth String
-  categoryId   String?   @db.Uuid
-  productLink  String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  deletedAt    DateTime?
+  plannedMonth   String
+  categoryId     String?   @db.Uuid
+  /// For an Others category: what it was.
+  categoryDetail String?
+  productLink    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
 
   user     User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   category ShoppingCartCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -1448,28 +1454,28 @@ model SavingsGoalEntry {
 
 /// Reminders you set yourself (the older "reminders" table holds automatic bill alerts).
 model UserReminder {
-  id             String    @id @default(uuid()) @db.Uuid
-  userId         String    @db.Uuid
-  title          String
-  description    String?
-  categoryId     String?
-  dueAt          DateTime  @db.Timestamptz(3)
-  remindMe       Boolean   @default(true)
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  title        String
+  description  String?
+  categoryId   String?
+  dueAt        DateTime  @db.Timestamptz(3)
+  remindMe     Boolean   @default(true)
   /// "NONE", "DAILY", "WEEKLY" or "MONTHLY".
-  repeat         String    @default("NONE")
+  repeat       String    @default("NONE")
   /// "ACTIVE" or "COMPLETED".
-  status         String    @default("ACTIVE")
-  snoozedUntil   DateTime? @db.Timestamptz(3)
+  status       String    @default("ACTIVE")
+  snoozedUntil DateTime? @db.Timestamptz(3)
   /// When it last popped up, so one moment is never announced twice.
-  notifiedAt     DateTime? @db.Timestamptz(3)
-  dismissedAt    DateTime? @db.Timestamptz(3)
-  completedAt    DateTime? @db.Timestamptz(3)
+  notifiedAt   DateTime? @db.Timestamptz(3)
+  dismissedAt  DateTime? @db.Timestamptz(3)
+  completedAt  DateTime? @db.Timestamptz(3)
   /// What it is for, when made from another page: "planner", "habit" or "todo", and that record's id.
-  sourceType     String?
-  sourceId       String?   @db.Uuid
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  deletedAt      DateTime?
+  sourceType   String?
+  sourceId     String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1534,27 +1540,27 @@ model PlannerActivity {
 
 /// New Habit: something to do on a schedule.
 model Habit {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @db.Uuid
-  name        String
-  categoryId  String?
-  description String?
-  startDate   DateTime  @db.Date
-  endDate     DateTime? @db.Date
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  name         String
+  categoryId   String?
+  description  String?
+  startDate    DateTime  @db.Date
+  endDate      DateTime? @db.Date
   /// "DAILY", "WEEKLY", "MONTHLY", "YEARLY" or "CUSTOM" (chosen weekdays).
-  frequency   String    @default("DAILY")
+  frequency    String    @default("DAILY")
   /// For CUSTOM: the weekdays (0 Sunday … 6 Saturday).
-  weekdays    Int[]     @default([])
+  weekdays     Int[]     @default([])
   /// How many times in each period counts as done.
-  target      Int       @default(1)
+  target       Int       @default(1)
   /// "HH:mm" when a reminder is wanted.
   reminderTime String?
   /// "ACTIVE", "COMPLETED" or "ARCHIVED".
-  status      String    @default("ACTIVE")
-  position    Int       @default(0)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime?
+  status       String    @default("ACTIVE")
+  position     Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
 
   user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   checks HabitCheck[]

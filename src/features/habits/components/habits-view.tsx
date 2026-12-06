@@ -10,10 +10,11 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { LabelPicker } from "@/features/life/components/label-picker";
 import { Empty, Field, Stat, selectClass, textareaClass } from "@/features/life/components/fields";
 import { LabelDot } from "@/features/life/components/label-list-editor";
 import { WEEKDAY_SHORT, formatDay, weekdayOf } from "@/features/life/dates";
-import { labelOf, offered } from "@/features/life/labels";
+import { defaultLabelId, labelOf } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
 import { cn } from "@/lib/utils";
 import { FREQUENCIES, FREQUENCY_LABEL, GRID_DAYS, currentStreak, gridDates, habitStats, periodKey, scheduledOn, type HabitRow, type HabitsSettings } from "../model";
@@ -181,7 +182,7 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
 
 function HabitDialog({ habit, today, settings, onClose, onSave }: { habit: HabitRow | null; today: string; settings: HabitsSettings; onClose: () => void; onSave: (h: unknown) => Promise<string | null> }) {
   const [name, setName] = useState(habit?.name ?? "");
-  const [categoryId, setCategoryId] = useState(habit?.categoryId ?? "");
+  const [categoryId, setCategoryId] = useState(habit ? (habit.categoryId ?? "") : defaultLabelId(settings.categories));
   const [description, setDescription] = useState(habit?.description ?? "");
   const [startDate, setStartDate] = useState(habit?.startDate ?? today);
   const [endDate, setEndDate] = useState(habit?.endDate ?? "");
@@ -242,14 +243,7 @@ function HabitDialog({ habit, today, settings, onClose, onSave }: { habit: Habit
               <DatePicker value={endDate} onChange={setEndDate} ariaLabel="End date" clearable />
             </Field>
             <Field label="Category">
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={selectClass}>
-                <option value="">None</option>
-                {offered(settings.categories, categoryId).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
             </Field>
             <Field label="Daily reminder (optional)">
               <Input type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} className="text-base sm:text-sm" />

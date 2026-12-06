@@ -11,8 +11,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { DayNav } from "@/features/life/components/day-nav";
 import { Field, selectClass, textareaClass } from "@/features/life/components/fields";
+import { LabelPicker } from "@/features/life/components/label-picker";
 import { formatTime, minutesOf, timeOfMinutes } from "@/features/life/dates";
-import { labelOf, offered } from "@/features/life/labels";
+import { defaultLabelId, labelOf } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
 import { istTimeOf } from "@/features/quick-pay/datetime";
 import { PRIORITIES, PRIORITY_LABEL } from "@/features/todo/model";
@@ -261,7 +262,7 @@ export function PlannerView({ today, nowTime, settings, initialDate, initial, ac
 
 function ActivityDialog({ activity, startTime, date: defaultDate, settings, onClose, onSave, onStatus, onDelete }: { activity: Activity | null; startTime: string | null; date: string; settings: PlannerSettings; onClose: () => void; onSave: (a: unknown) => Promise<string | null>; onStatus?: (s: ActivityStatus) => void; onDelete?: () => void }) {
   const [title, setTitle] = useState(activity?.title ?? "");
-  const [categoryId, setCategoryId] = useState(activity?.categoryId ?? "");
+  const [categoryId, setCategoryId] = useState(activity ? (activity.categoryId ?? "") : defaultLabelId(settings.categories));
   const [date, setDate] = useState(activity?.date ?? defaultDate);
   const [scheduled, setScheduled] = useState(activity ? activity.startTime !== null : startTime !== null);
   const [from, setFrom] = useState(activity?.startTime ?? startTime ?? "09:00");
@@ -299,14 +300,7 @@ function ActivityDialog({ activity, startTime, date: defaultDate, settings, onCl
               <DatePicker value={date} onChange={setDate} ariaLabel="Date" />
             </Field>
             <Field label="Category">
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={selectClass}>
-                <option value="">None</option>
-                {offered(settings.categories, categoryId).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
             </Field>
           </div>
           <ChoiceControl label="When" value={scheduled ? "at" : "any"} onChange={(v) => setScheduled(v === "at")} choices={[{ value: "at", label: "At a time" }, { value: "any", label: "Unscheduled" }]} />

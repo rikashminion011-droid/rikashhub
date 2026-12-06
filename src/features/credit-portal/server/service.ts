@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { rangeToInstants } from "@/features/quick-pay/datetime";
 import { divideEvenly, paiseToDecimalString, toPaise } from "@/lib/finance";
+import { cleanOthersDetail, isOthersName, withOthersDetail } from "@/lib/others";
 import { isHdfcPortal, reconcile, recipientShare } from "../model";
 
 /**
@@ -49,6 +50,8 @@ export interface StatementRow {
   creditPaise: number;
   recipientIds: string[];
   categoryId: string | null;
+  /** What was typed beside an Others category. */
+  categoryDetail: string;
   /** True when this line settled an unbilled transaction. */
   settledUnbilled: boolean;
   /** Only in one person's report, when the line is for several people: how many, and the whole amount that was shared. */
@@ -244,7 +247,13 @@ export async function deleteUnbilled(db: PrismaClient, userId: string, id: strin
 
 // ───────────────────────── Statement ─────────────────────────
 
-const toStatement = (r: { id: string; portalId: string; occurredAt: Date; details: string; reason: string | null; debit: { toString(): string }; credit: { toString(): string }; recipientIds: string[]; categoryId: string | null }, settled: Set<string>): StatementRow => ({
+/** A statement line's category name; an Others category shows what was typed beside it ("Others – Local Vegetable Shop"). */
+function categoryLabel(names: ReadonlyMap<string, string>, id: string | null, detail: string | null): string {
+  const name = id ? (names.get(id) ?? "") : "";
+  return isOthersName(name) ? withOthersDetail(name, detail) : name;
+}
+
+const toStatement = (r: { id: string; portalId: string; occurredAt: Date; details: string; reason: string | null; debit: { toString(): string }; credit: { toString(): string }; recipientIds: string[]; categoryId: string | null; categoryDetail: string | null }, settled: Set<string>): StatementRow => ({
   id: r.id,
   portalId: r.portalId,
   occurredAt: r.occurredAt.toISOString(),
@@ -254,6 +263,7 @@ const toStatement = (r: { id: string; portalId: string; occurredAt: Date; detail
   creditPaise: paiseOf(r.credit),
   recipientIds: r.recipientIds,
   categoryId: r.categoryId,
+  categoryDetail: r.categoryDetail ?? "",
   settledUnbilled: settled.has(r.id),
 });
 
@@ -339,7 +349,7 @@ export async function importStatement(db: PrismaClient, userId: string, portalId
   );
 }
 
-export async function updateStatementEntry(db: PrismaClient, userId: string, id: string, input: { reason: string; recipientIds: string[]; categoryId: string | null }): Promise<void> {
+export async function updateStatementEntry(db: PrismaClient, userId: string, id: string, input: { reason: string; recipientIds: string[]; categoryId: string | null; categoryDetail?: string }): Promise<void> {
   if (input.reason.trim().length > 200) throw new ExpenseError("Keep the reason under 200 characters.");
   await db.$transaction(async (tx) => {
     const row = await tx.creditStatementEntry.findFirst({ where: { id, userId, deletedAt: null } });
@@ -350,7 +360,7 @@ export async function updateStatementEntry(db: PrismaClient, userId: string, id:
       const ok = await tx.transactionCategory.count({ where: { id: input.categoryId, userId, deletedAt: null, type } });
       if (ok !== 1) throw new ExpenseError("That category no longer exists.", "NOT_FOUND");
     }
-    await tx.creditStatementEntry.update({ where: { id }, data: { reason: input.reason.trim().replace(/\s+/g, " ") || null, recipientIds: [...new Set(input.recipientIds)], categoryId: input.categoryId } });
+    await tx.creditStatementEntry.update({ where: { id }, data: { reason: input.reason.trim().replace(/\s+/g, " ") || null, recipientIds: [...new Set(input.recipientIds)], categoryId: input.categoryId, categoryDetail: input.categoryId ? cleanOthersDetail(input.categoryDetail) || null : null } });
     // Free whatever this line had settled; it is matched again with its new recipients.
     await tx.creditPortalEntry.updateMany({ where: { userId, reconciledStatementId: id }, data: { reconciledStatementId: null } });
     await reconcilePortal(tx, userId, row.portalId);
@@ -480,7 +490,7 @@ export async function portalShares(
   for (const s of statement) {
     const signed = paiseOf(s.debit) - paiseOf(s.credit);
     for (const part of divideEvenly(signed, s.recipientIds)) {
-      out.push({ id: s.id, partyId: part.id, amountPaise: part.paise, occurredAt: s.occurredAt.toISOString(), reason: s.reason || s.details, portalId: s.portalId, portal: portalName.get(s.portalId) ?? "", category: s.categoryId ? (categoryName.get(s.categoryId) ?? "") : "", source: "STATEMENT" });
+      out.push({ id: s.id, partyId: part.id, amountPaise: part.paise, occurredAt: s.occurredAt.toISOString(), reason: s.reason || s.details, portalId: s.portalId, portal: portalName.get(s.portalId) ?? "", category: categoryLabel(categoryName, s.categoryId, s.categoryDetail), source: "STATEMENT" });
     }
   }
   for (const u of unbilled) {
@@ -580,7 +590,7 @@ export async function hdfcStatementShares(db: PrismaClient, userId: string, part
     reason: s.reason || s.details,
     portalId: s.portalId,
     portal: portals.find((p) => p.id === s.portalId)?.name ?? "HDFC",
-    category: s.categoryId ? (categoryName.get(s.categoryId) ?? "") : "",
+    category: categoryLabel(categoryName, s.categoryId, s.categoryDetail),
     source: "STATEMENT" as const,
   }));
 }

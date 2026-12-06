@@ -4,6 +4,7 @@ import { ImageUp, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DatePicker, TimePicker } from "@/components/shared/date-picker";
+import { OthersInput } from "@/components/shared/others-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import type { AddResult } from "@/features/quick-pay/components/inline-add";
 import { PeoplePicker } from "@/features/quick-pay/components/people-picker";
 import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
+import { isOthersName } from "@/lib/others";
 import { cn } from "@/lib/utils";
 import type { ShoppingActions } from "../actions";
 import type { PlatformRow, PurchaseRow } from "../server/service";
@@ -46,6 +48,7 @@ export async function uploadPurchaseImage(id: string, file: File): Promise<strin
 
 interface Draft {
   platformId: string;
+  platformDetail: string;
   date: string;
   time: string;
   reason: string;
@@ -92,6 +95,7 @@ function Body({ editing, platforms, defaultPlatformId, people, onAddPerson, acti
   const at = editing ? new Date(editing.occurredAt) : null;
   const [draft, setDraft] = useState<Draft>({
     platformId: editing?.platformId ?? defaultPlatformId ?? platforms[0]?.id ?? "",
+    platformDetail: editing?.platformDetail ?? "",
     date: at ? istDateOf(at) : today,
     time: at ? istTimeOf(at) : now,
     reason: editing?.reason ?? "",
@@ -176,6 +180,7 @@ function Body({ editing, platforms, defaultPlatformId, people, onAddPerson, acti
             </option>
           ))}
         </select>
+        {isOthersName(platforms.find((p) => p.id === draft.platformId)?.name) ? <OthersInput label="Shopping platform" value={draft.platformDetail} onChange={(v) => setDraft({ ...draft, platformDetail: v })} /> : null}
       </div>
 
       <div className="space-y-1.5">
