@@ -1,5 +1,16 @@
 import { isValidTime, istInstant } from "@/features/quick-pay/datetime";
-import { MAX_NOTES_LENGTH, isMeal, type Meal } from "./pricing";
+import { parseAmountInput } from "@/lib/finance/money";
+import { MAX_NOTES_LENGTH, MAX_PRICE_PAISE, isMeal, type Meal } from "./pricing";
+
+/**
+ * An amount typed by hand in Add Bulk, as paise. Empty means "work it out from the prices" (undefined); anything that is not a
+ * plain amount between 0 and ₹1,00,000 is null (an error).
+ */
+export function bulkAmountPaise(text: string | undefined): number | undefined | null {
+  if (text === undefined || text.trim() === "") return undefined;
+  const paise = parseAmountInput(text);
+  return paise === null || paise > MAX_PRICE_PAISE ? null : paise;
+}
 
 /** Add Bulk for food: one row per meal, each with its own date and time. Pure validation, no database. */
 
@@ -13,6 +24,8 @@ export interface FoodBulkRowInput {
   time: string;
   meal: string;
   notes: string;
+  /** An amount typed by hand; empty or missing means the price is worked out from Customize. */
+  amount?: string;
 }
 
 export interface FoodBulkRowErrors {
@@ -20,6 +33,7 @@ export interface FoodBulkRowErrors {
   time?: string;
   meal?: string;
   notes?: string;
+  amount?: string;
 }
 
 export interface ValidFoodBulkRow {
@@ -27,6 +41,8 @@ export interface ValidFoodBulkRow {
   meal: Meal;
   notes: string;
   occurredAt: Date;
+  /** The amount typed by hand, when there is one. */
+  amountPaise?: number;
 }
 
 /** A row with no notes is an unused row and is skipped (the date, time and meal are always pre-filled). */
@@ -52,8 +68,11 @@ export function validateFoodBulkRow(row: FoodBulkRowInput, now: Date): { ok: tru
     errors.date = "The date and time cannot be in the future.";
   }
 
-  if (Object.keys(errors).length > 0 || !occurredAt) return { ok: false, errors };
-  return { ok: true, value: { key: row.key, meal: row.meal as Meal, notes, occurredAt } };
+  const amountPaise = bulkAmountPaise(row.amount);
+  if (amountPaise === null) errors.amount = "Enter the amount like 60 or 60.50.";
+
+  if (Object.keys(errors).length > 0 || !occurredAt || amountPaise === null) return { ok: false, errors };
+  return { ok: true, value: { key: row.key, meal: row.meal as Meal, notes, occurredAt, ...(amountPaise !== undefined ? { amountPaise } : {}) } };
 }
 
 /** Validates the whole sheet. Blank rows are skipped; every other row must be valid or nothing is saved. */

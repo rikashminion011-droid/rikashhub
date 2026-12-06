@@ -12,7 +12,7 @@ import { CycleButton } from "./cycle-button";
 const shortDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 
 /**
- * Credit History: the recent credits you can attach to this debit (which ones are shown is a Customized Setting). One credit
+ * Credit History: the recent credits you can attach to this debit (which ones are shown is a setting). One credit
  * can be chosen at a time: choosing another replaces it, and choosing the same one again clears it. The switch icon moves to
  * the next credit in the list.
  */
@@ -35,7 +35,7 @@ export function CreditsPanel({
   /** Picks this credit, or clears the choice when it is already the chosen one. */
   onChoose: (id: string, on: boolean) => void;
   onCycle: () => void;
-  /** False when the switch icon is turned off in Customized Settings. */
+  /** False when the switch icon is turned off in Settings. */
   canCycle?: boolean;
   source: CreditSource;
   debitAmount: string;

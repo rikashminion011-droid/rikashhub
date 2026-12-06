@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { CalendarDays, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -304,9 +304,14 @@ export function FoodEntryForm({ actions, notesSwitch }: { actions: FoodActions; 
             </ul>
           </div>
         ) : null}
-        <Link href="/food/settings" className="inline-block text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-          Customize food items and prices
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href="/food/settings" className="inline-block text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            Customize food items and prices
+          </Link>
+          <Link href="/food" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-sm font-medium text-primary outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+            <CalendarDays className="size-4 shrink-0" aria-hidden /> Monthly Food Tracking
+          </Link>
+        </div>
       </form>
     </div>
   );

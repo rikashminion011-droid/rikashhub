@@ -19,11 +19,11 @@ import { setDebtRecipientsAction } from "@/features/monthly-due/actions";
 import { getDebtRecipients, getPersonalPartyId } from "@/features/monthly-due/server/service";
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { getSettings } from "@/features/quick-pay/server/prefs";
-import type { DebtSettings } from "@/features/quick-pay/settings-model";
+import { customDefault, customHdfcDefault, type DateDefaults, type DebtSettings } from "@/features/quick-pay/settings-model";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { formatINR } from "@/lib/finance";
-import { hdfcFromParams, periodFromParams } from "@/lib/period-params";
+import { carryPeriod, hdfcFromParams, periodFromParams, type HdfcPeriod, type PagePeriod } from "@/lib/period-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Debt Management" };
@@ -34,27 +34,35 @@ export default async function DebtPage({ searchParams }: PageProps<"/debt">) {
   const user = await requireUser();
   const params = await searchParams;
   const today = istDateOf(new Date());
-  const period = periodFromParams(params, today);
-  const hdfc = hdfcFromParams(params, today);
   // An address can still name recipients; otherwise the ones chosen last time are used.
   const fromAddress = one(params.people).split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id));
 
   let summary: DebtSummary;
   let settings: DebtSettings;
+  let dates: DateDefaults["debt"];
+  let period: PagePeriod;
+  let hdfc: HdfcPeriod;
   let everyone: { id: string; name: string }[];
   let picked: string[] = fromAddress;
   let rikash: DebtRow | null = null;
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
-    const personal = await getPersonalPartyId(db, user.id);
+    const [personal, all] = await Promise.all([getPersonalPartyId(db, user.id), getSettings(db, user.id)]);
+    settings = all.debt;
+    // The page opens on its saved default dates (All time to begin with) until a month or dates are chosen here.
+    dates = all.dates.debt;
+    period = periodFromParams(params, today, dates.general === "all", customDefault(dates));
+    hdfc = hdfcFromParams(params, today, dates.hdfc === "all", customHdfcDefault(dates));
     if (fromAddress.length === 0) picked = await getDebtRecipients(db, user.id);
-    const [full, s] = await Promise.all([getDebtSummary(db, user.id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to }, excludePartyIds: personal ? [personal] : [] }), getSettings(db, user.id).then((x) => x.debt)]);
-    settings = s;
-    everyone = full.rows.map((r) => ({ id: r.partyId, name: r.name }));
+    const full = await getDebtSummary(db, user.id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to }, excludePartyIds: personal ? [personal] : [] });
     summary = picked.length > 0 ? totals(full.rows.filter((r) => picked.includes(r.partyId))) : full;
     // Rikash is shown on his own at the top. He is found by his recipient id (the one chosen in Monthly Due, else the recipient named Rikash), never by his name in the list, so he is never shown twice.
     if (personal) rikash = (await getDebtSummary(db, user.id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to } })).rows.find((r) => r.partyId === personal) ?? null;
+    // He is also first in the Recipients list (his box at the top shows while he is ticked, or when nobody is), never in the table.
+    const me = personal ? (rikash ? { id: rikash.partyId, name: rikash.name } : await db.expenseParty.findFirst({ where: { id: personal, userId: user.id, deletedAt: null }, select: { id: true, name: true } })) : null;
+    everyone = [...(me ? [me] : []), ...full.rows.map((r) => ({ id: r.partyId, name: r.name }))];
+    if (rikash && picked.length > 0 && !picked.includes(rikash.partyId)) rikash = null;
   } catch (error) {
     console.error("[debt] could not load", error);
     return (
@@ -72,15 +80,7 @@ export default async function DebtPage({ searchParams }: PageProps<"/debt">) {
   const chosenOne = picked.length === 1 ? (everyone.find((p) => p.id === picked[0]) ?? null) : null;
 
   // The same period and recipients are carried into a person's page.
-  const carry = new URLSearchParams();
-  if (period.custom) {
-    carry.set("from", period.from);
-    carry.set("to", period.to);
-  } else if (one(params.month)) carry.set("month", period.month);
-  if (hdfc.custom) {
-    carry.set("hfrom", hdfc.from);
-    carry.set("hto", hdfc.to);
-  }
+  const carry = carryPeriod(period, hdfc);
   const query = carry.toString() ? `?${carry.toString()}` : "";
 
   return (
@@ -96,10 +96,10 @@ export default async function DebtPage({ searchParams }: PageProps<"/debt">) {
       />
       <div className="space-y-5">
         {chosenOne ? <AddDebtDialog partyId={chosenOne.id} name={chosenOne.name} add={addDebtEntriesAction} /> : null}
-        <PeriodFilter today={today}>
+        <PeriodFilter today={today} defaultAll={dates.general === "all"} defaultRange={customDefault(dates)} defaultLabel="Default dates">
           <RecipientFilter key={picked.join(",")} people={everyone} selected={picked} save={setDebtRecipientsAction} />
         </PeriodFilter>
-        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} />
+        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} defaultAll={dates.hdfc === "all"} customDefault={customHdfcDefault(dates)} />
 
         {rikash ? (
           <section className="rounded-2xl border border-primary/30 bg-primary/5 p-3" aria-label={`${rikash.name}'s debt`}>

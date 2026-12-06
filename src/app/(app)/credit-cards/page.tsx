@@ -30,6 +30,7 @@ import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { cn } from "@/lib/utils";
+import { customDefault } from "@/features/quick-pay/settings-model";
 
 export const metadata: Metadata = { title: "Credit Portal" };
 
@@ -56,7 +57,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
   const rawMonth = one(params.month);
   let range: { from: string | null; to: string | null };
   // Nothing chosen: a month, except for HDFC, which opens on its own 16th to 15th cycle (decided once the portal is known).
-  const explicit = isDate(rawFrom) || isDate(rawTo) || isMonth(rawMonth);
+  const explicit = isDate(rawFrom) || isDate(rawTo) || isMonth(rawMonth) || one(params.all) === "1";
   if (isDate(rawFrom) || isDate(rawTo)) range = { from: isDate(rawFrom) ? rawFrom : null, to: isDate(rawTo) ? rawTo : null };
   else {
     const b = monthBounds(isMonth(rawMonth) ? rawMonth : today.slice(0, 7));
@@ -66,12 +67,20 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
   const tab: TabKey = TABS.some((t) => t.key === tabParam) ? (tabParam as TabKey) : "unbilled";
 
   let data;
+  let defaultAll = false;
+  let customRange: { from: string; to: string } | undefined;
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
     const [portals, options] = await Promise.all([listPortals(db, user.id), getQuickPayOptions(db, user.id)]);
     const active = portals.find((p) => p.id === one(params.portal)) ?? portals[0] ?? null;
-    if (!explicit && active && isHdfcPortal(active.name)) range = tab === "unbilled" ? hdfcUnbilledCycle(today) : hdfcCycle(today);
+    // All time (chosen here, or the page's saved default): every line, with no date limit.
+    defaultAll = options.settings.dates.creditPortal.general === "all";
+    // Custom dates saved as the default replace the month (and HDFC's billing cycle) when nothing is chosen here.
+    customRange = customDefault(options.settings.dates.creditPortal);
+    if (!isDate(rawFrom) && !isDate(rawTo) && (one(params.all) === "1" || (defaultAll && !isMonth(rawMonth)))) range = { from: null, to: null };
+    else if (!explicit && customRange) range = customRange;
+    else if (!explicit && active && isHdfcPortal(active.name)) range = tab === "unbilled" ? hdfcUnbilledCycle(today) : hdfcCycle(today);
     const [unbilled, statement] = active
       ? await Promise.all([tab === "unbilled" ? listUnbilled(db, user.id, active.id, range) : Promise.resolve([]), tab === "statement" ? listStatement(db, user.id, active.id, range) : Promise.resolve(null)])
       : [[], null];
@@ -88,12 +97,13 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
   }
 
   const { portals, options, active, unbilled, statement, autopay } = data;
-  const defaultRange = active && isHdfcPortal(active.name) ? (tab === "unbilled" ? hdfcUnbilledCycle(today) : hdfcCycle(today)) : undefined;
+  const defaultRange = customRange ?? (active && isHdfcPortal(active.name) ? (tab === "unbilled" ? hdfcUnbilledCycle(today) : hdfcCycle(today)) : undefined);
   const q = new URLSearchParams();
   if (active) q.set("portal", active.id);
   if (isDate(rawFrom)) q.set("from", rawFrom);
   if (isDate(rawTo)) q.set("to", rawTo);
   if (!q.has("from") && !q.has("to") && isMonth(rawMonth)) q.set("month", rawMonth);
+  if (!q.has("from") && !q.has("to") && !q.has("month") && one(params.all) === "1") q.set("all", "1");
   const tabHref = (key: TabKey) => `/credit-cards?${new URLSearchParams({ ...Object.fromEntries(q), tab: key }).toString()}`;
   const exportHref = (key: "unbilled" | "statement") => {
     const e = new URLSearchParams({ portal: active?.id ?? "", tab: key });
@@ -134,6 +144,8 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
                 addPerson={addRecipientAction}
                 today={today}
                 defaultRange={defaultRange}
+                defaultAll={defaultAll}
+                defaultLabel={customRange ? "Default dates" : undefined}
                 exportHref={exportHref("unbilled")}
               />
             ) : null}
@@ -151,6 +163,8 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
                 addPerson={addRecipientAction}
                 today={today}
                 defaultRange={defaultRange}
+                defaultAll={defaultAll}
+                defaultLabel={customRange ? "Default dates" : undefined}
                 exportHref={exportHref("statement")}
               />
             ) : null}

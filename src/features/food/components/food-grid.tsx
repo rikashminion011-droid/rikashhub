@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceControl } from "@/components/shared/choice-control";
 import { Loader2, MoreVertical, Pencil, Search, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -227,13 +228,7 @@ function EditBody({ entry, onClose, updateEntry, onSaved }: { entry: GridEntry; 
       <div className="grid grid-cols-[1fr_auto] items-end gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="fe-meal">Meal</Label>
-          <select id="fe-meal" value={meal} onChange={(e) => setMeal(e.target.value as Meal)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm">
-            {MEALS.map((m) => (
-              <option key={m} value={m}>
-                {MEAL_LABEL[m]}
-              </option>
-            ))}
-          </select>
+          <ChoiceControl label="Meal" choices={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))} value={meal} onChange={(m) => setMeal(m)} />
         </div>
         <label className="flex h-10 cursor-pointer items-center gap-2 text-sm font-semibold">
           <Checkbox checked={nil} onCheckedChange={(next) => setNil(next === true)} aria-label="Nil: no meal was eaten" />

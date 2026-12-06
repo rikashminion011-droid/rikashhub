@@ -28,8 +28,10 @@ import {
   type SettingsSection,
   type SplitSettings,
 } from "../settings-model";
+import { inOrder } from "../availability";
 import { formatPercent, parsePercent } from "../split";
 import type { QuickPayOptions } from "../types";
+import { SplitPresetFields } from "./settings-automation";
 
 export interface SettingsFormActions {
   save: typeof saveSettingsAction;
@@ -203,7 +205,8 @@ export function SplitSection({ settings, options, actions, onSaved }: { settings
   const { draft, setDraft, saving, error, dirty, save, reset } = useSection("split", settings, actions, onSaved);
   const [newPercent, setNewPercent] = useState("");
   const [percentError, setPercentError] = useState<string | null>(null);
-  const persons = options.persons.map((p) => ({ value: p.id, label: p.name }));
+  const ordered = inOrder(options.persons, draft.order);
+  const persons = ordered.map((p) => ({ value: p.id, label: p.name }));
   const exampleShare = draft.method === "PERCENT" ? Math.round((40000 * draft.defaultPercent) / 100) : Math.min(draft.defaultFixedPaise, 40000);
 
   function addPercent() {
@@ -370,7 +373,7 @@ export function SplitSection({ settings, options, actions, onSaved }: { settings
           <p className="text-xs text-muted-foreground">No people yet. Add them above.</p>
         ) : (
           <ul className="flex flex-wrap gap-x-6 gap-y-2" aria-label="People offered in Split">
-            {options.persons.map((person) => (
+            {ordered.map((person) => (
               <li key={person.id}>
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                   <Checkbox
@@ -400,6 +403,8 @@ export function SplitSection({ settings, options, actions, onSaved }: { settings
           />
         </div>
       </div>
+
+      <SplitPresetFields draft={draft} setDraft={setDraft} persons={options.persons} />
 
       <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
         {draft.method === "FIXED" && draft.defaultFixedPaise === 0 ? (

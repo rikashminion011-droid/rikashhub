@@ -84,7 +84,7 @@ export async function FoodGridPage({ title, description, params }: { title: stri
       />
 
       <div className="space-y-5">
-        <PeriodFilter today={today}>
+        <PeriodFilter today={today} allowAll={false}>
           <OrderSelect value={order} />
         </PeriodFilter>
 

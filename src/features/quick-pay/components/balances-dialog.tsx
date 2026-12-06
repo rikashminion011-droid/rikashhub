@@ -86,7 +86,7 @@ function BalancesBody({ actions }: { actions: BalanceActions }) {
     );
   }
   const lines = flatten(data);
-  if (lines.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">No banks yet. Add one in Customized Settings.</p>;
+  if (lines.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">No banks yet. Add one in Settings.</p>;
 
   return (
     <div className="min-w-0 space-y-3">

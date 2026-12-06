@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { withOthersDetail } from "@/lib/others";
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
 import { formatINR, parseISODate } from "@/lib/finance";
@@ -39,8 +40,13 @@ const COLUMNS = ["Date", "Time", "Day", "Debit", "Credit", "Transaction details"
 /** A self transfer is neither a debit nor a credit: it is written as one line saying where the money went. */
 const transferNote = (row: TxRow) => (row.transfer ? `Self transfer ${formatINR(row.amountPaise)}: ${row.transfer.from} → ${row.transfer.to}` : row.details);
 
-const splitLabel = (row: TxRow) =>
-  row.shares.map((s) => (s.percent < 100 ? `${s.name} (${Number(s.percent.toFixed(2))}%)` : s.name)).join(", ");
+/** Who it was shared with, and for a Credit who credited it ("Credited by Others – Local Vegetable Shop"). */
+const splitLabel = (row: TxRow) => {
+  const people = row.shares.map((s) => (s.percent < 100 ? `${s.name} (${Number(s.percent.toFixed(2))}%)` : s.name)).join(", ");
+  if (row.type !== "CREDIT" || row.transfer) return people;
+  const by = `Credited by ${row.creditedBy || withOthersDetail("Others", row.creditedByOther)}`;
+  return people ? `${people}; ${by}` : by;
+};
 
 export async function buildXlsx(rows: readonly TxRow[], meta: ExportMeta): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();

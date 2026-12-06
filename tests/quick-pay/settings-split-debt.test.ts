@@ -270,7 +270,7 @@ describe("credits added", () => {
     await expect(createEntry(db, ME.id, rid(), entry({ creditIds: [debit.id] }))).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("offers choices as Customized Settings say", async () => {
+  it("offers choices as Settings say", async () => {
     const credits = await listCreditChoices(db, ME.id, "recent_credits", 5);
     expect(credits.every((c) => c.type === "CREDIT")).toBe(true);
     const all = await listCreditChoices(db, ME.id, "recent_transactions", 5);
@@ -284,7 +284,7 @@ describe("credits added", () => {
   });
 });
 
-describe("Customized Settings", () => {
+describe("Settings", () => {
   it("starts with the defaults and keeps what is saved, section by section", async () => {
     expect(await getSettings(db, ME.id)).toEqual(DEFAULT_SETTINGS);
     const labels = { ...DEFAULT_SETTINGS.fields.labels, bank: "Paid From" };

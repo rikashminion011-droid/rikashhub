@@ -72,7 +72,7 @@ export function QuickEntryForm({
     };
   }, [actions]);
 
-  // The Credits Added panel only exists for a Debit with it ticked. What it lists comes from Customized Settings,
+  // The Credits Added panel only exists for a Debit with it ticked. What it lists comes from Settings,
   // and is fetched each time it opens.
   const showCredits = form.type === "DEBIT" && form.creditsAdded;
   const loadingCredits = showCredits && credits === null;
@@ -260,7 +260,7 @@ export function QuickEntryForm({
 
           <nav aria-label="Related pages" className="grid grid-cols-2 divide-x rounded-xl border bg-card text-sm">
             <Link href="/quick-pay/settings" className="flex min-h-12 items-center justify-center gap-2 px-3 py-2 text-center font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground max-sm:min-h-9 max-sm:py-1 max-sm:text-xs">
-              <Settings2 className="size-4 shrink-0" aria-hidden /> Customized Settings
+              <Settings2 className="size-4 shrink-0" aria-hidden /> Settings
             </Link>
             <Link href="/quick-pay/transactions" className="flex min-h-12 items-center justify-center gap-2 px-3 py-2 text-center font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground max-sm:min-h-9 max-sm:py-1 max-sm:text-xs">
               <Receipt className="size-4 shrink-0" aria-hidden /> Transaction History

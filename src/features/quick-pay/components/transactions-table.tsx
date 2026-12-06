@@ -125,11 +125,11 @@ export function TransactionsTable({
   );
 
   const commitCreditedBy = useCallback(
-    async (row: TxRow, personId: string | null) => {
-      const result = await actions.setCreditedBy({ id: row.id, creditedById: personId });
+    async (row: TxRow, personId: string | null, otherDetail?: string) => {
+      const result = await actions.setCreditedBy({ id: row.id, creditedById: personId, ...(otherDetail !== undefined ? { otherDetail } : {}) });
       if (!result.ok) return toast.error(result.error);
       const name = personId ? (options.persons.find((p) => p.id === personId)?.name ?? "") : "";
-      setPatched((p) => ({ ...p, [row.id]: { ...row, creditedBy: name, creditedById: personId } }));
+      setPatched((p) => ({ ...p, [row.id]: { ...row, creditedBy: name, creditedById: personId, creditedByOther: personId ? "" : (otherDetail ?? row.creditedByOther) } }));
       router.refresh();
     },
     [actions, options.persons, router],
@@ -434,9 +434,11 @@ export function RowMenu({ onEdit, onDelete, details }: { onEdit: (() => void) | 
 }
 
 /** The Credited By of a Credit, changed right in the table: Others, or one of your people. */
-function CreditedBySelect({ row, persons, onChange }: { row: TxRow; persons: { id: string; name: string }[]; onChange: (row: TxRow, personId: string | null) => Promise<unknown> }) {
+function CreditedBySelect({ row, persons, onChange }: { row: TxRow; persons: { id: string; name: string }[]; onChange: (row: TxRow, personId: string | null, otherDetail?: string) => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState(row.creditedByOther ?? "");
   return (
+    <span className="inline-flex items-center gap-1">
     <select
       aria-label="Credited by"
       value={row.creditedById ?? ""}
@@ -455,5 +457,24 @@ function CreditedBySelect({ row, persons, onChange }: { row: TxRow; persons: { i
         </option>
       ))}
     </select>
+    {/* Others asks who it was; saved when you leave the box. */}
+    {!row.creditedById ? (
+      <input
+        aria-label="Credited by: Others details"
+        placeholder="Who?"
+        maxLength={100}
+        value={detail}
+        disabled={busy}
+        onChange={(e) => setDetail(e.target.value)}
+        onBlur={async () => {
+          if (detail.trim() === (row.creditedByOther ?? "")) return;
+          setBusy(true);
+          await onChange(row, null, detail.trim());
+          setBusy(false);
+        }}
+        className="h-8 w-32 rounded-md border border-input bg-background px-2 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm"
+      />
+    ) : null}
+    </span>
   );
 }

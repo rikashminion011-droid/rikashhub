@@ -1,7 +1,6 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ThemeProvider } from "next-themes";
 import type { ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -22,11 +21,10 @@ function getQueryClient() {
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <ThemeProvider attribute="class" forcedTheme="light" disableTransitionOnChange>
-      <QueryClientProvider client={getQueryClient()}>
-        {children}
-        <Toaster position="top-right" />
-      </QueryClientProvider>
-    </ThemeProvider>
+    // The app is always light, so no theme provider (its inline script also made React warn).
+    <QueryClientProvider client={getQueryClient()}>
+      {children}
+      <Toaster position="top-right" />
+    </QueryClientProvider>
   );
 }

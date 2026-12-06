@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { readOthers, writeOthers } from "@/lib/others";
 import { ExpenseError, ensureUserSetup } from "@/features/expenses/server/service";
 import { METHOD_KINDS, type MethodKind } from "@/features/expenses/types";
 import { requireUser } from "@/lib/auth/session";
@@ -114,6 +115,8 @@ const entrySchema = z.object({
   shoppingPlatformId: id.nullable().optional(),
   /** For a Credit: the person who credited it (null or left out is Others). */
   creditedById: id.nullable().optional(),
+  /** What was typed beside an Others choice. */
+  others: z.object({ category: z.string().max(200).optional(), bank: z.string().max(200).optional(), creditedBy: z.string().max(200).optional() }).optional(),
   /** When editing: a new date (YYYY-MM-DD) and time (HH:mm) in India time. */
   date: z.string().max(10).optional(),
   time: z.string().max(5).optional(),
@@ -234,7 +237,7 @@ export async function getEntryIdsAction(): Promise<QuickPayResult<{ ids: string[
   }
 }
 
-/** The Credits Added choices, as chosen in Customized Settings (which transactions, and how many). */
+/** The Credits Added choices, as chosen in Settings (which transactions, and how many). */
 export async function getRecentCreditsAction(): Promise<QuickPayResult<{ credits: RecentCredit[] }>> {
   try {
     const user = await requireUser();
@@ -271,11 +274,16 @@ export async function patchEntryAction(raw: unknown): Promise<QuickPayResult<{ r
 /** Changes who credited a Credit entry (null is Others), right in the Transaction History table. */
 export async function setCreditedByAction(raw: unknown): Promise<QuickPayResult> {
   try {
-    const parsed = z.object({ id, creditedById: id.nullable() }).safeParse(raw);
+    const parsed = z.object({ id, creditedById: id.nullable(), otherDetail: z.string().max(200).optional() }).safeParse(raw);
     if (!parsed.success) return { ok: false, error: "That change could not be read." };
     const { user, db } = await context();
-    const tx = await db.transaction.findFirst({ where: { id: parsed.data.id, userId: user.id, deletedAt: null, quickPay: true, type: "INCOME" }, select: { occurredAt: true, amount: true, description: true, details: true } });
+    const tx = await db.transaction.findFirst({ where: { id: parsed.data.id, userId: user.id, deletedAt: null, quickPay: true, type: "INCOME" }, select: { occurredAt: true, amount: true, description: true, details: true, notes: true } });
     if (!tx?.occurredAt) return { ok: false, error: "Only a Credit can have a Credited By." };
+    // Others keeps the name typed beside it ("Others – Local Vegetable Shop"); a person clears it.
+    if (parsed.data.otherDetail !== undefined || parsed.data.creditedById) {
+      const others = { ...readOthers(tx.notes), creditedBy: parsed.data.creditedById ? undefined : parsed.data.otherDetail };
+      await db.transaction.update({ where: { id: parsed.data.id }, data: { notes: writeOthers(others) } });
+    }
     await syncCreditedBy(db, user.id, parsed.data.id, parsed.data.creditedById, { occurredAt: tx.occurredAt, amountPaise: toPaise(tx.amount.toString()), reason: tx.description ?? tx.details ?? "" });
     refresh();
     revalidatePath("/debt", "layout");
@@ -397,6 +405,7 @@ const bulkSchema = z.object({
         shares: z.array(shareSchema).max(30),
         transfer: z.object({ fromId: id, toId: id }).nullable().optional(),
         creditedById: id.nullable().optional(),
+        creditedByOther: z.string().max(200).optional(),
         creditIds: z.array(id).max(50).optional(),
         splitKind: z.enum(["SPLIT", "DEBT"]).nullable().optional(),
       }),
@@ -559,7 +568,7 @@ export async function importGpayAction(raw: unknown): Promise<QuickPayResult<{ r
   }
 }
 
-// ───────────────────────── Customized settings: labels, split, credits, keywords ─────────────────────────
+// ───────────────────────── Settings: labels, split, credits, keywords ─────────────────────────
 
 /** Saves one section of the settings ("fields", "split" or "credits"). The server checks it again and returns what is saved. */
 export async function saveSettingsAction(raw: unknown): Promise<QuickPayResult<{ settings: QuickPaySettingsData }>> {
@@ -598,7 +607,7 @@ export async function setKeywordsAction(raw: unknown): Promise<QuickPayResult<{ 
   return categoryTree((db, uid) => setCategoryKeywords(db, uid, { categoryId: parsed.data.categoryId, keywords: parsed.data.keywords }), "set keywords", parsed.data.kind);
 }
 
-// ───────────────────────── Customized settings: banks and categories ─────────────────────────
+// ───────────────────────── Settings: banks and categories ─────────────────────────
 
 type BankTreeResult = QuickPayResult<{ tree: BankTreeNode[] }>;
 type CategoryTreeResult = QuickPayResult<{ tree: CategoryTreeNode[] }>;

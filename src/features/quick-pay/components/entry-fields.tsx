@@ -8,9 +8,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { flattenGroups, groupBanks, groupCategories } from "../cascade";
-import { categoriesFor, keywordsFor, visibleBanks } from "../availability";
-import { withCategory, withKind, withOfficeDebt, withReason, type FormState } from "../entry-state";
+import { categoriesFor, keywordsFor, switchBanks, visibleBanks } from "../availability";
+import { withCategory, withCategoryAction, withKind, withReason, type FormState } from "../entry-state";
 import { nextSwitch } from "../switching";
+import { OthersInput } from "@/components/shared/others-input";
+import { isOthersName } from "@/lib/others";
 import type { QuickPayOptions, RecentCredit } from "../types";
 import { MAX_REASON_LENGTH, type EntryType, type QuickPayErrors } from "../validation";
 import { CreditsPanel } from "./credits-panel";
@@ -94,7 +96,7 @@ export function EntryFields({
   credits: RecentCredit[] | null;
   loadingCredits: boolean;
   onToggleCredits: (on: boolean) => void;
-  /** Adds a category right here (no trip to Customized Settings). Resolves with the new id. */
+  /** Adds a category right here (no trip to Settings). Resolves with the new id. */
   onAddCategory: (name: string, type: EntryType) => Promise<AddResult>;
   /** Adds a person right here. Resolves with the new id. */
   onAddPerson: (name: string) => Promise<AddResult>;
@@ -108,13 +110,19 @@ export function EntryFields({
   lock?: { amount?: boolean; type?: boolean; bank?: boolean };
 }) {
   const labels = options.settings.fields.labels;
-  // Banks switched off in Customized Settings are not offered (the one already on the entry still is).
+  // Banks switched off in Settings are not offered (the one already on the entry still is).
   const banks = useMemo(() => visibleBanks(options, [form.accountId]), [options, form.accountId]);
   const bankGroups = useMemo(() => groupBanks(banks), [banks]);
+  // The Quick Switch (⇄) has its own list and order (Settings > Through > Payment methods).
+  const quickSwitch = useMemo(() => switchBanks(options), [options]);
   const switches = options.settings.switch;
   // A Debit and a Credit share one list of categories.
   const categoryList = categoriesFor(options, form.type);
   const categoryGroups = useMemo(() => groupCategories(categoryList), [categoryList]);
+  // A category or bank named Others asks what it was.
+  const categoryIsOthers = isOthersName(categoryList.find((c) => c.id === form.categoryId)?.name);
+  const chosenBank = options.banks.find((b) => b.id === form.accountId);
+  const bankIsOthers = Boolean(chosenBank && (isOthersName(chosenBank.name) || isOthersName(chosenBank.mainName)));
   const showCredits = form.type === "DEBIT" && form.creditsAdded;
   const isDebit = form.type === "DEBIT";
   const [reasonFocus, setReasonFocus] = useState(false);
@@ -239,7 +247,7 @@ export function EntryFields({
               onBlur={() => setReasonFocus(false)}
               onChange={(e) => {
                 const value = e.target.value;
-                setForm((f) => withOfficeDebt(withReason(f, value, keywordsFor(options, f.type)), options));
+                setForm((f) => withCategoryAction(withReason(f, value, keywordsFor(options, f.type)), options));
               }}
               className={cn("h-10 text-base sm:text-sm", onAssignReason && "pr-9")}
             />
@@ -257,7 +265,7 @@ export function EntryFields({
                       // Pressing a suggestion must not blur the box first, or the list would vanish before the tap lands.
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
-                        setForm((f) => withOfficeDebt(withReason(f, r, keywordsFor(options, f.type)), options));
+                        setForm((f) => withCategoryAction(withReason(f, r, keywordsFor(options, f.type)), options));
                         setReasonFocus(false);
                       }}
                       className="flex min-h-10 w-full items-center rounded-md px-2.5 py-1.5 text-left text-base hover:bg-accent hover:text-accent-foreground sm:min-h-8 sm:text-sm"
@@ -282,7 +290,7 @@ export function EntryFields({
                 ariaLabel={labels.category}
                 groups={categoryGroups}
                 value={form.categoryId}
-                onChange={(v) => setForm((f) => withOfficeDebt(withCategory(f, v), options))}
+                onChange={(v) => setForm((f) => withCategoryAction(withCategory(f, v), options))}
                 placeholder="Optional"
                 searchPlaceholder="Search categories…"
                 emptyText="No category found. Add one below."
@@ -293,7 +301,7 @@ export function EntryFields({
                     placeholder="Add a category…"
                     onAdd={async (name) => {
                       const result = await onAddCategory(name, form.type);
-                      if (result.ok) setForm((f) => withOfficeDebt(withCategory(f, result.id), options));
+                      if (result.ok) setForm((f) => withCategoryAction(withCategory(f, result.id), options));
                       return result;
                     }}
                   />
@@ -304,11 +312,12 @@ export function EntryFields({
               <CycleButton
                 label="Switch to the next category"
                 disabled={categoryList.filter((c) => !c.isSub).length < 2}
-                onClick={() => setForm((f) => withOfficeDebt(withCategory(f, nextSwitch(switches.category, categoryList.filter((c) => !c.isSub).map((c) => c.id), f.categoryId)), options))}
+                onClick={() => setForm((f) => withCategoryAction(withCategory(f, nextSwitch(switches.category, categoryList.filter((c) => !c.isSub).map((c) => c.id), f.categoryId)), options))}
               />
             ) : null}
           </div>
-          <RecentChips field="category" options={flattenGroups(categoryGroups)} selected={form.categoryId} onPick={(v) => setForm((f) => withOfficeDebt(withCategory(f, v), options))} />
+          {categoryIsOthers ? <OthersInput label={labels.category} value={form.others?.category ?? ""} onChange={(v) => setForm((f) => ({ ...f, others: { ...f.others, category: v } }))} /> : null}
+          <RecentChips field="category" options={flattenGroups(categoryGroups)} selected={form.categoryId} onPick={(v) => setForm((f) => withCategoryAction(withCategory(f, v), options))} />
         </div>
       </div>
 
@@ -342,14 +351,15 @@ export function EntryFields({
           {switches.bank.enabled ? (
             <CycleButton
               label="Switch to the next bank"
-              disabled={banks.length < 2}
+              disabled={quickSwitch.length < 2}
               onClick={() => {
-                setForm((f) => ({ ...f, accountId: nextSwitch(switches.bank, banks.map((b) => b.id), f.accountId) }));
+                setForm((f) => ({ ...f, accountId: nextSwitch(switches.bank, quickSwitch.map((b) => b.id), f.accountId) }));
                 clearError("bank");
               }}
             />
           ) : null}
         </div>
+        {bankIsOthers ? <OthersInput label={labels.bank} value={form.others?.bank ?? ""} onChange={(v) => setForm((f) => ({ ...f, others: { ...f.others, bank: v } }))} /> : null}
         <RecentChips
           field="bank"
           options={flattenGroups(bankGroups)}
@@ -393,6 +403,7 @@ export function EntryFields({
                   onChange={(ids) => setForm((f) => ({ ...f, creditedById: ids[0] ?? null }))}
                   onAddPerson={onAddPerson}
                 />
+                {!form.creditedById ? <OthersInput label="Credited by" placeholder="Others – who? e.g. Local Vegetable Shop" value={form.others?.creditedBy ?? ""} onChange={(v) => setForm((f) => ({ ...f, others: { ...f.others, creditedBy: v } }))} className="max-w-sm" /> : null}
                 <SaveChoice onClick={() => setMoreOpen(false)} />
               </div>
             ) : null}
@@ -493,7 +504,7 @@ export function EntryFields({
           onAssign={async (input) => {
             const done = await onAssignReason(form.reason.trim(), form.type, input);
             if (!done.ok) return done.error;
-            setForm((f) => withOfficeDebt(withCategory(f, done.categoryId), options));
+            setForm((f) => withCategoryAction(withCategory(f, done.categoryId), options));
             return null;
           }}
         />

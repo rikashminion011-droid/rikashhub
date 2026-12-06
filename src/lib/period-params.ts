@@ -1,5 +1,6 @@
 import { hdfcCycle } from "@/features/credit-portal/model";
 import { monthBounds } from "@/features/quick-pay/datetime";
+import { ALL_TIME_FROM, endOfMonth } from "@/lib/date-range";
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -8,28 +9,41 @@ const isMonth = (v: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 export interface PagePeriod {
   from: string;
   to: string;
-  /** The month the period starts in ("2026-11"): what a month-based control edits. */
+  /** The month the period starts in ("2026-11"): what a month-based control edits. For All time, the current month. */
   month: string;
   /** True when From and To dates were chosen instead of a month. */
   custom: boolean;
+  /** True for All time: everything recorded, up to the end of this month. */
+  all: boolean;
 }
 
+/** Everything recorded so far, up to the end of the current month (so a bill typed for this month is still in it). */
+export const allTimeRange = (today: string) => ({ from: ALL_TIME_FROM, to: endOfMonth(today) });
+
 /**
- * The period a page covers, from its address: ?from=…&to=… for dates, ?month=… for a month, and the current month when neither
- * is there. Every page that has the month and From/To controls reads it this way, so they all agree.
+ * The period a page covers, from its address: ?from=…&to=… for dates, ?month=… for a month, ?all=1 for All time. With none
+ * of those, the page's saved default (Settings > Default dates): the current month, or All time. Every page that has
+ * the month and From/To controls reads it this way, so they all agree.
  */
-export function periodFromParams(params: Record<string, string | string[] | undefined>, today: string): PagePeriod {
+export function periodFromParams(params: Record<string, string | string[] | undefined>, today: string, defaultAll = false, defaultRange?: { from: string; to: string }): PagePeriod {
   const rawFrom = one(params.from);
   const rawTo = one(params.to);
   if (isDate(rawFrom) || isDate(rawTo)) {
     let from = isDate(rawFrom) ? rawFrom : rawTo;
     let to = isDate(rawTo) ? rawTo : from;
     if (from > to) [from, to] = [to, from];
-    return { from, to, month: from.slice(0, 7), custom: true };
+    return { from, to, month: from.slice(0, 7), custom: true, all: false };
   }
-  const month = isMonth(one(params.month)) ? one(params.month) : today.slice(0, 7);
+  const rawMonth = one(params.month);
+  if (one(params.all) === "1" || (defaultAll && !isMonth(rawMonth))) return { ...allTimeRange(today), month: today.slice(0, 7), custom: false, all: true };
+  // Custom dates saved as the page's default.
+  if (!isMonth(rawMonth) && defaultRange && isDate(defaultRange.from) && isDate(defaultRange.to)) {
+    const [from, to] = defaultRange.from <= defaultRange.to ? [defaultRange.from, defaultRange.to] : [defaultRange.to, defaultRange.from];
+    return { from, to, month: from.slice(0, 7), custom: true, all: false };
+  }
+  const month = isMonth(rawMonth) ? rawMonth : today.slice(0, 7);
   const bounds = monthBounds(month)!;
-  return { from: bounds.from, to: bounds.to, month, custom: false };
+  return { from: bounds.from, to: bounds.to, month, custom: false, all: false };
 }
 
 export interface HdfcPeriod {
@@ -37,17 +51,44 @@ export interface HdfcPeriod {
   to: string;
   /** True when From and To were chosen instead of the billing cycle. */
   custom: boolean;
+  /** True for All time. */
+  all: boolean;
 }
 
-/** The Credit Portal > HDFC > Statement date filter, kept apart from the general one: ?hfrom=…&hto=…, else the 15th to 15th cycle of today. */
-export function hdfcFromParams(params: Record<string, string | string[] | undefined>, today: string): HdfcPeriod {
+/**
+ * The Credit Portal > HDFC > Statement date filter, kept apart from the general one: ?hfrom=…&hto=… for dates, ?hall=1 for All
+ * time, ?hcycle=1 for the billing cycle; else the page's saved default (the 15th to 15th cycle of today, or All time).
+ */
+export function hdfcFromParams(params: Record<string, string | string[] | undefined>, today: string, defaultAll = false, defaultRange?: { from: string; to: string }): HdfcPeriod {
   const rawFrom = one(params.hfrom);
   const rawTo = one(params.hto);
   if (isDate(rawFrom) || isDate(rawTo)) {
     let from = isDate(rawFrom) ? rawFrom : rawTo;
     let to = isDate(rawTo) ? rawTo : from;
     if (from > to) [from, to] = [to, from];
-    return { from, to, custom: true };
+    return { from, to, custom: true, all: false };
   }
-  return { ...hdfcCycle(today), custom: false };
+  if (one(params.hall) === "1" || (defaultAll && one(params.hcycle) !== "1")) return { ...allTimeRange(today), custom: false, all: true };
+  // Custom dates saved as the page's HDFC default.
+  if (one(params.hcycle) !== "1" && defaultRange && isDate(defaultRange.from) && isDate(defaultRange.to)) {
+    const [from, to] = defaultRange.from <= defaultRange.to ? [defaultRange.from, defaultRange.to] : [defaultRange.to, defaultRange.from];
+    return { from, to, custom: true, all: false };
+  }
+  return { ...hdfcCycle(today), custom: false, all: false };
+}
+
+/** The address parts that carry a chosen period (general and HDFC) to another page, so it shows the same dates. */
+export function carryPeriod(period: PagePeriod, hdfc?: HdfcPeriod): URLSearchParams {
+  const q = new URLSearchParams();
+  if (period.custom) {
+    q.set("from", period.from);
+    q.set("to", period.to);
+  } else if (period.all) q.set("all", "1");
+  else q.set("month", period.month);
+  if (hdfc?.custom) {
+    q.set("hfrom", hdfc.from);
+    q.set("hto", hdfc.to);
+  } else if (hdfc?.all) q.set("hall", "1");
+  else if (hdfc) q.set("hcycle", "1");
+  return q;
 }

@@ -49,7 +49,7 @@ export default async function UserPage() {
         <Card>
           <CardHeader>
             <CardTitle>People</CardTitle>
-            <CardDescription>The people you split expenses with are managed in Customized Settings, next to banks, categories and Split settings.</CardDescription>
+            <CardDescription>The people you split expenses with are managed in Settings, next to banks, categories and Split settings.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-muted-foreground">
             <p>{people ? `${people.length} ${people.length === 1 ? "person" : "people"} added.` : "Can't reach the database right now."}</p>

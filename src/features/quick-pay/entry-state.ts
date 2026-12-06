@@ -1,5 +1,6 @@
 import { matchCategory } from "./keywords";
-import type { QuickPaySettingsData } from "./settings-model";
+import type { OthersDetail } from "@/lib/others";
+import type { CategoryAction, QuickPaySettingsData } from "./settings-model";
 import { evenPercents, singlePercent, type SplitKind } from "./shares";
 import type { SplitMethod } from "./split";
 import type { EntryDetails, QuickPayOptions, RecentCredit } from "./types";
@@ -7,7 +8,7 @@ import type { EntryType, QuickPayInput } from "./validation";
 
 /**
  * The state of the Quick Entry form, shared by the page form and the edit pop-up, and the rules for filling it:
- * defaults from Customized Settings, the category picked from the Reason, and Credits Added choices.
+ * defaults from Settings, the category picked from the Reason, and Credits Added choices.
  */
 
 export interface FormState {
@@ -32,6 +33,22 @@ export interface FormState {
   shoppingPlatformId: string | null;
   /** For a Credit: who credited it. Null means Others. */
   creditedById: string | null;
+  /** What is typed beside an Others choice: "Local Vegetable Shop" for Others – Local Vegetable Shop. */
+  others?: OthersDetail;
+  /** Set while a category's action (Settings > Categories) filled in the Split, Debt or Shopping Portal: what it filled, and what was there before. */
+  auto?: AutoFill | null;
+}
+
+/** The parts of the form a category's action fills in. */
+export interface ActionPart {
+  splitKind: SplitKind | null;
+  shares: FormShare[];
+  shoppingPlatformId: string | null;
+}
+export interface AutoFill {
+  categoryId: string;
+  before: ActionPart;
+  after: ActionPart;
 }
 
 /** One chosen person. `edited` is true once you typed their share yourself, so choosing more people never changes it. */
@@ -45,7 +62,7 @@ export interface FormShare {
 
 const rupees = (paise: number) => (paise / 100).toFixed(2).replace(/\.00$/, "");
 
-/** A new, empty form, with the defaults chosen in Customized Settings. */
+/** A new, empty form, with the defaults chosen in Settings. */
 export function emptyState(settings: QuickPaySettingsData, options?: Pick<QuickPayOptions, "banks" | "categories" | "persons">): FormState {
   const { fields, split } = settings;
   // A default that has since been removed is ignored instead of leaving a dead selection.
@@ -53,6 +70,8 @@ export function emptyState(settings: QuickPaySettingsData, options?: Pick<QuickP
   // The default category is a Debit category, so it is only used when the form opens as a Debit.
   const category = fields.defaults.type !== "DEBIT" || (options && fields.defaults.categoryId && !options.categories.some((c) => c.id === fields.defaults.categoryId)) ? null : fields.defaults.categoryId;
   const party = options && split.defaultPartyId && !options.persons.some((p) => p.id === split.defaultPartyId) ? null : split.defaultPartyId;
+  // A default preset gives a ticked Split its people and percentages.
+  const preset = split.enabledByDefault ? presetShares(settings, split.defaultPresetId, options?.persons) : [];
   return {
     amount: "",
     type: fields.defaults.type,
@@ -63,7 +82,9 @@ export function emptyState(settings: QuickPaySettingsData, options?: Pick<QuickP
     categoryAuto: false,
     splitKind: split.enabledByDefault ? "SPLIT" : null,
     shares:
-      split.enabledByDefault && party
+      preset.length > 0
+        ? preset
+        : split.enabledByDefault && party
         ? [
             split.method === "PERCENT"
               ? { partyId: party, method: "PERCENT", value: String(split.defaultPercent), edited: false }
@@ -75,7 +96,15 @@ export function emptyState(settings: QuickPaySettingsData, options?: Pick<QuickP
     creditManual: false,
     shoppingPlatformId: null,
     creditedById: null,
+    auto: null,
   };
+}
+
+/** The people and percentages of a saved Split preset, ready for the form (people no longer in your list are left out). */
+export function presetShares(settings: Pick<QuickPaySettingsData, "split">, presetId: string | null, persons?: readonly { id: string }[]): FormShare[] {
+  const preset = presetId ? settings.split.presets.find((p) => p.id === presetId) : undefined;
+  if (!preset) return [];
+  return preset.shares.filter((s) => !persons || persons.some((p) => p.id === s.partyId)).map((s) => ({ partyId: s.partyId, method: "PERCENT" as const, value: String(s.percent), edited: true }));
 }
 
 /** The form filled from a saved entry (for editing). Its category counts as chosen by you. */
@@ -98,6 +127,8 @@ export function fromEntry(entry: EntryDetails, settings: QuickPaySettingsData): 
     creditManual: true,
     shoppingPlatformId: entry.shoppingPlatformId,
     creditedById: entry.creditedById,
+    others: { ...entry.others },
+    auto: null,
   };
 }
 
@@ -124,7 +155,7 @@ export function cycleId(ids: readonly string[], current: string | null): string 
   return ids[(at + 1) % ids.length]!;
 }
 
-/** Which credit is chosen when Credit History first opens, per Customized Settings. Only one credit can be chosen. */
+/** Which credit is chosen when Credit History first opens, per Settings. Only one credit can be chosen. */
 export function defaultCreditSelection(choices: readonly RecentCredit[], settings: QuickPaySettingsData["credits"]): string[] {
   const credits = choices.filter((c) => c.type === "CREDIT");
   if (settings.defaultSelection === "latest" || settings.defaultSelection === "custom") return credits.slice(0, 1).map((c) => c.id);
@@ -133,7 +164,7 @@ export function defaultCreditSelection(choices: readonly RecentCredit[], setting
 
 /**
  * The people chosen for a Split or Debt. A person's share you have not typed yourself is worked out again whenever the
- * group changes: one person gets the default percentage (50% for a Split, 100% for a Debt, both set in Customized Settings),
+ * group changes: one person gets the default percentage (50% for a Split, 100% for a Debt, both set in Settings),
  * several divide the amount equally. Shares you typed stay as they are.
  */
 export function withPeople(form: FormState, ids: readonly string[], settings: QuickPaySettingsData): FormState {
@@ -158,6 +189,11 @@ export const shareValueOf = (shares: readonly FormShare[], partyId: string, meth
 /** Switches between Split and Debt (or off), keeping the chosen people and working their shares out again. */
 export function withKind(form: FormState, kind: SplitKind | null, settings: QuickPaySettingsData, defaultPartyId: string | null): FormState {
   if (kind === null) return { ...form, splitKind: null, shares: [] };
+  // Ticking Split with nobody chosen yet starts with the default preset's people and percentages, when one is set.
+  if (kind === "SPLIT" && form.shares.length === 0 && defaultPartyId === settings.split.defaultPartyId) {
+    const preset = presetShares(settings, settings.split.defaultPresetId);
+    if (preset.length > 0) return { ...form, splitKind: "SPLIT", shares: preset };
+  }
   // A Debt is for one person: moving from a Split of several keeps only the first.
   if (kind === "DEBT" && form.shares.length > 1) form = { ...form, shares: form.shares.slice(0, 1) };
   const ids = form.shares.length > 0 ? form.shares.map((s) => s.partyId) : defaultPartyId ? [defaultPartyId] : [];
@@ -188,6 +224,7 @@ export function toQuickPayInput(form: FormState): QuickPayInput {
     creditAuto: debit && !form.creditManual,
     shoppingPlatformId: debit ? form.shoppingPlatformId : null,
     creditedById: debit ? null : form.creditedById,
+    others: form.others ?? {},
   };
 }
 
@@ -208,3 +245,62 @@ export function withOfficeDebt(form: FormState, options: Pick<QuickPayOptions, "
   const person = officeDebtPerson(form.categoryId, options);
   return person ? withKind(form, "DEBT", options.settings, person) : form;
 }
+
+const partOf = (form: FormState): ActionPart => ({ splitKind: form.splitKind, shares: form.shares, shoppingPlatformId: form.shoppingPlatformId });
+const samePart = (a: ActionPart, b: ActionPart) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What a category is set to do in Settings > Categories, or null when nothing was set for it. */
+export function categoryActionFor(settings: Pick<QuickPaySettingsData, "categories">, categoryId: string | null): CategoryAction | null {
+  if (!categoryId) return null;
+  return settings.categories?.actions.find((a) => a.categoryId === categoryId) ?? null;
+}
+
+/**
+ * The form after its category changed (picked by a Reason keyword or by you): the category's action fills in a Split preset,
+ * a Debt on a person, or a Shopping Portal. It only fills what is still empty (or still just as the last category's action
+ * left it), so anything you set yourself stays. What the previous category filled in, untouched since, is taken back first.
+ * A category with no action set keeps the older rule: Office puts the Debt on the person called Office.
+ */
+export function withCategoryAction(form: FormState, options: Pick<QuickPayOptions, "categories" | "persons" | "settings" | "shoppingPlatforms">): FormState {
+  if (form.auto && form.auto.categoryId === form.categoryId) return form;
+  // Take back what the previous category filled in, if it is still exactly as it was left.
+  if (form.auto) {
+    const untouched = samePart(partOf(form), form.auto.after);
+    form = { ...form, ...(untouched ? form.auto.before : {}), auto: null };
+  }
+  const action = categoryActionFor(options.settings, form.categoryId);
+  if (!action) return withOfficeDebt(form, options);
+  if (action.action === "NONE" || !form.categoryId) return form;
+
+  const before = partOf(form);
+  // A Split that is only a default (nobody's share typed, or a preset as it is) can be replaced; anything you chose yourself is kept.
+  const start = emptyState(options.settings);
+  const sharesFree = form.splitKind === null || (form.splitKind === start.splitKind && samePart({ ...before, shoppingPlatformId: null }, { ...partOf(start), shoppingPlatformId: null })) || (form.splitKind === "SPLIT" && matchesPreset(form.shares, options.settings));
+  let next: FormState = form;
+  if (action.action === "SPLIT" && sharesFree) {
+    const shares = presetShares(options.settings, action.presetId, options.persons);
+    if (shares.length > 0) next = { ...form, splitKind: "SPLIT", shares };
+  } else if (action.action === "DEBT" && sharesFree && form.type === "DEBIT") {
+    const person = action.partyId && options.persons.some((p) => p.id === action.partyId) ? action.partyId : null;
+    if (person) next = withKind({ ...form, splitKind: null, shares: [] }, "DEBT", options.settings, person);
+  } else if (action.action === "SHOPPING" && form.shoppingPlatformId === null && form.type === "DEBIT") {
+    const platform = options.shoppingPlatforms.find((p) => p.id === action.platformId);
+    if (platform) next = { ...form, shoppingPlatformId: platform.id };
+  }
+  if (next === form) return form;
+  return { ...next, auto: { categoryId: form.categoryId, before, after: partOf(next) } };
+}
+
+/** True when the shares are exactly one of the saved Split presets (the same people with the same percentages). */
+export function matchesPreset(shares: readonly FormShare[], settings: Pick<QuickPaySettingsData, "split">): boolean {
+  if (shares.length === 0) return false;
+  const key = (list: readonly { partyId: string; percent: number }[]) => list.map((s) => `${s.partyId}:${Math.round(s.percent * 100)}`).sort().join(",");
+  const typed = shares.every((s) => s.method === "PERCENT") ? key(shares.map((s) => ({ partyId: s.partyId, percent: Number(s.value) }))) : null;
+  return typed !== null && settings.split.presets.some((p) => key(p.shares) === typed);
+}
+
+/**
+ * Whether the people and percentages on screen are locked: Settings > Split turned off changing them by hand, and they are a
+ * preset's (chosen by a category or as the default). Untick Split to clear them.
+ */
+export const sharesLocked = (form: FormState, settings: Pick<QuickPaySettingsData, "split">) => !settings.split.allowManualEdit && form.splitKind === "SPLIT" && matchesPreset(form.shares, settings);

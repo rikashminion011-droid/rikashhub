@@ -21,7 +21,9 @@ import { istDateOf } from "@/features/quick-pay/datetime";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { formatINR } from "@/lib/finance";
-import { hdfcFromParams, periodFromParams } from "@/lib/period-params";
+import { carryPeriod, hdfcFromParams, periodFromParams, type HdfcPeriod, type PagePeriod } from "@/lib/period-params";
+import { getSettings } from "@/features/quick-pay/server/prefs";
+import { customDefault, customHdfcDefault, DEFAULT_SETTINGS, type DateDefaults } from "@/features/quick-pay/settings-model";
 import { addDebtEntriesAction } from "@/features/debt/actions";
 import { AddDebtDialog } from "@/features/debt/components/add-debt-dialog";
 import { HdfcPeriodFilter } from "@/features/debt/components/hdfc-period-filter";
@@ -38,8 +40,9 @@ export default async function RecipientDebtPage({ params, searchParams }: PagePr
   if (!UUID.test(id)) notFound();
   const today = istDateOf(new Date());
   const sp = await searchParams;
-  const period = periodFromParams(sp, today);
-  const hdfc = hdfcFromParams(sp, today);
+  let period: PagePeriod;
+  let hdfc: HdfcPeriod;
+  let defaults: DateDefaults["debt"] = DEFAULT_SETTINGS.dates.debt;
 
   let history: DebtHistory;
   let columns: ColumnPrefs;
@@ -47,6 +50,10 @@ export default async function RecipientDebtPage({ params, searchParams }: PagePr
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
+    // A person's page follows Debt Management's saved default dates.
+    defaults = (await getSettings(db, user.id)).dates.debt;
+    period = periodFromParams(sp, today, defaults.general === "all", customDefault(defaults));
+    hdfc = hdfcFromParams(sp, today, defaults.hdfc === "all", customHdfcDefault(defaults));
     [history, columns, options] = await Promise.all([getDebtHistory(db, user.id, id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to } }), getRecipientColumns(db, user.id, id), getQuickPayOptions(db, user.id)]);
   } catch (error) {
     if (error instanceof Error && error.message === "That person no longer exists.") notFound();
@@ -61,15 +68,7 @@ export default async function RecipientDebtPage({ params, searchParams }: PagePr
 
   const { row } = history;
   // The export covers the same period and HDFC statement date as this page.
-  const exportParams = new URLSearchParams();
-  if (period.custom) {
-    exportParams.set("from", period.from);
-    exportParams.set("to", period.to);
-  } else exportParams.set("month", period.month);
-  if (hdfc.custom) {
-    exportParams.set("hfrom", hdfc.from);
-    exportParams.set("hto", hdfc.to);
-  }
+  const exportParams = carryPeriod(period, hdfc);
   const exportQuery = exportParams.toString();
   const splitOnly = row.totalSplitPaise - row.directPaise;
   // A plain list of the totals: no boxes.
@@ -99,8 +98,8 @@ export default async function RecipientDebtPage({ params, searchParams }: PagePr
         }
       />
       <div className="space-y-6">
-        <PeriodFilter today={today} />
-        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} />
+        <PeriodFilter today={today} defaultAll={defaults.general === "all"} defaultRange={customDefault(defaults)} defaultLabel="Default dates" />
+        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} defaultAll={defaults.hdfc === "all"} customDefault={customHdfcDefault(defaults)} />
         <dl className="max-w-md divide-y border-y text-sm">
           {totals.map((t) => (
             <div key={t.label} className="flex items-center justify-between gap-4 py-2">

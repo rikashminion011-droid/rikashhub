@@ -1,4 +1,5 @@
 import { parseAmountInput } from "@/lib/finance";
+import { cleanOthers, type OthersDetail } from "@/lib/others";
 import { istInstant, isValidTime } from "./datetime";
 import { resolveShares, type ResolvedShare, type ShareInput, type SplitKind } from "./shares";
 
@@ -32,6 +33,8 @@ export interface QuickPayInput {
   shoppingPlatformId?: string | null;
   /** For a Credit: the person who gave the money. Left out or null means Others. */
   creditedById?: string | null;
+  /** What was typed beside an Others choice (category, bank, credited by). */
+  others?: OthersDetail;
 }
 
 export interface QuickPayErrors {
@@ -58,6 +61,8 @@ export interface ValidQuickPay {
   shoppingPlatformId?: string | null;
   /** The person who credited this (a Credit only), or null for Others. */
   creditedById?: string | null;
+  /** What was typed beside an Others choice. */
+  others?: OthersDetail;
 }
 
 /** An opening balance typed by hand: "2,000", "₹2000.50" or "-500". Returns paise (may be negative), or null if invalid. */
@@ -116,6 +121,8 @@ export function validateQuickPayInput(input: QuickPayInput): { ok: true; value: 
       creditIds,
       shoppingPlatformId: input.type === "DEBIT" ? (input.shoppingPlatformId ?? null) : null,
       creditedById: input.type === "CREDIT" ? (input.creditedById ?? null) : null,
+      // Who credited it is kept only for a Credit left as Others.
+      others: cleanOthers({ ...input.others, creditedBy: input.type === "CREDIT" && !input.creditedById ? input.others?.creditedBy : undefined }),
     },
   };
 }
@@ -167,6 +174,8 @@ export interface BulkRowInput {
   transfer?: { fromId: string; toId: string } | null;
   /** For a Credit row: the person who gave the money. Left out or null means Others. */
   creditedById?: string | null;
+  /** For a Credit row left as Others: who it was ("Local Vegetable Shop"). */
+  creditedByOther?: string;
   /** For a Debit row: the credit attached to it from Credit History (one at most). */
   creditIds?: readonly string[];
   /** Whether the people in `shares` share this debit (SPLIT, the default) or owe it (DEBT, a Debit only). */
@@ -196,6 +205,8 @@ export interface ValidBulkRow {
   transfer?: { toId: string } | null;
   /** For a Credit row: who credited it, or null (Others). */
   creditedById?: string | null;
+  /** What was typed beside an Others choice. */
+  others?: OthersDetail;
   /** The credit attached to a Debit row. */
   creditIds?: string[];
   /** SPLIT or DEBT when `shares` is not empty. */
@@ -259,7 +270,7 @@ export function validateBulkRow(row: BulkRowInput, now: Date): { ok: true; value
     ok: true,
     value: row.transfer
       ? { key: row.key, type, amountPaise, occurredAt, reason, accountId: row.transfer.fromId, categoryId: null, shares: [], transfer: { toId: row.transfer.toId } }
-      : { key: row.key, type, amountPaise, occurredAt, reason, accountId: row.accountId!, categoryId: row.categoryId, shares, transfer: null, creditedById: type === "CREDIT" ? (row.creditedById ?? null) : null, creditIds: type === "DEBIT" ? [...new Set(row.creditIds ?? [])] : [], splitKind: shares.length > 0 ? (row.splitKind === "DEBT" ? "DEBT" : "SPLIT") : null },
+      : { key: row.key, type, amountPaise, occurredAt, reason, accountId: row.accountId!, categoryId: row.categoryId, shares, transfer: null, creditedById: type === "CREDIT" ? (row.creditedById ?? null) : null, others: cleanOthers({ creditedBy: type === "CREDIT" && !row.creditedById ? row.creditedByOther : undefined }), creditIds: type === "DEBIT" ? [...new Set(row.creditIds ?? [])] : [], splitKind: shares.length > 0 ? (row.splitKind === "DEBT" ? "DEBT" : "SPLIT") : null },
   };
 }
 

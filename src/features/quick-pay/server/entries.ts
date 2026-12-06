@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isOthersName, readOthers, withOthersDetail, writeOthers } from "@/lib/others";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { getCreditPreferences, usageOf } from "@/features/credit-history/server/service";
@@ -146,6 +147,7 @@ export async function createEntry(
           occurredAt,
           description: entry.reason || null,
           categoryId: entry.categoryId,
+          notes: writeOthers(entry.others),
           isSplit: false,
           quickPay: true,
           dedupeKey,
@@ -187,6 +189,7 @@ export async function updateEntry(db: PrismaClient, userId: string, id: string, 
         amount,
         description: entry.reason || null,
         categoryId: entry.categoryId,
+        notes: writeOthers(entry.others),
         ...(occurredAt ? { occurredAt, date: parseISODate(istDateOf(occurredAt)) } : {}),
       },
     });
@@ -309,6 +312,7 @@ export async function createBulk(
             occurredAt: row.occurredAt,
             description: row.reason || null,
             categoryId: row.categoryId,
+            notes: writeOthers(row.others),
             isSplit: row.shares.length > 0,
             splitKind: row.shares.length > 0 ? (row.splitKind === "DEBT" ? "DEBT" : "SPLIT") : null,
             quickPay: true,
@@ -383,6 +387,7 @@ export async function getEntry(db: PrismaClient, userId: string, id: string): Pr
     creditIds: row.creditLinksAsDebit.map((l) => l.creditId),
     shoppingPlatformId: await platformOfEntry(db, userId, row.id),
     creditedById: await creditedByOf(db, userId, row.id),
+    others: readOthers(row.notes),
     occurredAt: row.occurredAt.toISOString(),
   };
 }
@@ -399,7 +404,7 @@ export async function listEntryIds(db: PrismaClient, userId: string, limit = 500
 }
 
 /**
- * What the "Credits Added" panel offers, newest first. `source` is a Customized Setting:
+ * What the "Credits Added" panel offers, newest first. `source` is a setting:
  *  recent_credits (money in), recent_transactions (anything), credit_values (each different credit amount once),
  *  last_transaction (only the latest).
  */
@@ -508,6 +513,10 @@ function toRow(row: RowWithRelations): TxRow {
   const nameOf = (a: { name: string; parent: { name: string } | null } | null) => (a ? arrow(a.parent?.name, a.name) : "");
   const transfer = row.type === "TRANSFER" ? { from: nameOf(row.account), to: nameOf(row.toAccount), fromShort: row.account?.name ?? "", toShort: row.toAccount?.name ?? "" } : null;
   const shares = sharesOf(row.splits, amountPaise);
+  // An Others category or bank shows what was typed beside it: "Others – Local Vegetable Shop".
+  const others = readOthers(row.notes);
+  const bankDetail = bankAccount && (isOthersName(bankAccount.name) || isOthersName(bankAccount.parent?.name)) ? others.bank : undefined;
+  const categoryDetail = row.category && isOthersName(row.category.name) ? others.category : undefined;
   return {
     id: row.id,
     occurredAt: (row.occurredAt ?? row.createdAt).toISOString(),
@@ -515,17 +524,18 @@ function toRow(row: RowWithRelations): TxRow {
     amountPaise,
     reason: row.description ?? "",
     details: row.details ?? "",
-    bank: transfer ? `${transfer.from} → ${transfer.to}` : bankAccount ? arrow(bankAccount.parent?.name, bankAccount.name) : "",
-    bankName: transfer ? `${transfer.fromShort} → ${transfer.toShort}` : (bankAccount?.name ?? ""),
+    bank: transfer ? `${transfer.from} → ${transfer.to}` : bankAccount ? withOthersDetail(arrow(bankAccount.parent?.name, bankAccount.name), bankDetail) : "",
+    bankName: transfer ? `${transfer.fromShort} → ${transfer.toShort}` : withOthersDetail(bankAccount?.name ?? "", bankDetail),
     transfer: transfer ? { from: transfer.from, to: transfer.to } : null,
     bankId: row.accountId ?? row.toAccountId ?? null,
-    category: row.category ? arrow(row.category.parent?.name, row.category.name) : "",
+    category: row.category ? withOthersDetail(arrow(row.category.parent?.name, row.category.name), categoryDetail) : "",
     categoryId: row.categoryId,
     splitKind: kindOf(row, shares),
     shares,
     linkedCreditsPaise: row.creditLinksAsDebit.reduce((sum, l) => sum + paiseOf(l.credit.amount), 0),
     creditedBy: "",
     creditedById: null,
+    creditedByOther: typeOf(row) === "CREDIT" ? (others.creditedBy ?? "") : "",
   };
 }
 

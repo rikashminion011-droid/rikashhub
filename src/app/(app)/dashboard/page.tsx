@@ -17,7 +17,10 @@ import { istDateOf, rangeToInstants } from "@/features/quick-pay/datetime";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { formatINR, toPaise } from "@/lib/finance";
-import { hdfcFromParams, periodFromParams } from "@/lib/period-params";
+import { carryPeriod, hdfcFromParams, periodFromParams, type HdfcPeriod, type PagePeriod } from "@/lib/period-params";
+import { getSettings } from "@/features/quick-pay/server/prefs";
+import { customDefault, customHdfcDefault, type DateDefaults, type DueTicks } from "@/features/quick-pay/settings-model";
+import { tickedFigures } from "@/features/monthly-due/model";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -42,8 +45,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const user = await requireUser();
   const today = istDateOf(new Date());
   const sp = await searchParams;
-  const period = periodFromParams(sp, today);
-  const hdfc = hdfcFromParams(sp, today);
+  let period: PagePeriod;
+  let hdfc: HdfcPeriod;
+  let dates: DateDefaults["dashboard"];
+  let ticks: DueTicks;
   const rawView = Array.isArray(sp.view) ? sp.view[0] : sp.view;
   const view: ViewKey = rawView && isView(rawView) ? rawView : "transactions";
 
@@ -51,6 +56,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
+    // The page opens on its saved default dates until a month or dates are chosen here.
+    const saved = await getSettings(db, user.id);
+    dates = saved.dates.dashboard;
+    // My Due, My Balance and New Balance count only what is ticked in Monthly Due.
+    ticks = saved.dueTicks;
+    period = periodFromParams(sp, today, dates.general === "all", customDefault(dates));
+    hdfc = hdfcFromParams(sp, today, dates.hdfc === "all", customHdfcDefault(dates));
     const bounds = rangeToInstants(period.from, period.to);
     const when = bounds.gte || bounds.lt ? { occurredAt: bounds } : {};
     const [overview, expense, income, purchases, portals] = await Promise.all([
@@ -62,7 +74,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     ]);
     const range = { from: period.from, to: period.to };
     const filters = filtersFromParams(sp);
-    const query = `?${new URLSearchParams(period.custom ? { from: period.from, to: period.to } : { month: period.month }).toString()}`;
+    const query = `?${carryPeriod(period).toString()}`;
     const analysis =
       view === "transactions" ? await transactionsAnalysis(db, user.id, range, filters)
       : view === "food" ? await foodAnalysis(db, user.id, range, filters)
@@ -101,7 +113,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   }
 
   const o = d.overview;
-  const carry = new URLSearchParams(period.custom ? { from: period.from, to: period.to } : { month: period.month }).toString();
+  const due = tickedFigures(o, ticks);
+  const carry = carryPeriod(period).toString();
   const q = `?${carry}`;
   const tiles: { label: string; value: string; note?: string; href: string; tone?: string }[] = [
     { label: "Spent (debits)", value: formatINR(d.debitPaise), note: `${d.count} transactions`, href: `/quick-pay/transactions${q}` },
@@ -109,17 +122,17 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     { label: "Food", value: formatINR(o.food.totalPaise), note: `${o.food.days.length} days with meals`, href: `/food${q}` },
     { label: "Shopping", value: formatINR(d.shoppingPaise), note: `${d.shoppingCount} purchases${d.pendingShopping ? ` · ${d.pendingShopping} pending` : ""}`, href: "/shopping" },
     { label: "Total debt", value: formatINR(o.debt.totalPaise), note: `${formatINR(o.debt.paidPaise)} paid · ${signed(o.debt.remainingPaise)} remaining`, href: `/debt${q}` },
-    { label: "My Due", value: formatINR(o.myDuePaise), href: `/monthly-due${q}` },
-    { label: "My Balance", value: signed(o.myBalancePaise), href: `/monthly-due${q}`, tone: o.myBalancePaise < 0 ? "text-destructive" : undefined },
-        { label: "New Balance", value: signed(o.newBalancePaise), href: `/monthly-due${q}`, tone: o.newBalancePaise < 0 ? "text-destructive" : undefined },
+    { label: "My Due", value: formatINR(due.myDuePaise), href: `/monthly-due${q}` },
+    { label: "My Balance", value: signed(due.myBalancePaise), href: `/monthly-due${q}`, tone: due.myBalancePaise < 0 ? "text-destructive" : undefined },
+    { label: "New Balance", value: signed(due.newBalancePaise), href: `/monthly-due${q}`, tone: due.newBalancePaise < 0 ? "text-destructive" : undefined },
   ];
 
   return (
     <>
       <PageHeader title="Dashboard" description="The whole picture for the period, from the same records as every other page. It changes the moment anything is added, edited, deleted or settled." />
       <div className="space-y-6">
-        <PeriodFilter today={today} />
-        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} />
+        <PeriodFilter today={today} defaultAll={dates.general === "all"} defaultRange={customDefault(dates)} defaultLabel="Default dates" />
+        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} defaultAll={dates.hdfc === "all"} customDefault={customHdfcDefault(dates)} />
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           {tiles.map((t) => (

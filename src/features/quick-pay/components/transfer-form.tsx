@@ -49,7 +49,7 @@ export function TransferForm({
   when?: { date: string; time: string };
 }) {
   const router = useRouter();
-  // Banks switched off in Customized Settings are not offered here either.
+  // Banks switched off in Settings are not offered here either.
   const banks = useMemo(() => visibleBanks(options), [options]);
   const groups = useMemo(() => groupBanks(banks), [banks]);
   const ids = useMemo(() => banks.map((b) => b.id), [banks]);

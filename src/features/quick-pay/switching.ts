@@ -2,7 +2,7 @@ import type { SwitchSettings } from "./settings-model";
 
 /**
  * The switch icon beside Through, Split and Credit History: which options it moves through, and which one it moves to
- * next. Sequential switching follows the dropdown's own order; custom order follows the list set in Customized Settings.
+ * next. Sequential switching follows the dropdown's own order; custom order follows the list set in Settings.
  */
 
 /** The ids the switch moves through, in order. Custom order keeps only options that still exist; nothing left means sequential. */

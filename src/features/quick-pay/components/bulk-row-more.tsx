@@ -1,5 +1,6 @@
 "use client";
 
+import { OthersInput } from "@/components/shared/others-input";
 import { Popover } from "@base-ui/react/popover";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -117,6 +118,7 @@ export function BulkRowMore({
                   onChange={(ids) => onChange({ creditedById: ids[0] ?? null })}
                   onAddPerson={onAddPerson}
                 />
+                {!row.creditedById ? <OthersInput label={`Row ${index + 1}: credited by`} placeholder="Others – who?" value={row.creditedByOther ?? ""} onChange={(v) => onChange({ creditedByOther: v })} /> : null}
               </div>
             ) : (
               <>

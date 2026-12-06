@@ -19,7 +19,7 @@ import type { BulkDraftActions, getRecentCreditsAction, saveBulkAction, saveTran
 import type { RecentCredit } from "../types";
 import { CreditsPanel } from "./credits-panel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { keywordsFor } from "../availability";
+import { keywordsFor, switchBanks } from "../availability";
 import { cleanDraftRows, clearLocalDraft, readLocalDraft, writeLocalDraft } from "../bulk-draft";
 import { addRowsAtEnd, cloneRows, deleteRows, insertRow, isCreditRow, nextCell, rowWithAmounts, rowWithReason, rowsToAdd, type AddRowsMode, type BulkRow, type Direction, type RowChange } from "../bulk-rows";
 import { groupBanks, groupCategories } from "../cascade";
@@ -33,7 +33,7 @@ import { BulkRowMore } from "./bulk-row-more";
 import { CycleButton } from "./cycle-button";
 import { ReasonCategoryDialog } from "./reason-category-dialog";
 import { SelfTransferButton, TypeToggle } from "./type-toggle";
-import { officeDebtPerson, peopleShares } from "../entry-state";
+import { categoryActionFor, officeDebtPerson, peopleShares, presetShares } from "../entry-state";
 import { SelfTransferDialog, SelfTransferItem } from "./transfer-dialog";
 import { useQuickAdd, type QuickAddHostActions } from "./use-quick-add";
 
@@ -348,10 +348,19 @@ export function BulkEntry({
   const typeOf = (row: BulkRow): EntryType => (row.credit.trim() !== "" && row.debit.trim() === "" ? "CREDIT" : row.debit.trim() !== "" ? "DEBIT" : (kinds[row.key] ?? "DEBIT"));
 
   /** The − and + buttons: the amount moves to the other column, so what is saved is exactly what the sheet showed. */
-  /** Choosing the category Office on a Debit row that is not shared yet puts the Debt on the person called Office. */
+  /**
+   * Choosing a category on a row that is not shared yet does what Settings > Categories says: a Split preset, or a Debt on a
+   * person. With nothing set, the category Office puts the Debt on the person called Office.
+   */
   function officeDebt(row: BulkRow, categoryId: string | null): Partial<BulkRow> {
-    const person = officeDebtPerson(categoryId, options);
-    if (!person || isCreditRow(row) || row.splitKind || row.shares.length > 0) return {};
+    if (row.splitKind || row.shares.length > 0) return {};
+    const action = categoryActionFor(options.settings, categoryId);
+    if (action?.action === "SPLIT") {
+      const shares = presetShares(options.settings, action.presetId, options.persons);
+      return shares.length > 0 ? { splitKind: "SPLIT", shares: shares.map(({ partyId, method, value }) => ({ partyId, method, value })) } : {};
+    }
+    const person = action ? (action.action === "DEBT" && options.persons.some((p) => p.id === action.partyId) ? action.partyId : null) : officeDebtPerson(categoryId, options);
+    if (!person || isCreditRow(row)) return {};
     return { splitKind: "DEBT", shares: peopleShares([], [person], "DEBT", options.settings) };
   }
 
@@ -668,7 +677,7 @@ export function BulkEntry({
                             label={`Row ${index + 1}: switch to the next bank`}
                             className="size-8"
                             disabled={options.banks.length < 2}
-                            onClick={() => update(row.key, { accountId: nextSwitch(switches.bank, options.banks.map((b) => b.id), row.accountId) })}
+                            onClick={() => update(row.key, { accountId: nextSwitch(switches.bank, switchBanks(options).map((b) => b.id), row.accountId) })}
                           />
                         ) : null}
                       </div>

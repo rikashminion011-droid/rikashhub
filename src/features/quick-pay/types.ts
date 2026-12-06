@@ -1,3 +1,4 @@
+import type { OthersDetail } from "@/lib/others";
 import type { MethodKind } from "@/features/expenses/types";
 import type { BalanceGroup } from "./balances";
 import type { KeywordEntry } from "./keywords";
@@ -13,6 +14,8 @@ export interface BankOption {
   /** "GPay → HDFC" */
   label: string;
   mainName: string;
+  /** The id of the main file it is under (itself for a main file without accounts). */
+  mainId?: string;
   name: string;
 }
 
@@ -88,6 +91,8 @@ export interface EntryDetails {
   shoppingPlatformId: string | null;
   /** For a Credit: the person who credited it, or null for Others. */
   creditedById: string | null;
+  /** What was typed beside an Others choice (category, bank, credited by). */
+  others?: OthersDetail;
   /** ISO instant */
   occurredAt: string;
 }
@@ -119,6 +124,8 @@ export interface TxRow {
   /** For a Credit: who credited it (empty for Others). */
   creditedBy: string;
   creditedById: string | null;
+  /** For a Credit left as Others: the name typed beside it (shown as "Others – …"). */
+  creditedByOther?: string;
 }
 
 export interface TxTotals {

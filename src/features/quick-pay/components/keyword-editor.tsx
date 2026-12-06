@@ -24,7 +24,7 @@ const rowsOf = (tree: readonly CategoryTreeNode[]): Row[] =>
  * Add, edit (click a word) and remove words for any category. A word can belong to one category only.
  */
 export function KeywordEditor({ tree, setKeywords, onTree, initialVisible, mainOnly = false }: {
-  /** Leave out sub-categories (Customized Settings has no sub-categories). */
+  /** Leave out sub-categories (Settings has no sub-categories). */
   mainOnly?: boolean; tree: readonly CategoryTreeNode[]; setKeywords: typeof setKeywordsAction; onTree: (tree: CategoryTreeNode[]) => void; initialVisible?: number }) {
   const [expanded, setExpanded] = useState(false);
   const all = rowsOf(tree).filter((r) => !mainOnly || !r.sub);
