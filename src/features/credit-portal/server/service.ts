@@ -4,6 +4,7 @@ import { rangeToInstants } from "@/features/quick-pay/datetime";
 import { divideEvenly, paiseToDecimalString, toPaise } from "@/lib/finance";
 import { cleanOthersDetail, isOthersName, withOthersDetail } from "@/lib/others";
 import { isHdfcPortal, reconcile, recipientShare } from "../model";
+import { sampleStarterData } from "@/lib/starter-data";
 
 /**
  * Credit Portal data: portals (cards and pay-later accounts with their limits), unbilled transactions, and imported statement
@@ -80,7 +81,7 @@ const toPortal = (p: { id: string; name: string; totalCredit: { toString(): stri
 /** The portals, oldest first. A new user starts with HDFC, Slice, Amazon Pay Later and Flipkart Pay Later. */
 export async function listPortals(db: PrismaClient, userId: string): Promise<PortalRow[]> {
   const everMade = await db.creditPortal.count({ where: { userId } });
-  if (everMade === 0) {
+  if (everMade === 0 && sampleStarterData()) {
     const start = Date.now();
     // A millisecond apart, so they stay in this order.
     await db.creditPortal.createMany({ data: DEFAULT_PORTALS.map((name, i) => ({ userId, name, nameKey: keyOf(name), createdAt: new Date(start + i) })), skipDuplicates: true });

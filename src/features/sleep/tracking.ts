@@ -77,6 +77,8 @@ export interface Night {
   /** Asleep ÷ in bed, as a percent. */
   efficiency: number | null;
   open: boolean;
+  /** True when no Fell Asleep was pressed: sleep is then counted from going to bed (and to getting up when there is no final wake-up). */
+  estimated: boolean;
 }
 
 const mins = (a: string, b: string) => Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60_000));
@@ -131,8 +133,13 @@ function summarize(list: (SleepEventRow & { kind: ActionKind })[], closed: boole
   let awakenings = 0;
   let sleepingSince: string | null = null;
   let awakeSince: string | null = null;
-  for (const e of list) {
-    if (e.kind === "asleep" && !sleepingSince) {
+  // A Going to Bed with no Fell Asleep after it (before the next wake-up) counts as falling asleep then, so a night pressed with
+  // only Going to Bed and Out of Bed is not 0 hours. Such a night is marked estimated.
+  const nextMeaningful = (i: number) => list.slice(i + 1).find((x) => x.kind === "asleep" || x.kind === "awake" || x.kind === "wake" || x.kind === "up");
+  const sleepsAt = list.map((e, i) => e.kind === "asleep" || (e.kind === "bed" && nextMeaningful(i)?.kind !== "asleep"));
+  const estimated = list.some((e, i) => e.kind === "bed" && sleepsAt[i]);
+  for (const [i, e] of list.entries()) {
+    if (sleepsAt[i] && !sleepingSince) {
       sleepingSince = e.at;
       if (awakeSince) awakeMinutes += mins(awakeSince, e.at);
       awakeSince = null;
@@ -162,8 +169,9 @@ function summarize(list: (SleepEventRow & { kind: ActionKind })[], closed: boole
     latencyMinutes: bedAt && asleepAt && asleepAt >= bedAt ? mins(bedAt, asleepAt) : null,
     awakenings,
     awakeMinutes,
-    efficiency: inBedMinutes > 0 ? Math.round((asleepMinutes / inBedMinutes) * 100) : null,
+    efficiency: inBedMinutes > 0 && !estimated ? Math.round((asleepMinutes / inBedMinutes) * 100) : null,
     open: !closed,
+    estimated,
   };
 }
 

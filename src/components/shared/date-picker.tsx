@@ -590,3 +590,30 @@ export function DateRangePicker({
     </Popover.Root>
   );
 }
+
+/**
+ * A month with ◀ and ▶ beside it, the same on a phone and a computer: the arrows step a month back or forward (never past
+ * `max`), and the middle opens the month list. With no month chosen (All time, or From and To dates) it shows `fallback`
+ * and the arrows step from it.
+ */
+export function MonthStepper({ value, onChange, max, fallback, ariaLabel = "Month", className }: { value: string; onChange: (month: string) => void; max?: string; fallback: string; ariaLabel?: string; className?: string }) {
+  const current = value || fallback;
+  const step = (by: number) => {
+    const d = new Date(`${current}-01T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + by);
+    return d.toISOString().slice(0, 7);
+  };
+  const next = step(1);
+  const arrow = "flex size-9 shrink-0 items-center justify-center rounded-lg border border-input bg-background text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
+  return (
+    <div className={cn("inline-flex items-center gap-1.5", className)} role="group" aria-label={ariaLabel}>
+      <button type="button" aria-label={`Previous ${ariaLabel.toLowerCase()}`} onClick={() => onChange(step(-1))} className={arrow}>
+        <ChevronLeft className="size-4" aria-hidden />
+      </button>
+      <MonthPicker value={value} max={max} ariaLabel={ariaLabel} className="w-40" onChange={(m) => m && onChange(m)} />
+      <button type="button" aria-label={`Next ${ariaLabel.toLowerCase()}`} disabled={Boolean(max && next > max)} onClick={() => onChange(next)} className={arrow}>
+        <ChevronRight className="size-4" aria-hidden />
+      </button>
+    </div>
+  );
+}

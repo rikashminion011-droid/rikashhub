@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 import { SidebarContent } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
+import { AssistantWidget } from "@/features/assistant/components/assistant-widget";
 
 /**
  * On a wide screen the side navigator is hidden: move the pointer to the left edge (or press the menu button) and it slides
@@ -116,6 +117,7 @@ export function AppShell({
         </SheetContent>
       </Sheet>
 
+      <AssistantWidget />
       <NavCustomizer open={customizing} onOpenChange={setCustomizing} layout={layout} actions={navActions} onSaved={setLayout} />
 
       <div className="flex min-w-0 flex-col">

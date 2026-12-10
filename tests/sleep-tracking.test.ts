@@ -27,4 +27,12 @@ describe("sleep nights from actions", () => {
     const nights = nightsFrom(events, settings, istInstant("2026-12-06", "12:00"));
     expect(nights.map((x) => [x.date, x.asleepMinutes])).toEqual([["2026-12-05", 420], ["2026-12-06", 420]]);
   });
+  it("counts a night pressed only with Going to Bed and Out of Bed from bedtime, marked estimated", () => {
+    const events = [ev("bed", "2026-12-07", "23:15"), ev("up", "2026-12-08", "06:45"), ev("bed", "2026-12-08", "23:00"), ev("asleep", "2026-12-08", "23:30"), ev("wake", "2026-12-09", "06:30")];
+    const nights = nightsFrom(events, settings, istInstant("2026-12-09", "12:00"));
+    expect(nights.map((x) => [x.date, x.asleepMinutes, x.estimated, x.efficiency])).toEqual([
+      ["2026-12-08", 450, true, null],
+      ["2026-12-09", 420, false, 93],
+    ]);
+  });
 });

@@ -174,7 +174,7 @@ export function EntryModeSwitch({
     sleep: opened.has("sleep") ? sleep : null,
     transactions: opened.has("transactions") ? transactions : null,
     payment,
-    food: opened.has("food") ? <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} /> : null,
+    food: opened.has("food") ? <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} today={today} /> : null,
   };
 
   // A very wide screen: Transactions fill the empty space on the left and Food Entry the space on the right, with Payment Entry
@@ -197,7 +197,7 @@ export function EntryModeSwitch({
             <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
               <Soup className="size-4" aria-hidden /> Food Entry
             </h2>
-            <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} />
+            <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} today={today} />
             {cart}
           </aside>
         </div>

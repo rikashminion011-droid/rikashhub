@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ExpenseError, ensureUserSetup } from "@/features/expenses/server/service";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
-import { monthBounds } from "@/features/quick-pay/datetime";
+import { istDateOf, istInstant, istTimeOf, monthBounds } from "@/features/quick-pay/datetime";
 import { parseOpeningBalance } from "@/features/quick-pay/validation";
 import { RateLimiter } from "@/lib/security/rate-limit";
 import { MAX_FOOD_BULK_ROWS, bulkAmountPaise, validateFoodBulk, type FoodBulkRowErrors, type FoodBulkRowInput } from "./bulk";
@@ -71,7 +71,7 @@ export async function getFoodPricingAction(): Promise<FoodResult<{ pricing: Food
 
 export async function saveFoodEntryAction(raw: unknown): Promise<FoodResult<{ entry: FoodEntryRow; duplicate: boolean }>> {
   try {
-    const parsed = z.object({ requestId: id, meal: z.string(), notes: z.string().max(2000), amount: z.string().max(20).optional() }).safeParse(raw);
+    const parsed = z.object({ requestId: id, meal: z.string(), notes: z.string().max(2000), amount: z.string().max(20).optional(), date: z.iso.date().optional() }).safeParse(raw);
     if (!parsed.success) return { ok: false, error: "That entry could not be read." };
     const checked = validateFoodEntry(parsed.data);
     if (!checked.ok) return { ok: false, error: Object.values(checked.errors)[0] ?? "Check the entry.", fieldErrors: checked.errors as Record<string, string> };
@@ -83,8 +83,15 @@ export async function saveFoodEntryAction(raw: unknown): Promise<FoodResult<{ en
       amountPaise = typed;
     }
 
+    // A date chosen above the form: the meal is saved on that day, at the time it is now.
+    const now = new Date();
+    const today = istDateOf(now);
+    const date = parsed.data.date ?? today;
+    if (date > today) return { ok: false, error: "Choose today or an earlier date." };
+    const at = date === today ? now : istInstant(date, istTimeOf(now));
+
     const { user, db } = await context();
-    const saved = await createFoodEntry(db, user.id, parsed.data.requestId, { meal: checked.meal, notes: checked.notes, amountPaise });
+    const saved = await createFoodEntry(db, user.id, parsed.data.requestId, { meal: checked.meal, notes: checked.notes, amountPaise }, at);
     refresh();
     return { ok: true, ...saved };
   } catch (error) {

@@ -31,8 +31,9 @@ export async function addEvent(db: PrismaClient, userId: string, settings: Sleep
   if (!action) throw new ExpenseError("That action is not in Settings.");
   if (at.getTime() > Date.now() + 5 * 60_000) throw new ExpenseError("That time has not come yet.");
   await db.sleepEvent.create({ data: { userId, actionId, at, note: note?.trim() || null } });
-  if (action.kind === "asleep") await startSleep(db, userId, at);
-  if (action.kind === "wake") {
+  // Going to Bed starts it too, so a night pressed only with Going to Bed and Out of Bed still shows in Quick Entry.
+  if (action.kind === "asleep" || action.kind === "bed") await startSleep(db, userId, at);
+  if (action.kind === "wake" || action.kind === "up") {
     const active = await db.sleepSession.findFirst({ where: { userId, deletedAt: null, endedAt: null }, select: { id: true } });
     if (active) await wakeUp(db, userId, at);
   }
@@ -54,4 +55,10 @@ export async function deleteEvent(db: PrismaClient, userId: string, id: string) 
 export async function saveCheckin(db: PrismaClient, userId: string, c: Checkin) {
   const data = { quality: c.quality, energy: c.energy, mood: c.mood, notes: c.notes?.trim() || null };
   await db.sleepCheckin.upsert({ where: { userId_date: { userId, date: dbDate(c.date) } }, create: { userId, date: dbDate(c.date), ...data }, update: data });
+}
+
+/** Deletes every press of a night (from Sleep History). */
+export async function deleteNight(db: PrismaClient, userId: string, eventIds: readonly string[]) {
+  const r = await db.sleepEvent.updateMany({ where: { id: { in: [...eventIds] }, userId, deletedAt: null }, data: { deletedAt: new Date() } });
+  if (r.count === 0) throw new ExpenseError("That night no longer exists.");
 }

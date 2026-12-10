@@ -7,6 +7,7 @@ import { Logo } from "@/components/shared/logo";
 import { ALL_NAV_ITEMS, findNavItem } from "@/config/navigation";
 import { visibleSections, type NavLayout } from "@/features/navigation/model";
 import { cn } from "@/lib/utils";
+import { AssistantToggle } from "@/features/assistant/components/assistant-toggle";
 
 const BY_HREF = new Map(ALL_NAV_ITEMS.map((i) => [i.href, i]));
 
@@ -72,6 +73,9 @@ export function SidebarContent({ layout, onNavigate, onCustomize }: { layout: Na
         ))}
       </nav>
 
+      <div className="shrink-0 px-3 pb-2">
+        <AssistantToggle onDone={onNavigate} />
+      </div>
       <div className="shrink-0 border-t px-5 py-3 text-xs text-muted-foreground">Amounts in ₹ (INR)</div>
     </div>
   );

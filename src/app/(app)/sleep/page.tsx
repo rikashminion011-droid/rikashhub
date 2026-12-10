@@ -5,10 +5,12 @@ import { ensureUserSetup } from "@/features/expenses/server/service";
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { deleteSleepAction } from "@/features/sleep/actions";
 import { SleepView } from "@/features/sleep/components/sleep-view";
-import { getSleepNow, getSleepWeek, listSleep, type SleepNow, type SleepRecord, type SleepWeek } from "@/features/sleep/server/service";
+import { addDaysTo, weekStartOf } from "@/features/sleep/model";
+import { byDay, sleepHistory, summarize, weekOf, type HistoryNight } from "@/features/sleep/server/history";
+import { getSleepNow, type SleepNow } from "@/features/sleep/server/service";
 import { SleepTracking } from "@/features/sleep/components/sleep-tracking";
 import { loadTracking, type SleepTrackData } from "@/features/sleep/server/tracking";
-import { deleteSleepEventAction, sleepCheckinAction, sleepEventAction, updateSleepEventAction } from "@/features/sleep/tracking-actions";
+import { deleteSleepEventAction, deleteSleepNightAction, sleepCheckinAction, sleepEventAction, updateSleepEventAction } from "@/features/sleep/tracking-actions";
 import type { SleepTrackSettings } from "@/features/sleep/tracking";
 import { getSettings } from "@/features/quick-pay/server/prefs";
 import { requireUser } from "@/lib/auth/session";
@@ -17,28 +19,41 @@ import { getPrisma } from "@/lib/db/prisma";
 export const metadata: Metadata = { title: "Sleep Tracker" };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+const lastDayOf = (month: string) => {
+  const d = new Date(`${month}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 1, 0);
+  return d.toISOString().slice(0, 10);
+};
 
 export default async function SleepPage({ searchParams }: PageProps<"/sleep">) {
   const user = await requireUser();
   const params = await searchParams;
   const today = istDateOf(new Date());
   const anyDate = /^\d{4}-\d{2}-\d{2}$/.test(one(params.week)) ? one(params.week) : today;
-  const n = Math.min(500, Math.max(30, Number.parseInt(one(params.n), 10) || 30));
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(one(params.month)) && one(params.month) <= today.slice(0, 7) ? one(params.month) : today.slice(0, 7);
+  const monday = weekStartOf(anyDate);
 
-  let week: SleepWeek;
-  let list: { records: SleepRecord[]; total: number };
+  let settings: SleepTrackSettings;
+  let tracking: SleepTrackData | null = null;
   let now: SleepNow;
-  let tracking: { settings: SleepTrackSettings; data: SleepTrackData } | null = null;
+  let monthNights: HistoryNight[];
+  let weekNights: HistoryNight[];
+  let recent: HistoryNight[];
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
-    [week, list, now] = await Promise.all([getSleepWeek(db, user.id, anyDate), listSleep(db, user.id, n), getSleepNow(db, user.id)]);
+    settings = (await getSettings(db, user.id)).sleepTrack;
+    now = await getSleepNow(db, user.id);
+    [monthNights, weekNights, recent] = await Promise.all([
+      sleepHistory(db, user.id, settings, `${month}-01`, lastDayOf(month)),
+      sleepHistory(db, user.id, settings, monday, addDaysTo(monday, 6)),
+      sleepHistory(db, user.id, settings, addDaysTo(today, -30), today),
+    ]);
     // The actions panel needs the newer tables; the page still opens without them.
-    try {
-      tracking = { settings: (await getSettings(db, user.id)).sleepTrack, data: await loadTracking(db, user.id) };
-    } catch (error) {
+    tracking = await loadTracking(db, user.id).catch((error) => {
       console.error("[sleep] actions could not load", error);
-    }
+      return null;
+    });
   } catch (error) {
     console.error("[sleep] could not load", error);
     return (
@@ -52,9 +67,18 @@ export default async function SleepPage({ searchParams }: PageProps<"/sleep">) {
   return (
     <>
       <PageHeader title="Sleep Tracker" />
-      {now.active ? <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium">You are sleeping right now. Double-tap I Woke Up in Quick Entry when you wake.</p> : null}
-      {tracking ? <SleepTracking today={today} settings={tracking.settings} initial={tracking.data} actions={{ event: sleepEventAction, update: updateSleepEventAction, remove: deleteSleepEventAction, checkin: sleepCheckinAction }} /> : null}
-      <SleepView week={week} records={list.records} total={list.total} lastMinutes={now.last?.durationMinutes ?? null} today={today} remove={deleteSleepAction} />
+      {now.active ? <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium">A night is going on. Press Out of Bed (or I Woke Up in Quick Entry) when you get up.</p> : null}
+      {tracking ? <SleepTracking today={today} settings={settings} initial={tracking} actions={{ event: sleepEventAction, update: updateSleepEventAction, remove: deleteSleepEventAction, checkin: sleepCheckinAction }} /> : null}
+      <SleepView
+        today={today}
+        month={month}
+        week={{ monday, days: byDay(weekNights, weekOf(monday)) }}
+        weekSummary={summarize(weekNights)}
+        nights={monthNights}
+        monthSummary={summarize(monthNights)}
+        last={recent[0] ?? null}
+        actions={{ removeSession: deleteSleepAction, removeNight: deleteSleepNightAction }}
+      />
     </>
   );
 }

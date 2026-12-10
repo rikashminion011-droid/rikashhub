@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { ExpenseError, addParty, archiveOption, ensureUserSetup } from "@/features/expenses/server/service";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
@@ -8,6 +9,7 @@ import { RateLimiter } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { addPersonSchema, changePasswordSchema, removePersonSchema, renamePersonSchema } from "./schemas";
 import { listPeople, renameParty } from "./server/service";
+import { ROLES, STATUSES, listUsers, setRole, setStatus, type ManagedUser } from "./server/admin";
 import type { PersonRow, UserActionResult } from "./types";
 
 /**
@@ -136,4 +138,23 @@ export interface UserActions {
   renamePerson: typeof renamePersonAction;
   removePerson: typeof removePersonAction;
   changePassword: typeof changePasswordAction;
+}
+
+// ───────────────────────── Users management (admin) ─────────────────────────
+
+const manageSchema = z.object({ userId: z.uuid(), role: z.enum(ROLES).optional(), status: z.enum(STATUSES).optional() });
+
+/** Changes a user's role or opens/suspends their account. Only an admin may; never their own account. */
+export async function manageUserAction(raw: unknown): Promise<UserActionResult<{ users: ManagedUser[] }>> {
+  try {
+    const parsed = manageSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: "That user could not be found." };
+    const { user, db } = await peopleContext();
+    if (parsed.data.role) await setRole(db, user.id, parsed.data.userId, parsed.data.role);
+    if (parsed.data.status) await setStatus(db, user.id, parsed.data.userId, parsed.data.status);
+    revalidatePath("/user");
+    return { ok: true, users: await listUsers(db, user.id) };
+  } catch (error) {
+    return failure(error, "manage user");
+  }
 }

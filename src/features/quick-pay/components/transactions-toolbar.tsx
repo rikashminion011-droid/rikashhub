@@ -4,7 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import { ArrowDownUp, Check, FilePlus2, ListFilter, Loader2, Plus, RefreshCw, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { DateRangePicker } from "@/components/shared/date-picker";
+import { DateRangePicker, MonthStepper } from "@/components/shared/date-picker";
 import { MultiSelect } from "@/components/shared/multi-select";
 import { cn } from "@/lib/utils";
 import { formatINR } from "@/lib/finance";
@@ -179,6 +179,7 @@ export function TransactionsToolbar({
         <button type="button" title="Refresh" aria-label="Refresh" onClick={refresh} className={ICON}>
           <RefreshCw className={cn("size-5", pending && "animate-spin")} aria-hidden />
         </button>
+        <MonthStepper value={month} fallback={(from || today).slice(0, 7)} max={today.slice(0, 7)} className="mr-auto" onChange={(m) => go({ month: m, from: "", to: "", all: "" })} />
         <DateRangePicker iconOnly from={from} to={to} max={today} ariaLabel="From and To dates" onChange={(r) => go({ from: r.from, to: r.to, month: "", all: "" })} />
         {/* Order: one icon; it opens the two choices */}
         <Popover.Root>

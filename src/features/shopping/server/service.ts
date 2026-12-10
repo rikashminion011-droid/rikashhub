@@ -3,6 +3,7 @@ import { ExpenseError } from "@/features/expenses/server/service";
 import { rangeToInstants } from "@/features/quick-pay/datetime";
 import { divideEvenly, paiseToDecimalString, toPaise } from "@/lib/finance";
 import { cleanOthersDetail, isOthersName, withOthersDetail } from "@/lib/others";
+import { sampleStarterData } from "@/lib/starter-data";
 
 /**
  * Shopping Records: platforms (D Mart, AP Supermarket...), the purchases made on them, and each purchase's item table.
@@ -74,7 +75,7 @@ export interface PurchaseInput {
 
 export async function listPlatforms(db: PrismaClient, userId: string): Promise<PlatformRow[]> {
   const everMade = await db.shoppingPlatform.count({ where: { userId } });
-  if (everMade === 0) {
+  if (everMade === 0 && sampleStarterData()) {
     const start = Date.now();
     await db.shoppingPlatform.createMany({ data: DEFAULT_PLATFORMS.map((name, i) => ({ userId, name, nameKey: keyOf(name), createdAt: new Date(start + i) })), skipDuplicates: true });
   }
