@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ACCOUNT_ITEM, ALL_NAV_ITEMS, FOOD_ITEMS, NAV_ITEMS, PLANNER_ITEMS, QUICK_PAY_ITEMS, SLEEP_ITEMS } from "@/config/navigation";
+import { ALL_NAV_ITEMS } from "@/config/navigation";
 
 /**
  * How the side navigator is laid out for a user: headings (sections), which page is in which, what each page is called,
@@ -23,6 +23,8 @@ export interface NavLayout {
   titles: Record<string, string>;
   /** Pages that are not shown in the navigator. */
   hidden: string[];
+  /** 2 once the layout uses the grouped headings (Money, Cards & Bills, Shopping…). Saved layouts without it are regrouped. */
+  version?: number;
 }
 
 const KNOWN = new Set(ALL_NAV_ITEMS.map((i) => i.href));
@@ -30,18 +32,28 @@ const DEFAULT_TITLE = new Map(ALL_NAV_ITEMS.map((i) => [i.href, i.title]));
 
 export const defaultTitleOf = (id: string) => DEFAULT_TITLE.get(id) ?? id;
 
-/** The built-in layout: the modules, then Quick Pay, Food and Account. */
+export const LAYOUT_VERSION = 2;
+
+/** The built-in headings: what each page is for, so related pages sit together. */
 export const DEFAULT_LAYOUT: NavLayout = {
   sections: [
-    { id: "main", title: "", itemIds: NAV_ITEMS.map((i) => i.href) },
-    { id: "quick-pay", title: "Quick Pay", itemIds: QUICK_PAY_ITEMS.map((i) => i.href) },
-    { id: "food", title: "Food", itemIds: [...FOOD_ITEMS, ...SLEEP_ITEMS].map((i) => i.href) },
-    { id: "planner", title: "Planner", itemIds: PLANNER_ITEMS.map((i) => i.href) },
-    { id: "account", title: "Account", itemIds: [ACCOUNT_ITEM.href] },
+    { id: "main", title: "Overview", itemIds: ["/dashboard", "/calendar"] },
+    { id: "quick-pay", title: "Money", itemIds: ["/quick-pay", "/quick-pay/transactions", "/bank-statement", "/credit-history"] },
+    { id: "cards", title: "Cards & Bills", itemIds: ["/credit-cards", "/monthly-due", "/debt"] },
+    { id: "shopping", title: "Shopping", itemIds: ["/shopping", "/shopping-cart", "/grocery"] },
+    { id: "savings", title: "Savings & Goals", itemIds: ["/savings", "/milestones"] },
+    { id: "food", title: "Food", itemIds: ["/food", "/food-profiles", "/calories"] },
+    { id: "health", title: "Health", itemIds: ["/sleep", "/habits"] },
+    { id: "planner", title: "Planner", itemIds: ["/planner", "/todo", "/reminders"] },
+    { id: "account", title: "Account", itemIds: ["/user", "/quick-pay/settings"] },
   ],
   titles: {},
   hidden: [],
+  version: LAYOUT_VERSION,
 };
+
+/** The headings of the first layout. A saved layout made of only these is regrouped into the new headings (names and hidden pages kept). */
+const FIRST_SECTION_IDS = new Set(["main", "quick-pay", "food", "planner", "account"]);
 
 /** Which built-in section a page belongs to, for putting a page that is missing from a saved layout back. */
 const HOME_SECTION = new Map(DEFAULT_LAYOUT.sections.flatMap((s) => s.itemIds.map((id) => [id, s.id] as const)));
@@ -54,6 +66,7 @@ export const layoutSchema = z.object({
     .max(MAX_SECTIONS, `At most ${MAX_SECTIONS} headings.`),
   titles: z.record(z.string().max(200), z.string().max(200)),
   hidden: z.array(z.string().max(200)).max(100),
+  version: z.number().int().optional(),
 });
 
 const clean = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim().slice(0, MAX_TITLE_LENGTH).trim();
@@ -66,7 +79,12 @@ const clean = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim
 export function normalizeLayout(input: unknown): NavLayout {
   const parsed = layoutSchema.safeParse(input);
   if (!parsed.success) return structuredClone(DEFAULT_LAYOUT);
-  const raw = parsed.data;
+  let raw = parsed.data;
+  // A layout saved before the grouped headings, still with only the first headings: the pages move into the new headings;
+  // renamed pages and hidden pages stay as they were.
+  if ((raw.version ?? 1) < LAYOUT_VERSION && raw.sections.length > 0 && raw.sections.every((s) => FIRST_SECTION_IDS.has(s.id))) {
+    raw = { ...raw, sections: structuredClone(DEFAULT_LAYOUT.sections) };
+  }
 
   const seenSections = new Set<string>();
   const placed = new Set<string>();
@@ -103,7 +121,7 @@ export function normalizeLayout(input: unknown): NavLayout {
 
   let hidden = [...new Set(raw.hidden.filter((id) => KNOWN.has(id)))];
   if (KNOWN.size > 0 && hidden.length >= KNOWN.size) hidden = hidden.slice(1); // something must stay visible
-  return { sections, titles, hidden };
+  return { sections, titles, hidden, version: LAYOUT_VERSION };
 }
 
 // ───────────────────────── Reading ─────────────────────────

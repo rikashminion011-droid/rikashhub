@@ -4,7 +4,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { UsersRound } from "lucide-react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
-import { changePasswordAction } from "@/features/users/actions";
+import { changePasswordAction, manageUserAction } from "@/features/users/actions";
+import { UsersManager } from "@/features/users/components/users-manager";
+import { getAccess, listUsers, type Access, type ManagedUser } from "@/features/users/server/admin";
 import { AccountDetails } from "@/features/users/components/account-details";
 import { ChangePasswordForm } from "@/features/users/components/change-password-form";
 import { listPeople } from "@/features/users/server/service";
@@ -21,10 +23,14 @@ export default async function UserPage() {
 
   // The account and password parts do not need the database, so they still work if it is unreachable.
   let people: PersonRow[] | null = null;
+  let access: Access | null = null;
+  let users: ManagedUser[] = [];
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
     people = await listPeople(db, user.id);
+    access = await getAccess(db, user.id);
+    if (access.role === "ADMIN") users = await listUsers(db, user.id);
   } catch (error) {
     console.error("[user] could not load people from the database", error);
   }
@@ -32,6 +38,11 @@ export default async function UserPage() {
   return (
     <>
       <PageHeader title="User" description="Your account, your password, and the people you add expenses for." />
+      {access ? (
+        <p className="mb-4 text-sm text-muted-foreground">
+          Your role: <span className="font-semibold text-foreground">{access.role === "ADMIN" ? "Admin" : access.role === "VIP" ? "VIP" : "User"}</span>
+        </p>
+      ) : null}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <AccountDetails user={user} />
@@ -59,6 +70,11 @@ export default async function UserPage() {
           </CardContent>
         </Card>
       </div>
+      {access?.role === "ADMIN" ? (
+        <div className="mt-6">
+          <UsersManager meId={user.id} initial={users} manage={manageUserAction} />
+        </div>
+      ) : null}
     </>
   );
 }

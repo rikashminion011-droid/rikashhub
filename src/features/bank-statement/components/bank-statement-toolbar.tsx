@@ -3,7 +3,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { ArrowDownUp, Check, ListFilter, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { DateRangePicker } from "@/components/shared/date-picker";
+import { DateRangePicker, MonthStepper } from "@/components/shared/date-picker";
 import { MultiSelect } from "@/components/shared/multi-select";
 import { sharedCategories } from "@/features/quick-pay/availability";
 import { listOf, useTxParams } from "@/features/quick-pay/components/use-tx-params";
@@ -161,6 +161,7 @@ export function BankStatementToolbar({
         <button type="button" title="Refresh" aria-label="Refresh" onClick={refresh} className={ICON}>
           <RefreshCw className={cn("size-5", pending && "animate-spin")} aria-hidden />
         </button>
+        <MonthStepper value={month} fallback={(from || today).slice(0, 7)} max={today.slice(0, 7)} className="mr-auto" onChange={(m) => go({ month: m, from: "", to: "", all: "" })} />
         <DateRangePicker iconOnly from={from} to={to} max={today} ariaLabel="From and To dates" onChange={(r) => go({ from: r.from, to: r.to, month: "", all: "" })} />
         <Popover.Root>
           <Popover.Trigger type="button" title="Order" aria-label={`Order: ${descending ? "new to old" : "old to new"}`} className={ICON}>

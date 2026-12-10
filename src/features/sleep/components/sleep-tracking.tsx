@@ -143,7 +143,7 @@ const Metric = ({ k, v, good, box }: { k: string; v: string; good?: boolean; box
 );
 
 /** A button that records only on the chosen gesture: a tap, a double tap, or press-and-hold. */
-function ActionButton({ action, interaction, prominent, onFire }: { action: SleepAction; interaction: SleepTrackSettings["interaction"]; prominent: boolean; onFire: () => Promise<unknown> }) {
+export function ActionButton({ action, interaction, prominent, onFire }: { action: SleepAction; interaction: SleepTrackSettings["interaction"]; prominent: boolean; onFire: () => Promise<unknown> }) {
   const [armed, setArmed] = useState(false);
   const [holding, setHolding] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -3,6 +3,7 @@ import { applyBalanceEffects } from "@/lib/db/ledger";
 import { computeEffects, DEFAULT_EXPENSE_CATEGORIES, paiseToDecimalString, parseISODate } from "@/lib/finance";
 import type { ExpenseFormData, MethodKind, MethodOption, OptionKind } from "../types";
 import type { ValidExpense } from "../validation";
+import { sampleStarterData } from "@/lib/starter-data";
 
 /** The service layer: all expense and option writes. Every query is scoped to `userId`. */
 
@@ -99,6 +100,12 @@ async function runUserSetup(
     if (!isUniqueViolation(error)) throw error;
   }
 
+  // No admin yet (a new installation): the first person to use the app becomes it.
+  if ((await db.userProfile.count({ where: { role: "ADMIN" } })) === 0) {
+    const first = await db.user.findFirst({ where: { deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    if (first) await db.userProfile.updateMany({ where: { userId: first.id }, data: { role: "ADMIN" } });
+  }
+
   const profile = await db.userProfile.findUnique({ where: { userId: user.id }, select: { expenseDefaultsSeededAt: true } });
   if (!profile || profile.expenseDefaultsSeededAt) return;
 
@@ -109,6 +116,8 @@ async function runUserSetup(
       data: { expenseDefaultsSeededAt: new Date() },
     });
     if (claimed.count === 0) return;
+    // A new account starts empty: its own banks, people and categories are added by its owner.
+    if (!sampleStarterData()) return;
 
     // Explicit, increasing creation times keep the lists in the order written above.
     const base = Date.now();

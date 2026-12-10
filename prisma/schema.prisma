@@ -268,6 +268,11 @@ model UserProfile {
   reminderLeadDays        Int       @default(3)
   /// Set once the starter payment methods, users and categories have been created for this user.
   expenseDefaultsSeededAt DateTime?
+  /// ADMIN (manages users), VIP or USER. Checked in the database.
+  role                    String    @default("USER")
+  /// ACTIVE, or SUSPENDED by an admin (the app is then closed to this user).
+  status                  String    @default("ACTIVE")
+  statusChangedAt         DateTime?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 

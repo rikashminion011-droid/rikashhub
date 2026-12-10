@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { parseOr, runLife, type LifeResult } from "@/features/life/server";
-import { addEvent, deleteEvent, loadTracking, saveCheckin, updateEvent, type SleepTrackData } from "./server/tracking";
+import { addEvent, deleteEvent, deleteNight, loadTracking, saveCheckin, updateEvent, type SleepTrackData } from "./server/tracking";
 import { checkinSchema } from "./tracking";
 
 const PATHS = ["/sleep", "/calendar", "/quick-pay"];
@@ -35,6 +35,13 @@ export async function deleteSleepEventAction(raw: unknown): Res {
 export async function sleepCheckinAction(raw: unknown): Res {
   return runLife("sleep checkin", PATHS, async (ctx) => {
     await saveCheckin(ctx.db, ctx.user.id, parseOr(checkinSchema, raw, "Check the check-in."));
+    return load(ctx);
+  });
+}
+
+export async function deleteSleepNightAction(raw: unknown): Res {
+  return runLife("sleep night delete", PATHS, async (ctx) => {
+    await deleteNight(ctx.db, ctx.user.id, parseOr(z.object({ eventIds: z.array(z.uuid()).min(1).max(200) }), raw).eventIds);
     return load(ctx);
   });
 }

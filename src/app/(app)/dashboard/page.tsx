@@ -3,6 +3,8 @@ import Link from "next/link";
 import { DatabaseUnavailable } from "@/components/shared/database-unavailable";
 import { PageHeader } from "@/components/shared/page-header";
 import { AnalysisView } from "@/features/dashboard/components/analysis-view";
+import { MoneyOverview } from "@/features/dashboard/components/money-overview";
+import { loadOverview, type MoneyOverview as Overview } from "@/features/dashboard/overview";
 import { AnalysisFilters, type FilterOptions } from "@/features/dashboard/components/analysis-filters";
 import { filtersFromParams, debtAnalysis, foodAnalysis, isView, portalAnalysis, shoppingAnalysis, transactionsAnalysis, type Analysis, type ViewKey } from "@/features/dashboard/analysis";
 import { HdfcPeriodFilter } from "@/features/debt/components/hdfc-period-filter";
@@ -27,9 +29,7 @@ export const metadata: Metadata = { title: "Dashboard" };
 
 interface DashboardData {
   overview: DueOverview;
-  debitPaise: number;
-  creditPaise: number;
-  count: number;
+  money: Overview;
   shoppingPaise: number;
   shoppingCount: number;
   pendingShopping: number;
@@ -65,10 +65,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     hdfc = hdfcFromParams(sp, today, dates.hdfc === "all", customHdfcDefault(dates));
     const bounds = rangeToInstants(period.from, period.to);
     const when = bounds.gte || bounds.lt ? { occurredAt: bounds } : {};
-    const [overview, expense, income, purchases, portals] = await Promise.all([
+    const [overview, money, purchases, portals] = await Promise.all([
       getDueOverview(db, user.id, { from: period.from, to: period.to }, { from: hdfc.from, to: hdfc.to }),
-      db.transaction.aggregate({ where: { userId: user.id, quickPay: true, deletedAt: null, type: "EXPENSE", ...when }, _sum: { amount: true }, _count: { _all: true } }),
-      db.transaction.aggregate({ where: { userId: user.id, quickPay: true, deletedAt: null, type: "INCOME", ...when }, _sum: { amount: true }, _count: { _all: true } }),
+      loadOverview(db, user.id, { from: period.from ?? "", to: period.to ?? "" }, today),
       db.shoppingPurchase.findMany({ where: { userId: user.id, deletedAt: null, platform: { deletedAt: null }, ...when }, select: { amount: true, detailsSaved: true, imageType: true, recipientIds: true } }),
       listPortals(db, user.id),
     ]);
@@ -94,9 +93,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       analysis,
       filterOptions,
       overview,
-      debitPaise: expense._sum.amount ? toPaise(expense._sum.amount.toString()) : 0,
-      creditPaise: income._sum.amount ? toPaise(income._sum.amount.toString()) : 0,
-      count: expense._count._all + income._count._all,
+      money,
       shoppingPaise: purchases.reduce((s, p) => s + toPaise(p.amount.toString()), 0),
       shoppingCount: purchases.length,
       pendingShopping: purchases.filter((p) => !p.detailsSaved || !p.imageType || p.recipientIds.length === 0).length,
@@ -117,8 +114,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const carry = carryPeriod(period).toString();
   const q = `?${carry}`;
   const tiles: { label: string; value: string; note?: string; href: string; tone?: string }[] = [
-    { label: "Spent (debits)", value: formatINR(d.debitPaise), note: `${d.count} transactions`, href: `/quick-pay/transactions${q}` },
-    { label: "Money in (credits)", value: formatINR(d.creditPaise), href: `/quick-pay/transactions${q}`, tone: "text-success" },
     { label: "Food", value: formatINR(o.food.totalPaise), note: `${o.food.days.length} days with meals`, href: `/food${q}` },
     { label: "Shopping", value: formatINR(d.shoppingPaise), note: `${d.shoppingCount} purchases${d.pendingShopping ? ` · ${d.pendingShopping} pending` : ""}`, href: "/shopping" },
     { label: "Total debt", value: formatINR(o.debt.totalPaise), note: `${formatINR(o.debt.paidPaise)} paid · ${signed(o.debt.remainingPaise)} remaining`, href: `/debt${q}` },
@@ -134,6 +129,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <PeriodFilter today={today} defaultAll={dates.general === "all"} defaultRange={customDefault(dates)} defaultLabel="Default dates" />
         <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} defaultAll={dates.hdfc === "all"} customDefault={customHdfcDefault(dates)} />
 
+        <MoneyOverview o={d.money} transactionsHref={`/quick-pay/transactions${q}`} />
+
+        <h2 className="text-base font-semibold">Bills, debt and everyday</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           {tiles.map((t) => (
             <Link key={t.label} href={t.href} className="rounded-xl border bg-card px-4 py-3 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50">

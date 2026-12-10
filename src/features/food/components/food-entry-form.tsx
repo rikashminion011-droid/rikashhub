@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DatePicker } from "@/components/shared/date-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notifyDataChanged } from "@/features/quick-pay/components/period-context";
@@ -30,13 +31,15 @@ const rupees = (paise: number) => (paise / 100).toFixed(2).replace(/\.00$/, "");
  * 12 pm to 5:30 pm Lunch, after that Dinner). The amount is worked out from your Customize list (else the meal's default
  * price) and can be changed by hand; the server works it out again when no amount is typed.
  */
-export function FoodEntryForm({ actions, notesSwitch }: { actions: FoodActions; notesSwitch: SwitchSettings }) {
+export function FoodEntryForm({ actions, notesSwitch, today }: { actions: FoodActions; notesSwitch: SwitchSettings; /** YYYY-MM-DD in India time. */ today: string }) {
   const router = useRouter();
   const [pricing, setPricing] = useState<FoodPricing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The latest entries of the chosen meal, so a usual item can be picked again.
   const [recent, setRecent] = useState<FoodEntryRow[]>([]);
   const [meal, setMeal] = useState<Meal>(() => mealForTime(new Date()));
+  // The day the meal is saved on, like the date of a payment. Stays chosen for the next entry.
+  const [date, setDate] = useState(today);
   const [notes, setNotes] = useState("");
   // Nil: no meal was eaten. The notes become Nil and the amount zero.
   const [nil, setNil] = useState(false);
@@ -107,7 +110,7 @@ export function FoodEntryForm({ actions, notesSwitch }: { actions: FoodActions; 
     setSaving(true);
     let result: Awaited<ReturnType<FoodActions["saveEntry"]>>;
     try {
-      result = await actions.saveEntry({ requestId, meal: checked.meal, notes: checked.notes, ...(amountTyped && !nil ? { amount } : {}) });
+      result = await actions.saveEntry({ requestId, meal: checked.meal, notes: checked.notes, ...(amountTyped && !nil ? { amount } : {}), ...(date !== today ? { date } : {}) });
     } catch {
       result = { ok: false, error: "Could not reach the server. Nothing was saved. Check your connection and press Save again." };
     }
@@ -143,6 +146,7 @@ export function FoodEntryForm({ actions, notesSwitch }: { actions: FoodActions; 
       >
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-full space-y-1.5 sm:max-w-sm">
+            <DatePicker ariaLabel="Choose the date of this meal" value={date} max={today} onChange={(d) => setDate(d || today)} className="mb-2 h-10 w-full" />
             <div className="flex items-center gap-3">
               <span className="text-sm font-semibold">Meal</span>
               <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold" title="No meal was eaten">

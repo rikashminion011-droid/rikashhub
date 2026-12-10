@@ -7,6 +7,7 @@ import { startTestDatabase, type TestDatabase } from "../db/test-database";
 
 const U = { id: "44444444-4444-4444-8444-444444444441", email: "sleep@example.com", name: "S" };
 const V = { id: "44444444-4444-4444-8444-444444444442", email: "sleep2@example.com", name: "T" };
+const W = { id: "44444444-4444-4444-8444-444444444443", email: "sleep3@example.com", name: "W" };
 let database: TestDatabase;
 let db: TestDatabase["prisma"];
 
@@ -15,6 +16,7 @@ beforeAll(async () => {
   db = database.prisma;
   await ensureUserSetup(db, U);
   await ensureUserSetup(db, V);
+  await ensureUserSetup(db, W);
 }, 180_000);
 afterAll(async () => database?.close());
 
@@ -51,7 +53,7 @@ describe("sleep tracking", () => {
     await startSleep(db, V.id, t0);
     await startSleep(db, V.id, t0);
     expect(await db.sleepSession.count({ where: { userId: V.id, endedAt: null } })).toBe(1);
-    expect((await getSleepNow(db, U.id)).active?.id).toBe(first.id);
+    expect((await getSleepNow(db, U.id, istInstant("2026-11-18", "02:00"))).active?.id).toBe(first.id);
   });
 
   it("works the duration out from the full timestamps across midnight", async () => {
@@ -70,6 +72,17 @@ describe("sleep tracking", () => {
     const r = await wakeUp(db, U.id, istInstant("2026-11-21", "09:30"));
     expect(r.durationMinutes).toBe(35 * 60 + 30);
     expect(r.status).toBe("OVERTIME");
+  });
+
+  it("puts aside a sleep that was never ended, so a new one can start", async () => {
+    const forgotten = await startSleep(db, W.id, istInstant("2026-11-24", "23:00"));
+    const fresh = await startSleep(db, W.id, istInstant("2026-11-26", "23:00"));
+    expect(fresh.alreadySleeping).toBe(false);
+    expect(fresh.id).not.toBe(forgotten.id);
+    expect((await db.sleepSession.findUnique({ where: { id: forgotten.id } }))!.deletedAt).not.toBeNull();
+    // A sleep under 20 hours old is still going.
+    expect((await getSleepNow(db, W.id, istInstant("2026-11-27", "06:00"))).active?.id).toBe(fresh.id);
+    await wakeUp(db, W.id, istInstant("2026-11-27", "06:00"));
   });
 
   it("builds the Monday to Sunday week from wake-up dates, adds the same day and says No Record otherwise", async () => {

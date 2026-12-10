@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getPrisma } from "@/lib/db/prisma";
 
 export interface CurrentUser {
   id: string;
@@ -30,9 +31,24 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   };
 });
 
-/** Use at the top of every protected page, layout and server action. */
+/**
+ * Whether an admin has suspended this account. Memoised per request. If the database can't be reached the account is
+ * treated as open: the pages then show that the database is unavailable anyway.
+ */
+export const isSuspended = cache(async (userId: string): Promise<boolean> => {
+  try {
+    const p = await getPrisma().userProfile.findUnique({ where: { userId }, select: { status: true } });
+    return p?.status === "SUSPENDED";
+  } catch (error) {
+    console.error("[auth] could not read the account status", error);
+    return false;
+  }
+});
+
+/** Use at the top of every protected page, layout and server action. A suspended account is sent to /suspended. */
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (await isSuspended(user.id)) redirect("/suspended");
   return user;
 }

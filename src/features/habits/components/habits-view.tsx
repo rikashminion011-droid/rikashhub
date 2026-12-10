@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Flame, Pencil, Plus, Trash2 } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ChoiceControl } from "@/components/shared/choice-control";
@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { LabelPicker } from "@/features/life/components/label-picker";
 import { Empty, Field, Stat, selectClass, textareaClass } from "@/features/life/components/fields";
 import { LabelDot } from "@/features/life/components/label-list-editor";
-import { WEEKDAY_SHORT, formatDay, weekdayOf } from "@/features/life/dates";
+import { WEEKDAY_SHORT, formatDay, plusDays, weekdayOf } from "@/features/life/dates";
 import { defaultLabelId, labelOf } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,9 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
   const [filter, setFilter] = useState<"active" | "done" | "all">("active");
   const [editing, setEditing] = useState<HabitRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<HabitRow | null>(null);
-  const dates = useMemo(() => gridDates(today, days), [today, days]);
+  // The last day shown; ◀ and ▶ move the grid back and forward by its width, never past today.
+  const [end, setEnd] = useState(today);
+  const dates = useMemo(() => gridDates(end, days), [end, days]);
 
   async function run(act: Act, raw: unknown, ok?: string): Promise<string | null> {
     const r = await act(raw);
@@ -74,6 +76,17 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <ChoiceControl label="Show habits" value={filter} onChange={setFilter} choices={[{ value: "active", label: "Active" }, { value: "done", label: "Completed" }, { value: "all", label: "All" }]} />
         <ChoiceControl label="Days shown" value={String(days)} onChange={(v) => setDays(Number(v))} choices={GRID_DAYS.map((d) => ({ value: String(d), label: `${d} days` }))} size="sm" />
+        <div className="flex items-center gap-1" role="group" aria-label="Dates shown">
+          <Button size="icon-sm" variant="outline" aria-label="Earlier days" onClick={() => setEnd(plusDays(end, -days))}>
+            <ChevronLeft />
+          </Button>
+          <span className="min-w-32 text-center text-xs font-medium tabular-nums">
+            {formatDay(dates[0]!, false)} – {formatDay(end, false)}
+          </span>
+          <Button size="icon-sm" variant="outline" aria-label="Later days" disabled={end >= today} onClick={() => setEnd(plusDays(end, days) > today ? today : plusDays(end, days))}>
+            <ChevronRight />
+          </Button>
+        </div>
       </div>
       {shown.length === 0 ? (
         <Empty>{data.habits.length === 0 ? "No habits yet. Add one: drink water, read 20 pages, a weekly call home…" : "No habits here."}</Empty>

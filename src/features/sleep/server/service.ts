@@ -46,7 +46,21 @@ const toRecord = (r: { id: string; startedAt: Date; endedAt: Date | null; durati
   };
 };
 
-export async function getSleepNow(db: PrismaClient, userId: string): Promise<SleepNow> {
+/** A sleep still going after this long was never ended (I Woke Up was not pressed): it is put aside so it cannot block new ones. */
+export const FORGOTTEN_AFTER_HOURS = 20;
+
+/**
+ * Puts aside a sleep that was started and never ended, once it is older than FORGOTTEN_AFTER_HOURS. Without an end it has no
+ * duration to count, and while it stays open Good Night cannot start a new sleep, so nothing after it would be recorded.
+ */
+export async function setAsideForgotten(db: PrismaClient, userId: string, now: Date = new Date()): Promise<number> {
+  const before = new Date(now.getTime() - FORGOTTEN_AFTER_HOURS * 3_600_000);
+  const r = await db.sleepSession.updateMany({ where: { userId, deletedAt: null, endedAt: null, startedAt: { lt: before } }, data: { deletedAt: now } });
+  return r.count;
+}
+
+export async function getSleepNow(db: PrismaClient, userId: string, now: Date = new Date()): Promise<SleepNow> {
+  await setAsideForgotten(db, userId, now);
   const [active, last] = await Promise.all([
     db.sleepSession.findFirst({ where: { userId, deletedAt: null, endedAt: null }, select: { id: true, startedAt: true } }),
     db.sleepSession.findFirst({ where: { userId, deletedAt: null, endedAt: { not: null } }, orderBy: [{ endedAt: "desc" }], select: { durationMinutes: true, endedAt: true, startedAt: true } }),
@@ -62,6 +76,7 @@ export async function getSleepNow(db: PrismaClient, userId: string): Promise<Sle
  * device cannot start a second sleep) and that sleep is returned.
  */
 export async function startSleep(db: PrismaClient, userId: string, now: Date = new Date()): Promise<{ id: string; startedAt: string; alreadySleeping: boolean }> {
+  await setAsideForgotten(db, userId, now);
   const existing = await db.sleepSession.findFirst({ where: { userId, deletedAt: null, endedAt: null } });
   if (existing) return { id: existing.id, startedAt: existing.startedAt.toISOString(), alreadySleeping: true };
   try {
