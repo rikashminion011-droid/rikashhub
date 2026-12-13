@@ -57,6 +57,28 @@ export async function loadCalendar(db: PrismaClient, userId: string, from: strin
       const goals = await db.savingsGoal.findMany({ where: { userId, deletedAt: null, targetDate: { gte: dbDate(from), lte: dbDate(to) } }, select: { id: true, name: true, target: true, targetDate: true, status: true } });
       for (const g of goals) items.push({ id: `goal-${g.id}`, source: "savings", date: isoDate(g.targetDate!), time: null, title: `${g.name} target`, detail: formatINR(toPaise(String(g.target))), done: g.status === "COMPLETED", href: SOURCE_HREF.savings });
     },
+    transactions: async () => {
+      const rows = await db.transaction.findMany({
+        where: { userId, deletedAt: null, date: { gte: dbDate(from), lte: dbDate(to) } },
+        select: { id: true, type: true, amount: true, date: true, occurredAt: true, description: true, category: { select: { name: true } } },
+        orderBy: [{ occurredAt: "asc" }],
+        take: 3000,
+      });
+      for (const t of rows) {
+        const incoming = t.type === "INCOME" || t.type === "SAVINGS_WITHDRAWAL";
+        const amount = formatINR(toPaise(String(t.amount)));
+        items.push({
+          id: `tx-${t.id}`,
+          source: "transactions",
+          date: t.occurredAt ? istDateOf(t.occurredAt) : isoDate(t.date),
+          time: t.occurredAt ? istTimeOf(t.occurredAt) : null,
+          title: `${incoming ? "+" : "−"}${amount} ${t.description?.trim() || t.category?.name || (incoming ? "Money in" : "Money out")}`,
+          detail: t.category?.name ?? null,
+          done: true,
+          href: SOURCE_HREF.transactions,
+        });
+      }
+    },
     food: async () => {
       const rows = await db.foodEntry.findMany({ where: { userId, deletedAt: null, occurredAt: rangeToInstants(from, to) }, select: { id: true, meal: true, notes: true, amount: true, occurredAt: true } });
       for (const f of rows) items.push({ id: `food-${f.id}`, source: "food", date: istDateOf(f.occurredAt), time: istTimeOf(f.occurredAt), title: `${FOOD_MEAL_LABEL[f.meal] ?? f.meal}: ${f.notes}`, detail: formatINR(toPaise(String(f.amount))), done: true, href: SOURCE_HREF.food });

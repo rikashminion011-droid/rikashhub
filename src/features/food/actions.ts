@@ -1,5 +1,7 @@
 "use server";
 
+import type { FoodProfile } from "@/features/food-profiles/model";
+import type { LifeResult } from "@/features/life/result";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ExpenseError, ensureUserSetup } from "@/features/expenses/server/service";
@@ -10,6 +12,8 @@ import { parseOpeningBalance } from "@/features/quick-pay/validation";
 import { RateLimiter } from "@/lib/security/rate-limit";
 import { MAX_FOOD_BULK_ROWS, bulkAmountPaise, validateFoodBulk, type FoodBulkRowErrors, type FoodBulkRowInput } from "./bulk";
 import { MEALS, isMeal, validateFoodEntry, type Meal } from "./pricing";
+import { canonicalNotes } from "./track";
+import { getSettings } from "@/features/quick-pay/server/prefs";
 import {
   addFoodItem,
   createFoodBulk,
@@ -36,6 +40,11 @@ async function context() {
   const db = getPrisma();
   await ensureUserSetup(db, user);
   return { user, db };
+}
+
+/** Your own word for a meal not eaten (Settings › Food), so typing it saves "Nil", the same as ticking the box. */
+async function nilLabelOf(db: Awaited<ReturnType<typeof context>>["db"], userId: string): Promise<string> {
+  return (await getSettings(db, userId)).foodTrack.nilLabel;
 }
 
 function failure(error: unknown, label: string): { ok: false; error: string } {
@@ -91,7 +100,8 @@ export async function saveFoodEntryAction(raw: unknown): Promise<FoodResult<{ en
     const at = date === today ? now : istInstant(date, istTimeOf(now));
 
     const { user, db } = await context();
-    const saved = await createFoodEntry(db, user.id, parsed.data.requestId, { meal: checked.meal, notes: checked.notes, amountPaise }, at);
+    const notes = canonicalNotes(checked.notes, await nilLabelOf(db, user.id));
+    const saved = await createFoodEntry(db, user.id, parsed.data.requestId, { meal: checked.meal, notes, amountPaise: notes === "Nil" ? undefined : amountPaise }, at);
     refresh();
     return { ok: true, ...saved };
   } catch (error) {
@@ -127,9 +137,11 @@ export async function saveFoodBulkAction(
     if (creates.rows.length + updates.length + deletes.length === 0) return { ok: false, error: "Nothing was changed.", rowErrors: {} };
 
     const { user, db } = await context();
+    const label = await nilLabelOf(db, user.id);
+    for (const r of creates.rows) r.notes = canonicalNotes(r.notes, label);
     const saved = creates.rows.length > 0 ? await createFoodBulk(db, user.id, parsed.data.requestId, creates.rows) : { count: 0, duplicate: false, totalPaise: 0 };
     // Changes to meals that were already saved: the text is changed, or the meal is removed when its box was cleared.
-    for (const u of updates) await updateFoodEntry(db, user.id, { id: u.id, meal: u.meal as Meal, notes: u.notes.trim(), amountPaise: bulkAmountPaise(u.amount) ?? undefined });
+    for (const u of updates) await updateFoodEntry(db, user.id, { id: u.id, meal: u.meal as Meal, notes: canonicalNotes(u.notes.trim(), label), amountPaise: bulkAmountPaise(u.amount) ?? undefined });
     for (const d of deletes) await deleteFoodEntry(db, user.id, d);
     refresh();
     return { ok: true, ...saved, count: saved.count + updates.length + deletes.length };
@@ -167,7 +179,7 @@ export async function updateFoodEntryAction(raw: unknown): Promise<FoodResult<{ 
       amountPaise = typed;
     }
     const { user, db } = await context();
-    const entry = await updateFoodEntry(db, user.id, { id: parsed.data.id, meal: checked.meal, notes: checked.notes, amountPaise });
+    const entry = await updateFoodEntry(db, user.id, { id: parsed.data.id, meal: checked.meal, notes: canonicalNotes(checked.notes, await nilLabelOf(db, user.id)), amountPaise });
     refresh();
     return { ok: true, entry };
   } catch (error) {
@@ -293,4 +305,8 @@ export interface FoodActions {
   saveEntry: typeof saveFoodEntryAction;
   getTotal: typeof getFoodTotalAction;
   getRecent: typeof getRecentFoodAction;
+  /** The other food profiles (Outside Food…), for the profile dropdown. */
+  listProfiles?: () => Promise<LifeResult<{ profiles: FoodProfile[] }>>;
+  /** Saves a meal into one of those profiles. */
+  recordProfileMeal?: (raw: unknown) => Promise<LifeResult<{ amountPaise: number }>>;
 }

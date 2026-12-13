@@ -1,6 +1,6 @@
 "use client";
 
-import { FileWarning, Link2 } from "lucide-react";
+import { Clock, Link2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -22,11 +22,18 @@ export function NotEnteredDialog({ rows, totals, reviewCount, options, actions }
   return (
     <>
       <Dialog>
-        <DialogTrigger render={<button type="button" title="Not entered" aria-label={`Not entered: ${rows.length}`} className="relative flex h-10 shrink-0 items-center gap-2 rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
-          <FileWarning className="size-5" aria-hidden /> Not entered
-          <span className="min-w-5 rounded-full bg-amber-500 px-1.5 text-[11px] leading-5 font-semibold text-white tabular-nums">{rows.length}</span>
+        {/* A summary card on Transaction History: press it to see the rows */}
+        <DialogTrigger render={<button type="button" title="See the bank statement rows not entered yet" aria-label={`Not entered: ${rows.length}`} className="flex min-w-0 items-center gap-2.5 rounded-xl border bg-card px-3 py-1.5 text-left shadow-xs outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50" />}>
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/10" aria-hidden>
+            <Clock className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs text-muted-foreground">Not Entered</span>
+            <span className="block text-lg leading-6 font-bold text-amber-600 tabular-nums">{rows.length}</span>
+          </span>
+          <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">Pending</span>
         </DialogTrigger>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[min(96rem,calc(100vw-2rem))]">
           <DialogHeader>
             <DialogTitle>Not entered in Transaction History</DialogTitle>
             <DialogDescription>Bank statement rows with no entry of the same bank, day and amount. Press Link to enter one with its details.</DialogDescription>
@@ -46,7 +53,7 @@ export function NotEnteredDialog({ rows, totals, reviewCount, options, actions }
             <p className="py-6 text-center text-sm text-muted-foreground">Everything on the bank statement is entered.</p>
           ) : (
             <>
-              <div className="hidden max-h-[55vh] overflow-auto rounded-lg border md:block">
+              <div className="hidden max-h-[68dvh] overflow-auto rounded-lg border md:block">
                 <table className="w-full min-w-[40rem] text-sm">
                   <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
                     <tr>
@@ -66,9 +73,9 @@ export function NotEnteredDialog({ rows, totals, reviewCount, options, actions }
                           {r.time !== "00:00" ? <span className="block text-xs text-muted-foreground">{r.time}</span> : null}
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap">{r.bank}</td>
-                        <td className="max-w-72 px-3 py-2 break-words text-muted-foreground">{r.details}</td>
-                        <td className="px-3 py-2 text-right text-red-600 tabular-nums">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
-                        <td className="px-3 py-2 text-right text-green-600 tabular-nums">{r.creditPaise ? formatINR(r.creditPaise) : ""}</td>
+                        <td className="min-w-64 px-3 py-2 break-words text-muted-foreground">{r.details}</td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap text-red-600 tabular-nums">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap text-green-600 tabular-nums">{r.creditPaise ? formatINR(r.creditPaise) : ""}</td>
                         <td className="px-2 py-1.5 text-right">
                           <Button type="button" size="sm" variant="outline" onClick={() => setLinking(r)}>
                             <Link2 /> Link
@@ -89,7 +96,7 @@ export function NotEnteredDialog({ rows, totals, reviewCount, options, actions }
                   </tfoot>
                 </table>
               </div>
-              <ul className="max-h-[55vh] space-y-2 overflow-auto md:hidden">
+              <ul className="max-h-[68dvh] space-y-2 overflow-auto md:hidden">
                 {rows.map((r) => (
                   <li key={r.id} className="space-y-1.5 rounded-xl border p-3">
                     <div className="flex items-start justify-between gap-2">

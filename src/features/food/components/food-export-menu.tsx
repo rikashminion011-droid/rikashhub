@@ -6,15 +6,14 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { defaultFileName, sanitizeFileName } from "../export";
-import { monthsBetween } from "../pricing";
+import { defaultFileNameForRange, sanitizeFileName } from "../export";
 
 type Format = "xlsx" | "pdf";
 
 const LABEL: Record<Format, string> = { xlsx: "Excel", pdf: "PDF" };
 
 /**
- * Export the months on screen as PDF or Excel. Picking a format opens a box with the file name filled in,
+ * Export the period on screen (its From and To days) as PDF or Excel, in the same columns as the table. Picking a format opens a box with the file name filled in,
  * so you can change it before downloading. The server adds .pdf or .xlsx itself.
  */
 export function FoodExportMenu({ from, to, disabled }: { from: string; to: string; disabled?: boolean }) {
@@ -37,7 +36,7 @@ export function FoodExportMenu({ from, to, disabled }: { from: string; to: strin
       </DropdownMenu>
 
       <Dialog open={format !== null} onOpenChange={(open) => !open && setFormat(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg">
           {/* Mounted only while open, so the name box always starts from the default. */}
           {format ? <NameStep format={format} from={from} to={to} onDone={() => setFormat(null)} /> : null}
         </DialogContent>
@@ -47,10 +46,9 @@ export function FoodExportMenu({ from, to, disabled }: { from: string; to: strin
 }
 
 function NameStep({ format, from, to, onDone }: { format: Format; from: string; to: string; onDone: () => void }) {
-  const months = monthsBetween(from, to);
-  const [name, setName] = useState(defaultFileName(months));
+  const [name, setName] = useState(defaultFileNameForRange(from, to));
   const clean = sanitizeFileName(name);
-  const query = new URLSearchParams({ format, from, to, name: clean ?? defaultFileName(months) });
+  const query = new URLSearchParams({ format, from, to, name: clean ?? defaultFileNameForRange(from, to) });
 
   return (
     <form

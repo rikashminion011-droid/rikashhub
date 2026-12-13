@@ -43,6 +43,9 @@ export default async function PurchasePage({ params }: PageProps<"/shopping/[id]
     );
   }
   if (!purchase) notFound();
+  // The rows offer only the recipients chosen for this purchase in Add (and any already on a saved row).
+  const chosen = new Set([...purchase.recipientIds, ...purchase.items.flatMap((i) => i.recipientIds)]);
+  const rowPeople = chosen.size > 0 ? people.filter((p) => chosen.has(p.id)) : people;
 
   const at = new Date(purchase.occurredAt);
   return (
@@ -75,7 +78,7 @@ export default async function PurchasePage({ params }: PageProps<"/shopping/[id]
         </dl>
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,13fr)_minmax(0,7fr)]">
-          <ItemsEditor purchaseId={purchase.id} totalPaise={purchase.amountPaise} saved={purchase.items} people={people} saveItems={saveItemsAction} addPerson={addShoppingRecipientAction} />
+          <ItemsEditor purchaseId={purchase.id} totalPaise={purchase.amountPaise} saved={purchase.items} people={rowPeople} saveItems={saveItemsAction} addPerson={addShoppingRecipientAction} />
           <div className="lg:sticky lg:top-4 lg:self-start">
             {purchase.hasImage ? (
               // eslint-disable-next-line @next/next/no-img-element -- a private, user-uploaded image

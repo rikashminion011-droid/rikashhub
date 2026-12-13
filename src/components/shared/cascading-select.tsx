@@ -24,6 +24,7 @@ export function CascadingSelect({
   clearable = false,
   footer,
   className,
+  triggerClassName,
   compact = false,
   bare = false,
 }: {
@@ -41,6 +42,8 @@ export function CascadingSelect({
   clearable?: boolean;
   footer?: ReactNode;
   className?: string;
+  /** Extra classes for the box itself (for example a smaller height on a phone). */
+  triggerClassName?: string;
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -131,6 +134,7 @@ export function CascadingSelect({
             "flex w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 text-left text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive",
             compact ? "h-8" : "h-10",
             bare && "border-transparent bg-transparent shadow-none hover:bg-muted/60 focus-visible:bg-background dark:bg-transparent",
+            triggerClassName,
           )}
         >
           <span className={cn("truncate", !selected && "text-muted-foreground")}>{selected ? selected.label.replace(/ → /g, " › ") : placeholder}</span>

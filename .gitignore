@@ -43,3 +43,6 @@ next-env.d.ts
 # project
 !.env.example
 /src/generated
+
+# Database backups taken before updates
+/backups

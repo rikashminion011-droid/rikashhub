@@ -1,11 +1,13 @@
 import type { ReportFormat } from "../../report";
+import { normalize } from "./normalize";
 
 /**
  * Reads a question for the free assistant (no AI service): what it is about, which period, whether a file is wanted and
- * in which format, and any filters. Plain keyword and pattern matching, in English with a few Tamil words.
+ * in which format, and any filters. Plain keyword and pattern matching, after normalize() has turned Tamil, Tanglish,
+ * voice-typed English in Tamil letters, other ways of saying things and small spelling mistakes into plain English words.
  */
 
-export type Topic = "spending" | "transactions" | "food" | "shopping" | "dues" | "sleep" | "savings" | "tasks";
+export type Topic = "spending" | "transactions" | "food" | "shopping" | "cards" | "dues" | "sleep" | "savings" | "tasks";
 export type Focus = "overview" | "categories" | "banks" | "biggest" | "income" | "average";
 
 export interface Period {
@@ -24,6 +26,8 @@ export interface Question {
   howto?: boolean;
   /** Phrased like a how/what/where question, whatever it is about. */
   asksHow?: boolean;
+  /** Asks for a figure from the records ("how much", "total", "evlo"), so a sensible default period is fine. */
+  asksData?: boolean;
   topic?: Topic;
   focus?: Focus;
   period?: Period;
@@ -39,8 +43,10 @@ export interface Question {
   maxRupees?: number;
   /** Words to look for in payments ("on swiggy" → swiggy). */
   text?: string;
-  /** The question in lower case, for matching names. */
+  /** The question in plain words (see normalize), for matching. */
   raw: string;
+  /** The question as typed, in lower case, for matching the user's own names (banks, categories, people). */
+  said?: string;
 }
 
 // ───────────── Dates (YYYY-MM-DD strings, India dates) ─────────────
@@ -187,14 +193,15 @@ const FORMATS: [RegExp, ReportFormat][] = [
 ];
 
 const TOPICS: [Topic, RegExp][] = [
-  ["sleep", /\b(sleep|slept|sleeping|bed ?time|woke|wake|wake-?up|nap|insomnia|thoo?kk?am)\b|தூக்கம்/],
+  ["sleep", /\b(sleep|slept|sleeping|asleep|bed ?time|woke|wake|wake-?up|nap|insomnia|thoo?kk?am)\b|தூக்கம்/],
   ["savings", /\b(savings?|goals?|milestones?)\b/],
-  ["tasks", /\b(tasks?|to-?dos?|reminders?|habits?|planner|plans?|schedule)\b/],
-  ["food", /\b(food|foods|meals?|tiffin|breakfast|lunch|dinner|snacks?|saa?pp?aa?du|hotel)\b|சாப்பாடு/],
-  ["shopping", /\b(shopping|shop|purchases?|bought|amazon|flipkart|myntra|meesho|ajio|nykaa|platforms?)\b/],
-  ["dues", /\b(dues?|debts?|owe|owes|owed|owing|lend|lent|borrow(ed)?|balances?|bills?|emi)\b/],
+  ["tasks", /\b(tasks?|to-?dos?|reminders?|habits?|planner|plans?|schedule|streaks?)\b/],
+  ["food", /\b(food|foods|meals?|tiffin|breakfast|lunch|dinner|snacks?|saa?pp?aa?du|hotel|eat|eating)\b|சாப்பாடு/],
+  ["shopping", /\b(shopping|shop|purchases?|bought|amazon|flipkart|myntra|meesho|ajio|nykaa|platforms?|online orders?|ordered online)\b/],
+  ["cards", /\bcredit card\b|\b(cards?|unbilled|credit (limit|portal)|portals?|slice|utili[sz]ation)\b|(?<!bank )\bstatements?\b/],
+  ["dues", /\b(dues?|debts?|owe|owes|owed|owing|lend|lent|borrow(ed)?|balances?|bills?|emis?|remaining|payable)\b/],
   ["transactions", /\b(transactions?|payments?|entries|history|list)\b/],
-  ["spending", /\b(spend|spends|spent|spending|expenses?|expenditure|costs?|money|income|earn|earned|earnings|received|salary|credits?|credited|debits?|debited|categor(y|ies)|banks?|left ?over|saved|cash ?flow|budget|paid)\b|செலவு/],
+  ["spending", /\b(spend|spends|spent|spending|expenses?|expenditure|costs?|money|income|earn|earned|earnings|received|salary|credits?|credited|debits?|debited|categor(y|ies)|banks?|left ?over|saved|cash ?flow|budget|paid|net|profit|surplus)\b|செலவு/],
 ];
 
 const HOWTO_START = /^(how (do|can|should|would) (i|we|you)|how to|how i |where (is|are|do|can|to)|what (is|are|does) (the |a |an )?(?!my\b)|what's (the |a )|explain|tell me about|which page|help me (with|to)|steps to|can i |is there a way|how does|how it works)/;
@@ -228,12 +235,13 @@ function searchWords(t: string): string | undefined {
 }
 
 export function readQuestion(text: string, today: string): Question {
-  const t = text
+  const said = text
     .toLowerCase()
     .replace(/[’‘]/g, "'")
     .replace(/\s+/g, " ")
     .trim();
-  const q: Question = { raw: t };
+  const t = normalize(text);
+  const q: Question = { raw: t, said };
   const bare = t.replace(/[!.?,\s]+$/g, "");
 
   if (/^(hi|hello|hey|hii+|helo|vanakkam|good (morning|afternoon|evening)|yo|hola|namaste|வணக்கம்)\b/.test(bare) && bare.split(" ").length <= 4) q.greeting = true;
@@ -263,11 +271,11 @@ export function readQuestion(text: string, today: string): Question {
   // "how much did I save" is about money left over, not savings goals.
   if (q.topic === "savings" && /\b(how much|did i) (did i )?save\b/.test(t) && !/\bgoals?\b/.test(t)) q.topic = "spending";
 
-  if (/\bcategor(y|ies|y-?wise)\b|\bwhere (did|does|is) my money go|\bbreak ?down\b/.test(t)) q.focus = "categories";
+  if (/\bcategor(y|ies|y-?wise)\b|\bwhere (did|does|is|has) (all )?my money (go|gone|went)|\bwhere did i spend\b|\b(spent|spend|spending) (the )?most on\b|\bon what\b|\bbreak ?(down|up)\b|\bsplit ?up\b|\bhead ?wise\b/.test(t)) q.focus = "categories";
   else if (/\bbank(s|-?wise)?\b|\baccounts?\b/.test(t)) q.focus = "banks";
-  else if (/\b(biggest|largest|top|highest|most expensive|major|costliest)\b/.test(t)) q.focus = "biggest";
+  else if (/\b(biggest|largest|top|highest|most expensive|major|costliest|big|huge|costly)\b/.test(t)) q.focus = "biggest";
   else if (/\b(income|earn|earned|earnings|received|salary|credited|money in)\b/.test(t)) q.focus = "income";
-  else if (/\b(average|per day|daily|a day)\b/.test(t)) q.focus = "average";
+  else if (/\b(average|avg|per day|daily|a day|each day|every day|usually)\b/.test(t)) q.focus = "average";
 
   if (/\b(income|earn|earned|earnings|received|salary|credit|credits|credited|money in)\b/.test(t)) q.type = "credit";
   else if (/\b(spend|spent|spending|expenses?|debit|debits|debited|paid|money out)\b/.test(t)) q.type = "debit";
@@ -279,7 +287,10 @@ export function readQuestion(text: string, today: string): Question {
   q.period = readPeriod(t, today);
 
   const dataish = /\b(how (much|many|long|often)|how did i|how was|how is my|did i|have i|am i)\b/.test(t);
+  q.asksData = dataish || /\b(total|amount|summary|overview|status|figures?|so far|remaining|left)\b|^(what|what's|whats) (is |was |are )?my\b/.test(t);
   q.asksHow = !dataish && HOWTO_START.test(t);
+  // "what's the debt this month", "what is the total food" ask for figures, not for how a page works.
+  if (q.asksHow && q.topic && (q.period || /\b(total|amount|how much)\b/.test(t)) && !APP_ACTION.test(t)) q.asksHow = false;
   if (q.asksHow && (!q.topic || APP_ACTION.test(t) || /\bpage\b/.test(t))) q.howto = true;
   return q;
 }
@@ -290,6 +301,8 @@ export function combine(earlierQ: Question, later: Question): Question {
   const answeringOnly = !later.topic && !later.howto;
   return {
     raw: `${earlierQ.raw} ${later.raw}`,
+    said: `${earlierQ.said ?? ""} ${later.said ?? ""}`.trim(),
+    asksData: earlierQ.asksData || later.asksData,
     greeting: later.greeting,
     thanks: later.thanks,
     help: later.help,

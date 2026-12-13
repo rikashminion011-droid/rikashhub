@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { AlertTriangle, Bell, CalendarPlus, Check, ListTodo, MapPin, Plus, SkipForward, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -277,7 +278,7 @@ function ActivityDialog({ activity, startTime, date: defaultDate, settings, onCl
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
@@ -313,13 +314,13 @@ function ActivityDialog({ activity, startTime, date: defaultDate, settings, onCl
                 <Input type="time" value={to} onChange={(e) => setTo(e.target.value)} className="text-base sm:text-sm" />
               </Field>
               <Field label="Reminder">
-                <select value={remind === null ? "" : String(remind)} onChange={(e) => setRemind(e.target.value === "" ? null : Number(e.target.value))} className={selectClass}>
+                <SearchSelect value={remind === null ? "" : String(remind)} onChange={(e) => setRemind(e.target.value === "" ? null : Number(e.target.value))} className={selectClass}>
                   {REMIND_CHOICES.map((m) => (
                     <option key={String(m)} value={m === null ? "" : String(m)}>
                       {remindLabel(m)}
                     </option>
                   ))}
-                </select>
+                </SearchSelect>
               </Field>
             </div>
           ) : null}

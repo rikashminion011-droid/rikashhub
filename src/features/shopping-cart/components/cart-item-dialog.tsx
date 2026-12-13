@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -37,7 +38,7 @@ export function CartItemDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">{open ? <Body key={item?.id ?? "new"} item={item} categories={categories} defaultMonth={defaultMonth} actions={actions} onClose={() => onOpenChange(false)} /> : null}</DialogContent>
+      <DialogContent className="sm:max-w-lg">{open ? <Body key={item?.id ?? "new"} item={item} categories={categories} defaultMonth={defaultMonth} actions={actions} onClose={() => onOpenChange(false)} /> : null}</DialogContent>
     </Dialog>
   );
 }
@@ -94,7 +95,7 @@ function Body({ item, categories, defaultMonth, actions, onClose }: { item: Cart
           <label htmlFor="cart-category" className="text-xs font-medium text-muted-foreground">
             Category
           </label>
-          <select id="cart-category" value={category} onChange={(e) => setCategory(e.target.value)} className={field}>
+          <SearchSelect id="cart-category" value={category} onChange={(e) => setCategory(e.target.value)} className={field}>
             <option value="">No category</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -102,7 +103,7 @@ function Body({ item, categories, defaultMonth, actions, onClose }: { item: Cart
               </option>
             ))}
             <option value={NEW}>+ New category…</option>
-          </select>
+          </SearchSelect>
         </div>
       </div>
       {category === NEW ? <Input aria-label="New category name" value={newCategory} maxLength={40} onChange={(e) => setNewCategory(e.target.value)} placeholder="New category name" className="h-10 text-base sm:text-sm" /> : null}

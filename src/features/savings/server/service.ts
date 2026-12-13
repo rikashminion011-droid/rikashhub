@@ -2,12 +2,12 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { dbDate, isoDate } from "@/features/life/dates";
 import { paiseToDecimalString, toPaise } from "@/lib/finance/money";
-import { allocationOf, type EntryKind, type GoalEntry, type GoalInput, type GoalRecord, type GoalStatus, type IncomingTx } from "../model";
+import { allocationOf, type CategoryGoalInput, type CategoryGoalSetting, type EntryKind, type GoalEntry, type GoalInput, type GoalRecord, type GoalStatus, type MoneyTx } from "../model";
 
 export interface SavingsData {
   goals: GoalRecord[];
   entries: GoalEntry[];
-  txs: IncomingTx[];
+  txs: MoneyTx[];
   accounts: { id: string; name: string }[];
 }
 
@@ -25,7 +25,7 @@ const goalOf = (g: { id: string; name: string; categoryId: string | null; target
   notes: g.notes,
 });
 
-/** Everything My Savings shows: goals, their entries, the money into their linked accounts, and the accounts to link. */
+/** Everything My Savings shows: goals, their entries, the money into and out of their linked accounts, and the accounts to link. */
 export async function loadSavings(db: PrismaClient, userId: string): Promise<SavingsData> {
   const [goalRows, entryRows, accountRows] = await Promise.all([
     db.savingsGoal.findMany({ where: { userId, deletedAt: null }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
@@ -43,19 +43,28 @@ export async function loadSavings(db: PrismaClient, userId: string): Promise<Sav
           where: {
             userId,
             deletedAt: null,
-            OR: [...(linked.length > 0 && earliest ? [{ toAccountId: { in: linked }, type: { in: ["INCOME" as const, "TRANSFER" as const] }, date: { gte: dbDate(earliest) } }] : []), ...(assignedIds.length > 0 ? [{ id: { in: assignedIds } }] : [])],
+            OR: [
+              ...(linked.length > 0 && earliest
+                ? [
+                    { toAccountId: { in: linked }, type: { in: ["INCOME" as const, "TRANSFER" as const] }, date: { gte: dbDate(earliest) } },
+                    { accountId: { in: linked }, type: { in: ["EXPENSE" as const, "TRANSFER" as const] }, date: { gte: dbDate(earliest) } },
+                  ]
+                : []),
+              ...(assignedIds.length > 0 ? [{ id: { in: assignedIds } }] : []),
+            ],
           },
           orderBy: { date: "desc" },
           take: 5000,
           select: { id: true, date: true, amount: true, toAccountId: true, accountId: true, type: true, description: true, details: true },
         })
       : [];
-  const txs: IncomingTx[] = txRows.map((t) => ({
+  const txs: MoneyTx[] = txRows.map((t) => ({
     id: t.id,
     date: isoDate(t.date),
     amountPaise: toPaise(String(t.amount)),
-    toAccountId: t.toAccountId ?? t.accountId ?? "",
-    kind: t.type === "TRANSFER" ? "transfer" : "credit",
+    fromAccountId: t.type === "INCOME" ? null : t.accountId,
+    toAccountId: t.type === "EXPENSE" ? null : (t.toAccountId ?? (t.type === "INCOME" ? t.accountId : null)),
+    kind: t.type === "TRANSFER" ? "transfer" : t.type === "EXPENSE" ? "debit" : "credit",
     text: [t.description, t.details].filter(Boolean).join(" · "),
   }));
   return { goals, entries, txs, accounts: accountRows.map((a) => ({ id: a.id, name: a.parent ? `${a.parent.name} › ${a.name}` : a.name })) };
@@ -100,6 +109,54 @@ export async function updateGoal(db: PrismaClient, userId: string, id: string, i
   await db.savingsGoal.update({ where: { id }, data: goalData(input) });
 }
 
+/** Settings: each category's goal (target, date to save by, bank account), by category id. */
+export async function loadCategoryGoals(db: PrismaClient, userId: string): Promise<{ goals: Record<string, CategoryGoalSetting>; accounts: { id: string; name: string }[] }> {
+  const data = await loadSavings(db, userId);
+  const goals: Record<string, CategoryGoalSetting> = {};
+  for (const g of data.goals) if (g.categoryId && !goals[g.categoryId]) goals[g.categoryId] = { target: g.targetPaise, targetDate: g.targetDate, accountId: g.accountId };
+  return { goals, accounts: data.accounts };
+}
+
+/**
+ * Settings saved the savings categories: each one gets (or keeps) its goal, with the name, target, date to save by, bank
+ * account and place in the list given there. A category turned off has its goal archived (its history is kept, and it comes
+ * back when the category is turned on again).
+ */
+export async function syncCategoryGoals(db: PrismaClient, userId: string, list: readonly CategoryGoalInput[], today: string) {
+  const accountIds = [...new Set(list.map((c) => c.accountId).filter((a): a is string => a !== null))];
+  if (accountIds.length > 0) {
+    const found = await db.account.count({ where: { id: { in: accountIds }, userId, deletedAt: null } });
+    if (found !== accountIds.length) throw new ExpenseError("A bank account you chose no longer exists. Choose again.");
+  }
+  for (const c of list) if (c.targetDate && c.targetDate < "2000-01-01") throw new ExpenseError(`Check the date for ${c.name}.`);
+  const existing = await db.savingsGoal.findMany({ where: { userId, deletedAt: null, categoryId: { in: list.map((c) => c.categoryId) } }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, categoryId: true, status: true } });
+  const extra = await db.savingsGoal.count({ where: { userId, deletedAt: null, OR: [{ categoryId: null }, { categoryId: { notIn: list.map((c) => c.categoryId) } }] } });
+  await db.$transaction(async (t) => {
+    for (const [index, c] of list.entries()) {
+      const goal = existing.find((g) => g.categoryId === c.categoryId);
+      const data = {
+        name: c.name,
+        target: paiseToDecimalString(c.target),
+        targetDate: c.targetDate ? dbDate(c.targetDate) : null,
+        accountId: c.accountId,
+        allocationPercent: "100",
+        position: index,
+      };
+      if (goal) {
+        const status = !c.enabled ? "ARCHIVED" : goal.status === "ARCHIVED" ? "ACTIVE" : goal.status;
+        await t.savingsGoal.update({ where: { id: goal.id }, data: { ...data, status } });
+      } else if (c.enabled) {
+        await t.savingsGoal.create({ data: { userId, categoryId: c.categoryId, startDate: dbDate(today), openingAmount: "0", status: "ACTIVE", ...data } });
+      }
+    }
+    // Goals made before categories carried them come after the categories.
+    if (extra > 0) {
+      const others = await t.savingsGoal.findMany({ where: { userId, deletedAt: null, OR: [{ categoryId: null }, { categoryId: { notIn: list.map((c) => c.categoryId) } }] }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true } });
+      for (const [i, g] of others.entries()) await t.savingsGoal.update({ where: { id: g.id }, data: { position: list.length + i } });
+    }
+  });
+}
+
 export async function setGoalStatus(db: PrismaClient, userId: string, id: string, status: GoalStatus) {
   await ownGoal(db, userId, id);
   await db.savingsGoal.update({ where: { id }, data: { status } });
@@ -128,6 +185,21 @@ export async function deleteGoalEntry(db: PrismaClient, userId: string, id: stri
   const entry = await db.savingsGoalEntry.findFirst({ where: { id, userId, deletedAt: null } });
   if (!entry) throw new ExpenseError("That entry no longer exists.");
   await db.savingsGoalEntry.update({ where: { id }, data: { deletedAt: new Date() } });
+}
+
+/**
+ * Save to (Quick Entry): gives a Credit (adds) or a Debit (takes away) wholly to one goal, or (goalId null) takes it off whichever goal it was saved to.
+ * Returns true when something changed.
+ */
+export async function saveTransactionTo(db: PrismaClient, userId: string, transactionId: string, goalId: string | null): Promise<boolean> {
+  const current = await db.savingsGoalEntry.findFirst({ where: { userId, transactionId, kind: "ASSIGN", deletedAt: null }, select: { goalId: true } });
+  if ((current?.goalId ?? null) === goalId) return false;
+  if (goalId) {
+    await markTransaction(db, userId, goalId, transactionId, "ASSIGN");
+  } else {
+    await db.savingsGoalEntry.updateMany({ where: { userId, transactionId, kind: "ASSIGN", deletedAt: null }, data: { deletedAt: new Date() } });
+  }
+  return true;
 }
 
 /**

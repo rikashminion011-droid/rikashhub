@@ -8,6 +8,8 @@ import { istTimeOf } from "@/features/quick-pay/datetime";
 import type { SleepTrackData } from "../server/tracking";
 import { INTERACTION_LABEL, nightState, nightsFrom, suggestedKinds, type SleepTrackSettings } from "../tracking";
 import type { SleepTrackActions } from "./sleep-tracking";
+import { SleepScene, SwipeAction } from "./sleep-swipe";
+import type { SleepAction } from "../tracking";
 import { ActionButton } from "./sleep-tracking";
 
 /**
@@ -23,6 +25,16 @@ export function SleepShortcuts({ settings, initial, record }: { settings: SleepT
   const last = [...nights].reverse().find((n) => !n.open) ?? null;
   const going = nights.at(-1)?.open ? nights.at(-1)! : null;
   const enabled = settings.actions.filter((a) => a.enabled);
+  const [scene, setScene] = useState<{ action: SleepAction; time: string } | null>(null);
+  async function fire(a: SleepAction): Promise<boolean> {
+    const r = await record({ actionId: a.id, at: null, note: null });
+    if (!r.ok) {
+      toast.error(r.error);
+      return false;
+    }
+    setData(r.data);
+    return true;
+  }
 
   return (
     <section className="space-y-2 rounded-xl border bg-card p-3" aria-label="Sleep Tracker shortcuts">
@@ -33,7 +45,24 @@ export function SleepShortcuts({ settings, initial, record }: { settings: SleepT
           Sleep Tracker
         </Link>
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      {/* Slide to record (Settings › Sleep): the night's steps stacked, each slid from left to right. Otherwise buttons, tapped. */}
+      {settings.interaction === "drag" ? (
+      <div className="space-y-2">
+        {enabled.map((a) => (
+          <SwipeAction
+            key={a.id}
+            action={a}
+            prominent={suggested.includes(a.kind)}
+            onFire={async () => {
+              const ok = await fire(a);
+              if (ok) setScene({ action: a, time: formatTime(istTimeOf(new Date())) });
+              return ok;
+            }}
+          />
+        ))}
+      </div>
+      ) : (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {enabled.map((a) => (
           <ActionButton
             key={a.id}
@@ -41,17 +70,16 @@ export function SleepShortcuts({ settings, initial, record }: { settings: SleepT
             interaction={settings.interaction}
             prominent={suggested.includes(a.kind)}
             onFire={async () => {
-              const r = await record({ actionId: a.id, at: null, note: null });
-              if (!r.ok) return void toast.error(r.error);
-              setData(r.data);
-              toast.success(`${a.name} · ${formatTime(istTimeOf(new Date()))}`);
+              if (await fire(a)) toast.success(`${a.name} · ${formatTime(istTimeOf(new Date()))}`);
             }}
           />
         ))}
       </div>
+      )}
       <p className="text-xs text-muted-foreground" aria-live="polite">
         {going ? `Night going on since ${formatTime(istTimeOf(new Date(going.events[0]!.at)))}.` : last ? `Last night you slept ${formatDuration(last.asleepMinutes)}.` : "No night recorded yet."}
       </p>
+      {scene ? <SleepScene action={scene.action} time={scene.time} onDone={() => setScene(null)} /> : null}
     </section>
   );
 }

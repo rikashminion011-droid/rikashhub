@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ChoiceControl } from "@/components/shared/choice-control";
@@ -30,13 +31,13 @@ export function SleepSettingsSection({ settings, actions, onSaved }: { settings:
               <Checkbox aria-label={`${a.name} is shown`} checked={a.enabled} onCheckedChange={(v) => set(a.id, { enabled: v === true })} />
               <input type="color" aria-label={`Colour of ${a.name}`} value={a.color} onChange={(e) => set(a.id, { color: e.target.value })} className="size-7 cursor-pointer rounded border-0 bg-transparent" />
               <Input aria-label={`Name of ${a.name}`} value={a.name} onChange={(e) => set(a.id, { name: e.target.value })} className="h-8 w-44 text-base sm:text-sm" />
-              <select aria-label={`What ${a.name} means`} value={a.kind} onChange={(e) => set(a.id, { kind: e.target.value as (typeof ACTION_KINDS)[number] })} className={selectClass}>
+              <SearchSelect aria-label={`What ${a.name} means`} value={a.kind} onChange={(e) => set(a.id, { kind: e.target.value as (typeof ACTION_KINDS)[number] })} className={selectClass}>
                 {ACTION_KINDS.map((k) => (
                   <option key={k} value={k}>
                     {ACTION_KIND_LABEL[k]}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </li>
           ))}
         </ul>

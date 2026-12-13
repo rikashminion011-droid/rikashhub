@@ -1,9 +1,10 @@
 "use client";
 
-import { Eye, EyeOff, MoreVertical, Pencil, Receipt, Trash2 } from "lucide-react";
+import { SearchSelect } from "@/components/shared/search-select";
+import { AlignLeft, ArrowDown, ArrowUp, CalendarDays, CircleArrowDown, CircleArrowUp, Eye, EyeOff, Landmark, LayoutGrid, MoreVertical, Pencil, Receipt, SquareSplitHorizontal, Trash2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useCallback, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CascadingSelect } from "@/components/shared/cascading-select";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
@@ -13,8 +14,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { formatINR } from "@/lib/finance";
 import { cn } from "@/lib/utils";
-import type { deleteEntryAction, patchEntryAction, setCreditedByAction, QuickAddActions, QuickPayActions } from "../actions";
+import type { deleteEntryAction, patchEntryAction, saveTransferAction, setCreditedByAction, QuickAddActions, QuickPayActions } from "../actions";
 import { keywordsFor } from "../availability";
+import { rowCategorySharing } from "../bulk-rows";
 import { groupCategories } from "../cascade";
 import { formatTransactionWhen } from "../datetime";
 import { matchCategory } from "../keywords";
@@ -25,6 +27,7 @@ import { rowTone } from "../row-tone";
 import { DateRangePicker } from "@/components/shared/date-picker";
 import { sharedCategories } from "../availability";
 import { ColumnFilter, ColumnSearch } from "./column-filter";
+import { useHiddenColumns, type TxColumn } from "./column-visibility";
 import { EditEntryDialog } from "./edit-entry-dialog";
 import { listOf, useTxParams } from "./use-tx-params";
 import { SplitDialog, type SplitChoice } from "./split-dialog";
@@ -39,6 +42,8 @@ export interface TableActions {
   getOptions: QuickPayActions["getOptions"];
   addCategory: QuickAddActions["addCategory"];
   addPerson: QuickAddActions["addPerson"];
+  /** Lets the Edit pop-up turn an entry into a self transfer (and edit a saved transfer). */
+  saveTransfer?: typeof saveTransferAction;
 }
 
 /**
@@ -70,6 +75,10 @@ export function TransactionsTable({
     { value: "TRANSFER", label: "Self transfer" },
   ];
   const kinds = listOf(params.get("types"));
+  const descending = params.get("order") !== "asc";
+  // Columns hidden with the Columns menu above the table.
+  const { hidden } = useHiddenColumns();
+  const show = (id: TxColumn) => !hidden.has(id);
   const rawFrom = params.get("from") ?? "";
   const rawTo = params.get("to") ?? "";
   // Rows changed in place; they show the saved result straight away, before the page reloads.
@@ -87,6 +96,30 @@ export function TransactionsTable({
     });
 
   const view = useMemo(() => rows.map((r) => patched[r.id] ?? r), [rows, patched]);
+
+  // The table fills the screen down to the page bar at the bottom, and its rows scroll inside it (the heading stays in view).
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<number | null>(null);
+  const hasRows = view.length > 0;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const pager = document.getElementById("tx-pager");
+      // The page bar, the gap above it and the space under the page.
+      const below = (pager?.offsetHeight ?? 0) + 40;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setFit(Math.max(320, Math.floor(window.innerHeight - top - below)));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(document.body);
+    window.addEventListener("resize", measure);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [hasRows]);
   const labels = options.settings.fields.labels;
   // A Debit and a Credit have different categories.
   const categoryGroups = useMemo(() => groupCategories(options.categories), [options.categories]);
@@ -104,24 +137,43 @@ export function TransactionsTable({
     [actions, router],
   );
 
+  /**
+   * The Split or Debt that changes with the category, saved with it: what Settings > Categories says for the new one (Office
+   * puts the Debt on Office), and the Debt the old category put on stops when the category changes to something else.
+   */
+  const sharingFor = useCallback(
+    (row: TxRow, categoryId: string | null): { split?: SplitChoice | null } => {
+      const sheet = {
+        debit: row.type === "DEBIT" ? "1" : "",
+        credit: row.type === "CREDIT" ? "1" : "",
+        splitKind: row.splitKind,
+        shares: row.shares.map((s) => ({ partyId: s.partyId, method: "PERCENT" as const, value: String(Number(s.percent.toFixed(2))) })),
+      };
+      const next = rowCategorySharing(sheet, row.categoryId, categoryId, options);
+      if (next.shares === undefined) return {};
+      return { split: next.shares.length > 0 && next.splitKind ? { kind: next.splitKind, shares: [...next.shares] } : null };
+    },
+    [options],
+  );
+
   const commitReason = useCallback(
     async (row: TxRow, reason: string) => {
       // A keyword in the new Reason fills the category, but only when the row has none (yours is never overwritten).
       const auto = !row.categoryId ? matchCategory(reason, keywordsFor(options, row.type)) : null;
-      const problem = await patch(row.id, { reason, ...(auto ? { categoryId: auto } : {}) });
+      const problem = await patch(row.id, { reason, ...(auto ? { categoryId: auto, ...sharingFor(row, auto) } : {}) });
       if (problem) toast.error(problem);
       else if (auto) toast.success("Category picked from the reason.");
       return problem;
     },
-    [patch, options],
+    [patch, options, sharingFor],
   );
 
   const commitCategory = useCallback(
     async (row: TxRow, categoryId: string | null) => {
-      const problem = await patch(row.id, { categoryId });
+      const problem = await patch(row.id, { categoryId, ...sharingFor(row, categoryId) });
       if (problem) toast.error(problem);
     },
-    [patch],
+    [patch, sharingFor],
   );
 
   const commitCreditedBy = useCallback(
@@ -173,14 +225,15 @@ export function TransactionsTable({
   const cells = (row: TxRow) =>
     row.transfer
       ? {
-          // A self transfer is one transaction between two banks: it can be deleted, but not edited like a payment.
+          // A self transfer is one transaction between two banks: it has no category or split, and the Edit pop-up changes its banks,
+          // amount, reason and date, or turns it back into a Debit or Credit.
           reason: <span className="px-1 text-sm">{row.reason || "—"}</span>,
           category: <span className="px-1 text-muted-foreground">—</span>,
           split: <span className="px-1 text-muted-foreground">—</span>,
-          menu: <RowMenu onEdit={null} onDelete={() => setDeleting(row)} details={null} />,
+          menu: <RowMenu onEdit={actions.saveTransfer ? () => setEditing(row.id) : null} onDelete={() => setDeleting(row)} details={null} />,
         }
       : {
-    reason: <ReasonCell value={row.reason} onCommit={(text) => commitReason(row, text)} />,
+    reason: <ReasonCell compact value={row.reason} onCommit={(text) => commitReason(row, text)} />,
     category: (
       <CascadingSelect
         compact
@@ -188,6 +241,7 @@ export function TransactionsTable({
         ariaLabel={`${labels.category} of ${row.reason || row.details || "this transaction"}`}
         groups={row.type === "CREDIT" ? creditCategoryGroups : categoryGroups}
         value={row.categoryId}
+        triggerClassName={cn("h-7 rounded-md px-2 text-xs font-medium", row.categoryId && cn("border-transparent", pillTone(row.categoryId)))}
         onChange={(v) => void commitCategory(row, v)}
         placeholder={labels.category}
         searchPlaceholder="Search categories…"
@@ -200,20 +254,29 @@ export function TransactionsTable({
   return (
     <>
       {/* Wide screens: a table */}
-      <div className="hidden max-h-[calc(100dvh-14rem)] overflow-auto rounded-xl border bg-card md:block">
-        <table className="w-full min-w-[72rem] text-sm">
+      <div ref={box} style={fit ? { maxHeight: fit } : undefined} className="hidden max-h-[calc(100dvh-14rem)] overflow-auto rounded-2xl border bg-card shadow-xs md:block">
+        <table className="w-full min-w-[68rem] text-[13px] leading-tight">
           {/* The heading stays in view while the rows scroll */}
-          <thead className="sticky top-0 z-10 border-b bg-muted text-xs text-muted-foreground shadow-[0_1px_0_var(--color-border)]">
+          <thead className="sticky top-0 z-10 border-b bg-muted shadow-[0_1px_0_var(--color-border)]">
             <tr>
-              <th scope="col" className="bg-muted px-3 py-2.5 text-left font-medium "><span className="inline-flex items-center gap-1">Date &amp; Time <DateRangePicker iconOnly from={rawFrom} to={rawTo} max={today} ariaLabel="Filter dates" className="size-6 rounded border-0 bg-transparent [&_svg]:size-3.5" onChange={(r) => go({ from: r.from, to: r.to, month: "", all: "" })} /></span></th>
-              <th scope="col" className="bg-muted px-3 py-2.5 text-right font-medium"><span className="inline-flex items-center justify-end gap-1">Debit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th>
-              <th scope="col" className="bg-muted px-3 py-2.5 text-right font-medium"><span className="inline-flex items-center justify-end gap-1">Credit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th>
-              <th scope="col" className="bg-muted px-3 py-2.5 text-left font-medium "><span className="inline-flex items-center gap-1">{labels.reason} <ColumnSearch label={labels.reason} value={params.get("q") ?? ""} onApply={(text) => go({ q: text })} /></span></th>
-              <th scope="col" className="bg-muted px-3 py-2.5 text-left font-medium "><span className="inline-flex items-center gap-1">Through <ColumnFilter label="Through" options={bankFilter} selected={listOf(params.get("banks"))} onApply={(v) => go({ banks: v.join(",") })} /></span></th>
-              <th scope="col" className="bg-muted px-3 py-2.5 text-left font-medium w-44"><span className="inline-flex items-center gap-1">{labels.category} <ColumnFilter label={labels.category} options={categoryFilter} selected={listOf(params.get("cats"))} onApply={(v) => go({ cats: v.join(",") })} /></span></th>
-              <th scope="col" className="bg-muted px-3 py-2.5 text-left font-medium "><span className="inline-flex items-center gap-1">{labels.split} <ColumnFilter label={labels.split} options={personFilter} selected={listOf(params.get("people"))} onApply={(v) => go({ people: v.join(",") })} /></span></th>
-              <th scope="col" className="bg-muted px-3 py-2.5 text-left font-medium "><span className="inline-flex items-center gap-1">Credited By <ColumnFilter label="Credited by" options={personFilter} selected={listOf(params.get("by"))} onApply={(v) => go({ by: v.join(",") })} /></span></th>
-              <th scope="col" className="w-12 bg-muted px-2 py-2.5">
+              <th scope="col" className={TH}>
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays className={TH_ICON} aria-hidden />
+                  Date &amp; Time
+                  <button type="button" onClick={() => go({ order: descending ? "asc" : "" })} title={descending ? "Newest first: press for oldest first" : "Oldest first: press for newest first"} aria-label={`Order: ${descending ? "new to old" : "old to new"}`} className="rounded p-0.5 text-muted-foreground outline-none hover:bg-background/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+                    {descending ? <ArrowDown className="size-3.5" aria-hidden /> : <ArrowUp className="size-3.5" aria-hidden />}
+                  </button>
+                  <DateRangePicker iconOnly from={rawFrom} to={rawTo} max={today} ariaLabel="Filter dates" className="size-6 rounded border-0 bg-transparent [&_svg]:size-3.5" onChange={(r) => go({ from: r.from, to: r.to, month: "", all: "" })} />
+                </span>
+              </th>
+              {show("reason") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><AlignLeft className={TH_ICON} aria-hidden />{labels.reason} <ColumnSearch label={labels.reason} value={params.get("q") ?? ""} onApply={(text) => go({ q: text })} /></span></th> : null}
+              {show("category") ? <th scope="col" className={cn(TH, "w-44")}><span className="inline-flex items-center gap-1.5"><LayoutGrid className={TH_ICON} aria-hidden />{labels.category} <ColumnFilter label={labels.category} options={categoryFilter} selected={listOf(params.get("cats"))} onApply={(v) => go({ cats: v.join(",") })} /></span></th> : null}
+              {show("through") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><Landmark className={TH_ICON} aria-hidden />Through <ColumnFilter label="Through" options={bankFilter} selected={listOf(params.get("banks"))} onApply={(v) => go({ banks: v.join(",") })} /></span></th> : null}
+              {show("debit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowDown className={cn(TH_ICON, "text-red-500")} aria-hidden />Debit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th> : null}
+              {show("credit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowUp className={cn(TH_ICON, "text-green-600")} aria-hidden />Credit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th> : null}
+              {show("split") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><SquareSplitHorizontal className={TH_ICON} aria-hidden />{labels.split} <ColumnFilter label={labels.split} options={personFilter} selected={listOf(params.get("people"))} onApply={(v) => go({ people: v.join(",") })} /></span></th> : null}
+              {show("creditedBy") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><UserRound className={TH_ICON} aria-hidden />Credited By <ColumnFilter label="Credited by" options={personFilter} selected={listOf(params.get("by"))} onApply={(v) => go({ by: v.join(",") })} /></span></th> : null}
+              <th scope="col" className="w-10 bg-muted px-1 py-2">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -224,23 +287,23 @@ export function TransactionsTable({
               const c = cells(row);
               return (
                 <Fragment key={row.id}>
-                <tr className={cn("align-top", rowTone(row))}>
-                  <td className="px-3 py-2.5 whitespace-nowrap">
+                <tr className={cn("align-middle", rowTone(row))}>
+                  <td className="px-3 py-1 whitespace-nowrap">
                     <p className="font-medium">{when.date}</p>
-                    <p className="text-xs text-muted-foreground">{when.timeAndDay}</p>
+                    <p className="text-[11px] text-muted-foreground">{when.timeAndDay}</p>
                   </td>
-                  <td className={cn("px-3 py-2.5 text-right font-medium tabular-nums", row.transfer ? "text-yellow-700" : "text-destructive")}>{row.type === "DEBIT" ? `${row.transfer ? "⇄ " : ""}${formatINR(row.amountPaise)}` : ""}</td>
-                  <td className="px-3 py-2.5 text-right font-medium text-success tabular-nums">{row.type === "CREDIT" && !row.transfer ? formatINR(row.amountPaise) : ""}</td>
-                  <td className="max-w-56 px-3 py-1.5">{c.reason}</td>
-                  <td className="px-3 py-2.5 whitespace-nowrap">{row.bankName || <span className="text-muted-foreground">—</span>}</td>
-                  <td className="px-3 py-1.5">{c.category}</td>
-                  <td className="px-3 py-2">{c.split}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap">{row.type === "CREDIT" && !row.transfer ? <CreditedBySelect row={row} persons={options.persons} onChange={commitCreditedBy} /> : ""}</td>
-                  <td className="px-2 py-1.5 text-right">{c.menu}</td>
+                  {show("reason") ? <td className="max-w-60 px-2 py-1">{c.reason}</td> : null}
+                  {show("category") ? <td className="px-3 py-1">{c.category}</td> : null}
+                  {show("through") ? <td className="px-3 py-1 whitespace-nowrap">{row.bankName ? <span className="font-medium">{row.bankName}</span> : <span className="text-muted-foreground">–</span>}</td> : null}
+                  {show("debit") ? <td className={cn("px-3 py-1 text-right font-semibold whitespace-nowrap tabular-nums", row.type !== "DEBIT" ? "text-muted-foreground" : row.transfer ? "text-yellow-700" : "text-destructive")}>{row.type === "DEBIT" ? `${row.transfer ? "⇄ " : ""}${formatINR(row.amountPaise)}` : "–"}</td> : null}
+                  {show("credit") ? <td className={cn("px-3 py-1 text-right font-semibold whitespace-nowrap tabular-nums", row.type === "CREDIT" && !row.transfer ? "text-success" : "text-muted-foreground")}>{row.type === "CREDIT" && !row.transfer ? formatINR(row.amountPaise) : "–"}</td> : null}
+                  {show("split") ? <td className="px-3 py-1">{c.split}</td> : null}
+                  {show("creditedBy") ? <td className="px-3 py-1 whitespace-nowrap">{row.type === "CREDIT" && !row.transfer ? <CreditedBySelect row={row} persons={options.persons} onChange={commitCreditedBy} /> : <span className="px-1 text-muted-foreground">–</span>}</td> : null}
+                  <td className="px-1 py-1 text-right">{c.menu}</td>
                 </tr>
                 {shownDetails.has(row.id) && row.details ? (
                   <tr className="bg-muted/30">
-                    <td colSpan={9} className="px-3 py-2 text-xs break-words text-muted-foreground">
+                    <td colSpan={9 - hidden.size} className="px-4 py-2 text-xs break-words text-muted-foreground">
                       <span className="font-medium text-foreground">Transaction details: </span>
                       {row.details}
                     </td>
@@ -316,7 +379,7 @@ export function TransactionsTable({
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Delete this transaction?"
-        description={deleting ? `${deleting.type === "DEBIT" ? "Debit" : "Credit"} of ${formatINR(deleting.amountPaise)} will be removed from Transaction History, and the totals and the bank balance will be recalculated. This cannot be undone.` : ""}
+        description={deleting ? `${deleting.transfer ? "Self transfer" : deleting.type === "DEBIT" ? "Debit" : "Credit"} of ${formatINR(deleting.amountPaise)} will be removed from Transaction History, and the totals and the bank ${deleting.transfer ? "balances" : "balance"} will be recalculated. This cannot be undone.` : ""}
         confirmLabel="Delete transaction"
         onConfirm={confirmDelete}
       />
@@ -325,7 +388,7 @@ export function TransactionsTable({
 }
 
 /** The Reason: click to edit in place. Enter or leaving the box saves; Escape cancels. */
-export function ReasonCell({ value, onCommit }: { value: string; onCommit: (text: string) => Promise<string | null> }) {
+export function ReasonCell({ value, onCommit, compact = false }: { value: string; onCommit: (text: string) => Promise<string | null>; /** One line, for the Transaction History table (the full text is in the tooltip). */ compact?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -353,10 +416,11 @@ export function ReasonCell({ value, onCommit }: { value: string; onCommit: (text
           setText(value);
           setEditing(true);
         }}
-        className="group flex min-h-8 w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className={cn("group flex w-full items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none", compact ? "min-h-7 py-0.5" : "min-h-8 py-1")}
+        title={compact && value ? value : undefined}
         aria-label={value ? `Edit reason: ${value}` : "Add a reason"}
       >
-        <span className={cn("min-w-0 flex-1 break-words", !value && "text-muted-foreground")}>{value || "Add reason…"}</span>
+        <span className={cn("min-w-0 flex-1", compact ? "truncate" : "break-words", !value && "text-muted-foreground")}>{value || "Add reason…"}</span>
         <Pencil className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 max-md:opacity-60" aria-hidden />
       </button>
     );
@@ -389,11 +453,11 @@ export function ReasonCell({ value, onCommit }: { value: string; onCommit: (text
 function SplitCell({ row, label, onOpen, onRemove }: { row: TxRow; label: string; onOpen: () => void; onRemove: () => void }) {
   const on = row.shares.length > 0;
   return (
-    <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
-      <Checkbox className="mt-0.5" checked={on} onCheckedChange={(next) => (next === true ? onOpen() : onRemove())} aria-label={`${label}: ${on ? "on, untick to remove" : "off, tick to split"}`} />
+    <div className="flex items-center gap-2">
+      <Checkbox checked={on} onCheckedChange={(next) => (next === true ? onOpen() : onRemove())} aria-label={`${label}: ${on ? "on, untick to remove" : "off, tick to split"}`} />
       {on ? (
-        <button type="button" onClick={onOpen} className="flex flex-col gap-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-left text-xs text-amber-900 hover:bg-amber-100" title="Change the split">
-          {row.splitKind === "DEBT" ? <span className="text-[10px] font-semibold tracking-wide text-amber-700 uppercase">Debt</span> : null}
+        <button type="button" onClick={onOpen} className="flex max-w-72 flex-wrap items-center gap-x-1.5 rounded-md bg-primary/10 px-1.5 py-0.5 text-left text-[11px] leading-4 whitespace-nowrap text-primary hover:bg-primary/15" title="Change the split">
+          {row.splitKind === "DEBT" ? <span className="text-[10px] font-semibold tracking-wide text-primary/80 uppercase">Debt ·</span> : null}
           {row.shares.map((share) => (
             <span key={share.partyId}>
               <span className="font-medium">{share.name}</span>
@@ -439,7 +503,7 @@ function CreditedBySelect({ row, persons, onChange }: { row: TxRow; persons: { i
   const [detail, setDetail] = useState(row.creditedByOther ?? "");
   return (
     <span className="inline-flex items-center gap-1">
-    <select
+    <SearchSelect
       aria-label="Credited by"
       value={row.creditedById ?? ""}
       disabled={busy}
@@ -456,7 +520,7 @@ function CreditedBySelect({ row, persons, onChange }: { row: TxRow; persons: { i
           {p.name}
         </option>
       ))}
-    </select>
+    </SearchSelect>
     {/* Others asks who it was; saved when you leave the box. */}
     {!row.creditedById ? (
       <input
@@ -478,3 +542,27 @@ function CreditedBySelect({ row, persons, onChange }: { row: TxRow; persons: { i
     </span>
   );
 }
+
+const TH = "bg-muted px-3 py-2 text-left text-xs font-semibold whitespace-nowrap text-foreground";
+const TH_ICON = "size-3.5 shrink-0 text-primary";
+
+/** Soft colours for category pills, picked from the id so one category always has the same colour. */
+const PILLS = [
+  "bg-slate-100 text-slate-800 dark:bg-slate-500/15 dark:text-slate-200",
+  "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200",
+  "bg-violet-100 text-violet-900 dark:bg-violet-500/15 dark:text-violet-200",
+  "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200",
+  "bg-rose-100 text-rose-900 dark:bg-rose-500/15 dark:text-rose-200",
+  "bg-sky-100 text-sky-900 dark:bg-sky-500/15 dark:text-sky-200",
+  "bg-orange-100 text-orange-900 dark:bg-orange-500/15 dark:text-orange-200",
+  "bg-teal-100 text-teal-900 dark:bg-teal-500/15 dark:text-teal-200",
+];
+
+function hashOf(text: string): number {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+/** The colour of a category's pill. */
+export const pillTone = (id: string | null) => (id ? PILLS[hashOf(id) % PILLS.length] : "");

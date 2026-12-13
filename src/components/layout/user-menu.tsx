@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2, LogOut } from "lucide-react";
+import { Loader2, LogOut, UserRound } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ function initialsOf(name: string | null, email: string) {
 
 export function UserMenu({ name, email }: { name: string | null; email: string }) {
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
 
   return (
     <DropdownMenu>
@@ -36,10 +38,15 @@ export function UserMenu({ name, email }: { name: string | null; email: string }
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="space-y-0.5 py-1.5">
-            {name ? <p className="truncate text-sm font-medium text-foreground">{name}</p> : null}
-            <p className="truncate text-xs font-normal">{email}</p>
-          </DropdownMenuLabel>
+          <DropdownMenuLabel className="sr-only">Signed in as</DropdownMenuLabel>
+          {/* Clicking your name opens your own account: details, plan and password. */}
+          <DropdownMenuItem className="items-start py-1.5" onClick={() => router.push("/user/account")}>
+            <UserRound className="mt-0.5" />
+            <span className="min-w-0 space-y-0.5">
+              <span className="block truncate text-sm font-medium text-foreground">{name || "Your account"}</span>
+              <span className="block truncate text-xs font-normal text-muted-foreground">{email}</span>
+            </span>
+          </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={pending} onClick={() => startTransition(() => logout())}>

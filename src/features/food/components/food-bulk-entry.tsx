@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -129,8 +130,8 @@ export function FoodBulkEntry({
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[52rem] text-sm">
+      <div className="table-wrap-cards overflow-x-auto rounded-xl border bg-card">
+        <table className="table-cards w-full min-w-[52rem] text-sm">
           <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
             <tr>
               <th scope="col" className="w-10 px-2 py-2 text-center font-medium">#</th>
@@ -148,17 +149,20 @@ export function FoodBulkEntry({
               const amount = amountOf(row);
               return (
                 <tr key={row.key} id={`food-row-${row.key}`} className={cn(Object.keys(e).length > 0 && "bg-destructive/5")}>
-                  <td className="px-2 py-3 text-center text-xs text-muted-foreground tabular-nums">{index + 1}</td>
-                  <td className={cell}>
+                  <td className="px-2 py-3 text-center text-xs font-semibold text-muted-foreground tabular-nums">
+                    <span className="md:hidden">Row </span>
+                    {index + 1}
+                  </td>
+                  <td className={cell} data-label="Date" data-stack>
                     <Input type="date" aria-label={`Row ${index + 1} date`} value={row.date} max={today} aria-invalid={!!e.date} onChange={(ev) => update(row.key, { date: ev.target.value })} className={field} />
                     {e.date ? <p className="mt-0.5 text-[11px] text-destructive">{e.date}</p> : null}
                   </td>
-                  <td className={cell}>
+                  <td className={cell} data-label="Time" data-stack>
                     <Input type="time" aria-label={`Row ${index + 1} time`} value={row.time} aria-invalid={!!e.time} onChange={(ev) => update(row.key, { time: ev.target.value })} className={field} />
                     {e.time ? <p className="mt-0.5 text-[11px] text-destructive">{e.time}</p> : null}
                   </td>
-                  <td className={cell}>
-                    <select
+                  <td className={cell} data-label="Meal" data-stack>
+                    <SearchSelect
                       aria-label={`Row ${index + 1} meal`}
                       value={row.meal}
                       onChange={(ev) => update(row.key, { meal: ev.target.value })}
@@ -167,15 +171,15 @@ export function FoodBulkEntry({
                       {MEALS.map((m) => (
                         <option key={m} value={m}>{MEAL_LABEL[m]}</option>
                       ))}
-                    </select>
+                    </SearchSelect>
                     {e.meal ? <p className="mt-0.5 text-[11px] text-destructive">{e.meal}</p> : null}
                   </td>
-                  <td className={cell}>
+                  <td className={cell} data-label="Notes (food items)" data-stack>
                     <Input aria-label={`Row ${index + 1} notes`} placeholder="e.g. Fish Gravy" value={row.notes} maxLength={MAX_NOTES_LENGTH} aria-invalid={!!e.notes} onChange={(ev) => update(row.key, { notes: ev.target.value })} className={field} />
                     {e.notes ? <p className="mt-0.5 text-[11px] text-destructive">{e.notes}</p> : null}
                   </td>
-                  <td className="px-2 py-3 text-right font-medium tabular-nums text-muted-foreground">{amount === null ? "—" : formatINR(amount)}</td>
-                  <td className="px-1.5 py-1.5 align-top">
+                  <td className="px-2 py-3 text-right font-medium tabular-nums text-muted-foreground" data-label="Amount">{amount === null ? "—" : formatINR(amount)}</td>
+                  <td className="px-1.5 py-1.5 align-top" data-actions>
                     <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove row ${index + 1}`} className="text-muted-foreground hover:text-destructive" onClick={() => removeRow(row.key)}>
                       <Trash2 />
                     </Button>

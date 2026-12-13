@@ -3,16 +3,20 @@ import { DatabaseUnavailable } from "@/components/shared/database-unavailable";
 import { PageHeader } from "@/components/shared/page-header";
 import {
   addCategoryAction,
+  assignReasonAction,
   deleteEntryAction,
   getEntryAction,
   getGpayOptionsAction,
+  getOptionsAction,
   getRecentCreditsAction,
   importGpayAction,
   patchEntryAction,
   setCreditedByAction,
   saveEntryAction,
+  saveTransferAction,
 } from "@/features/quick-pay/actions";
 import { addPersonAction } from "@/features/users/actions";
+import { AddEntryDialog } from "@/features/quick-pay/components/add-entry-dialog";
 import { getBulkDraftCount } from "@/features/quick-pay/server/bulk-draft";
 import { DraftLink } from "@/features/quick-pay/components/draft-link";
 import { ExportReportDialog } from "@/features/quick-pay/components/export-report-dialog";
@@ -34,6 +38,15 @@ import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 
 export const metadata: Metadata = { title: "Transaction History" };
+
+/** "2026-11" for "2026-12". */
+function previousMonth(month: string): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+/** "November 2026" for "2026-11". */
+const monthLabel = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 
 const KIND_LABEL: Record<string, string> = { DEBIT: "Debit", CREDIT: "Credit", TRANSFER: "Self transfer" };
 
@@ -62,6 +75,7 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
   let result: Awaited<ReturnType<typeof listTransactions>>;
   let options: QuickPayOptions;
   let draftCount = 0;
+  let previous: { label: string; debitPaise: number; creditPaise: number } | undefined;
   let everything = 0;
   let missing: Awaited<ReturnType<typeof listNotEntered>> = { rows: [], totals: { debitPaise: 0, creditPaise: 0 }, reviewCount: 0 };
   try {
@@ -74,6 +88,13 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
       db.transaction.count({ where: { userId: user.id, quickPay: true, deletedAt: null } }),
       listNotEntered(db, user.id, effectiveRange(filters)).catch(() => ({ rows: [], totals: { debitPaise: 0, creditPaise: 0 }, reviewCount: 0 })),
     ]);
+    // When one month is shown, the same filters for the month before, for the change on Total Credits and Total Debits.
+    if (filters.month && !filters.from && !filters.to && !filters.all) {
+      const before = previousMonth(filters.month);
+      previous = await listTransactions(db, user.id, { ...filters, month: before, page: 1 }, { pageSize: 1 })
+        .then((r) => ({ label: monthLabel(before), debitPaise: r.totals.debitPaise, creditPaise: r.totals.creditPaise }))
+        .catch(() => undefined);
+    }
   } catch (error) {
     console.error("[quick-pay] could not load transactions", error);
     return (
@@ -90,9 +111,8 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
 
   return (
     <>
-      <PageHeader title="Transaction History" />
-
-      <div className="space-y-4">
+      {/* The heading is drawn by the toolbar, with the actions beside it. */}
+      <div className="space-y-2">
         <TransactionsToolbar
           today={todayIst}
           defaultMonth={todayIst.slice(0, 7)}
@@ -101,10 +121,13 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
           showing={totals.count}
           typeCounts={typeCounts}
           totals={totals}
+          previous={previous}
           slots={{
+            // Add opens Quick Entry in a pop-up on this page, with Quick Entry's own settings.
+            add: <AddEntryDialog actions={{ saveEntry: saveEntryAction, deleteEntry: deleteEntryAction, getEntry: getEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getOptionsAction, saveTransfer: saveTransferAction, addCategory: addCategoryAction, addPerson: addPersonAction, assignReason: assignReasonAction }} />,
             notEntered: missing.rows.length > 0 ? <NotEnteredDialog rows={missing.rows} totals={missing.totals} reviewCount={missing.reviewCount} options={options} actions={{ saveEntry: saveEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getGpayOptionsAction, addCategory: addCategoryAction, addPerson: addPersonAction, link: linkBankRowAction }} /> : undefined,
             draft: <DraftLink iconOnly savedCount={draftCount} />,
-            report: <ExportReportDialog query={query} filters={describeFilters(filters, options)} count={totals.count} defaultName={`transaction-history-${todayIst}`} />,
+            report: <ExportReportDialog query={query} filters={describeFilters(filters, options)} count={totals.count} defaultName={`transaction-history-${todayIst}`} labelled />,
             import: <ImportDialog iconOnly actions={{ getOptions: getGpayOptionsAction, importGpay: importGpayAction }} />,
             export: <ExportMenu iconOnly query={query} />,
           }}
@@ -124,6 +147,7 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
             getOptions: getGpayOptionsAction,
             addCategory: addCategoryAction,
             addPerson: addPersonAction,
+            saveTransfer: saveTransferAction,
           }}
         />
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { isNilWord } from "../track";
 import { ArrowLeft, ArrowRight, Loader2, Plus, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,7 +41,7 @@ const NO_ROWS: SheetRow[] = [];
 const blank = <T,>(v: T): Record<Meal, T> => ({ TIFFIN: v, LUNCH: v, DINNER: v });
 
 /** A month's rows. What is already saved fills its boxes, so nothing is typed twice. */
-const monthRows = (month: string, entries: readonly FoodEntryRow[]): SheetRow[] => {
+const monthRows = (month: string, entries: readonly FoodEntryRow[], nilLabel: string): SheetRow[] => {
   const b = monthBounds(month);
   if (!b) return [];
   const byCell = new Map<string, FoodEntryRow[]>();
@@ -53,7 +54,7 @@ const monthRows = (month: string, entries: readonly FoodEntryRow[]): SheetRow[] 
     for (const m of MEALS) {
       const found = (byCell.get(`${date}:${m}`) ?? []).sort((x, y) => x.occurredAt.localeCompare(y.occurredAt));
       if (found.length === 0) continue;
-      const text = found.map((e) => e.notes).join(", ");
+      const text = found.map((e) => (isNilWord(e.notes, "Nil") ? nilLabel : e.notes)).join(", ");
       row.cells[m] = text;
       row.orig[m] = text;
       row.ids[m] = found.map((e) => e.id);
@@ -78,6 +79,7 @@ export function FoodMonthSheet({
   back,
   saveBulk,
   loadMonth,
+  nilLabel = "Nil",
 }: {
   pricing: FoodPricing;
   today: string;
@@ -87,17 +89,20 @@ export function FoodMonthSheet({
   back: "food";
   saveBulk: typeof saveFoodBulkAction;
   loadMonth: typeof getFoodMonthAction;
+  /** Your word for a meal not eaten (Settings › Food). */
+  nilLabel?: string;
 }) {
   const router = useRouter();
   const [month, setMonth] = useState(initialMonth);
   // Each month keeps what was typed in it, so switching months never loses work.
-  const [sheets, setSheets] = useState<Record<string, SheetRow[]>>(() => ({ [initialMonth]: monthRows(initialMonth, initialEntries) }));
+  const [sheets, setSheets] = useState<Record<string, SheetRow[]>>(() => ({ [initialMonth]: monthRows(initialMonth, initialEntries, nilLabel) }));
   const [loading, setLoading] = useState(false);
   const [order, setOrder] = useState<Meal[]>([...MEALS]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requestId] = useState(() => crypto.randomUUID());
-  const table = useRef<HTMLTableElement>(null);
+  // Holds both layouts (the table, and the day cards on a phone); only the one on screen takes focus.
+  const table = useRef<HTMLDivElement>(null);
   // Search and column filters only change which rows are shown.
   const [q, setQ] = useState("");
   const [range, setRange] = useState({ from: "", to: "" });
@@ -108,7 +113,7 @@ export function FoodMonthSheet({
   const cost = (meal: Meal, text: string) => (text.trim() ? priceNotes(text, prices[meal], pricing.meals[meal].defaultPaise).totalPaise : 0);
   /** The amount a box stands for: Nil is zero, a typed amount wins, a saved box keeps its saved amount until its text changes. */
   const amountOf = (r: SheetRow, m: Meal) => {
-    if (!r.cells[m].trim() || foodKey(r.cells[m]) === "nil") return 0;
+    if (!r.cells[m].trim() || isNilWord(r.cells[m], nilLabel)) return 0;
     if (r.amt[m] !== null) return parseAmountInput(r.amt[m]!) ?? 0;
     if (r.ids[m].length > 0 && r.cells[m].trim() === r.orig[m].trim()) return r.saved[m];
     return cost(m, r.cells[m]);
@@ -149,7 +154,7 @@ export function FoodMonthSheet({
     if (sheets[next]) return;
     setLoading(true);
     const r = await loadMonth({ month: next });
-    setSheets((all) => ({ ...all, [next]: monthRows(next, r.ok ? r.entries : []) }));
+    setSheets((all) => ({ ...all, [next]: monthRows(next, r.ok ? r.entries : [], nilLabel) }));
     if (!r.ok) toast.error(r.error);
     setLoading(false);
   }
@@ -158,7 +163,8 @@ export function FoodMonthSheet({
   function focusNext(rowIndex: number, colIndex: number) {
     const nextCol = colIndex + 1 < order.length ? colIndex + 1 : 0;
     const nextRow = colIndex + 1 < order.length ? rowIndex : rowIndex + 1;
-    const el = table.current?.querySelector<HTMLInputElement>(`[data-cell="${nextRow}-${nextCol}"]:not(:disabled)`);
+    const all = table.current?.querySelectorAll<HTMLInputElement>(`[data-cell="${nextRow}-${nextCol}"]:not(:disabled)`) ?? [];
+    const el = [...all].find((x) => x.offsetParent !== null);
     el?.focus();
     el?.select();
   }
@@ -191,7 +197,7 @@ export function FoodMonthSheet({
       for (const m of MEALS) {
         const text = r.cells[m].trim();
         const ids = r.ids[m];
-        const typed = r.amt[m] !== null && text !== "" && foodKey(text) !== "nil" ? r.amt[m]!.trim() : null;
+        const typed = r.amt[m] !== null && text !== "" && !isNilWord(text, nilLabel) ? r.amt[m]!.trim() : null;
         if (typed !== null && parseAmountInput(typed) === null) return setError(`Check the amount of ${MEAL_LABEL[m]} on ${formatLongDate(r.date)}: enter it like 60 or 60.50.`);
         const amount = typed !== null ? { amount: typed } : {};
         if (ids.length === 0) {
@@ -223,6 +229,46 @@ export function FoodMonthSheet({
     router.push(`/${back}?month=${month}`);
     router.refresh();
   }
+
+  /** One meal's box: what was had, and under it the ₹ amount (worked out, or typed to change it). */
+  const mealBox = (r: SheetRow, m: Meal, ri: number, ci: number, future: boolean) => {
+    const nil = isNilWord(r.cells[m], nilLabel);
+    return (
+      <>
+        <Input
+          data-cell={`${ri}-${ci}`}
+          aria-label={`${MEAL_LABEL[m]} on ${formatLongDate(r.date)}`}
+          autoComplete="off"
+          disabled={future}
+          maxLength={MAX_NOTES_LENGTH}
+          value={r.cells[m]}
+          onChange={(e) => edit(r.key, m, e.target.value)}
+          onKeyDown={(e) => onKeyDown(e, ri, ci)}
+          className={cn("h-9 text-base sm:text-sm", nil && "font-extrabold")}
+        />
+        {r.cells[m].trim() && !nil ? (
+          <label className="mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+            <span aria-hidden>₹</span>
+            <input
+              inputMode="decimal"
+              autoComplete="off"
+              disabled={future}
+              aria-label={`Amount of ${MEAL_LABEL[m]} on ${formatLongDate(r.date)}`}
+              title="Type an amount to change it; clear it to use the price from Customize"
+              value={r.amt[m] ?? String(amountOf(r, m) / 100)}
+              onChange={(e) => editAmount(r.key, m, e.target.value)}
+              onFocus={(e) => e.currentTarget.select()}
+              className={cn(
+                "h-8 w-24 rounded border border-transparent bg-transparent px-1 text-base tabular-nums sm:h-6 sm:w-20 sm:text-[12px] outline-none hover:border-input focus-visible:border-ring focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/40",
+                r.amt[m] !== null && "border-input bg-background font-semibold text-foreground",
+              )}
+            />
+            {r.amt[m] !== null ? <span className="text-primary">edited</span> : null}
+          </label>
+        ) : null}
+      </>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -265,8 +311,33 @@ export function FoodMonthSheet({
           <Loader2 className="mx-auto size-4 animate-spin" aria-hidden /> Loading the saved meals…
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card">
-          <table ref={table} className="w-full min-w-[46rem] text-sm">
+        <div ref={table}>
+        {/* Phones: a card for each day with Tiffin, Lunch and Dinner one under another and the day's total. */}
+        <ul className="space-y-3 md:hidden" aria-label="Days of the month">
+          {shown.length === 0 ? <li className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">Nothing matches the search and filters.</li> : null}
+          {shown.map((r, ri) => {
+            const future = r.date > today;
+            const total = rowTotal(r);
+            return (
+              <li key={r.key} className={cn("overflow-hidden rounded-xl border bg-card", future && "opacity-50")}>
+                <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
+                  {r.extra ? <DatePicker compact ariaLabel={`Date of row ${ri + 1}`} value={r.date} max={today} onChange={(d) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, date: d || x.date } : x)))} /> : <p className="font-medium">{formatLongDate(r.date)}</p>}
+                  <p className="font-semibold tabular-nums">{total > 0 ? formatRupeesPlain(total) : "₹0"}</p>
+                </div>
+                <div className="space-y-2.5 p-3">
+                  {order.map((m, ci) => (
+                    <div key={m} className="space-y-1">
+                      <p className="text-xs font-medium text-muted-foreground">{MEAL_LABEL[m]}</p>
+                      {mealBox(r, m, ri, ci, future)}
+                    </div>
+                  ))}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
+          <table className="w-full min-w-[46rem] text-sm">
             <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="w-44 px-3 py-2.5 text-left font-medium">
@@ -308,40 +379,9 @@ export function FoodMonthSheet({
                       {r.extra ? <DatePicker compact ariaLabel={`Date of row ${ri + 1}`} value={r.date} max={today} onChange={(d) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, date: d || x.date } : x)))} /> : <span className="font-medium">{formatLongDate(r.date)}</span>}
                     </td>
                     {order.map((m, ci) => {
-                      const nil = foodKey(r.cells[m]) === "nil";
                       return (
                         <td key={m} className="px-2 py-1">
-                          <Input
-                            data-cell={`${ri}-${ci}`}
-                            aria-label={`${MEAL_LABEL[m]} on ${formatLongDate(r.date)}`}
-                            autoComplete="off"
-                            disabled={future}
-                            maxLength={MAX_NOTES_LENGTH}
-                            value={r.cells[m]}
-                            onChange={(e) => edit(r.key, m, e.target.value)}
-                            onKeyDown={(e) => onKeyDown(e, ri, ci)}
-                            className={cn("h-9 text-base sm:text-sm", nil && "font-extrabold")}
-                          />
-                          {r.cells[m].trim() && !nil ? (
-                            <label className="mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
-                              <span aria-hidden>₹</span>
-                              <input
-                                inputMode="decimal"
-                                autoComplete="off"
-                                disabled={future}
-                                aria-label={`Amount of ${MEAL_LABEL[m]} on ${formatLongDate(r.date)}`}
-                                title="Type an amount to change it; clear it to use the price from Customize"
-                                value={r.amt[m] ?? String(amountOf(r, m) / 100)}
-                                onChange={(e) => editAmount(r.key, m, e.target.value)}
-                                onFocus={(e) => e.currentTarget.select()}
-                                className={cn(
-                                  "h-6 w-20 rounded border border-transparent bg-transparent px-1 text-[12px] tabular-nums outline-none hover:border-input focus-visible:border-ring focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/40",
-                                  r.amt[m] !== null && "border-input bg-background font-semibold text-foreground",
-                                )}
-                              />
-                              {r.amt[m] !== null ? <span className="text-primary">edited</span> : null}
-                            </label>
-                          ) : null}
+                          {mealBox(r, m, ri, ci, future)}
                         </td>
                       );
                     })}
@@ -351,6 +391,7 @@ export function FoodMonthSheet({
               })}
             </tbody>
           </table>
+        </div>
         </div>
       )}
 
@@ -362,7 +403,7 @@ export function FoodMonthSheet({
         >
           <Plus /> Add row
         </Button>
-        <p className="text-xs text-muted-foreground">What is already saved is shown: change it, or clear a box to remove that meal. Type Nil for a meal that was not eaten. Prices come from Customize; type in the ₹ box under a meal to change its amount.</p>
+        <p className="text-xs text-muted-foreground">What is already saved is shown: change it, or clear a box to remove that meal. Type {nilLabel} for a meal that was not eaten. Prices come from Customize; type in the ₹ box under a meal to change its amount.</p>
       </div>
 
       {error ? (

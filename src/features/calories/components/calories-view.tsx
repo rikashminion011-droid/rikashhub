@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Copy, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -218,7 +219,7 @@ function EntryDialog({ sessionId: initialSession, entry, date, foods, settings, 
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
@@ -262,13 +263,13 @@ function EntryDialog({ sessionId: initialSession, entry, date, foods, settings, 
               <Input inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} className="text-base sm:text-sm" />
             </Field>
             <Field label="Unit">
-              <select value={unit} onChange={(e) => setUnit(e.target.value)} className={selectClass}>
+              <SearchSelect value={unit} onChange={(e) => setUnit(e.target.value)} className={selectClass}>
                 {[...new Set([...(food ? unitsOf(food) : []), ...settings.units, unit])].map((u) => (
                   <option key={u} value={u}>
                     {u}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </Field>
           </div>
           {food && !calculated ? <p className="text-xs text-amber-700">This food&apos;s values are per {food.basisUnit}{food.servingSize ? ` or ${food.servingName || "serving"}` : ""}; type the values for {unit}.</p> : null}
@@ -298,7 +299,7 @@ function CopyDialog({ date, today, sessions, onClose, onCopy }: { date: string; 
   const [sessionId, setSessionId] = useState("");
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Copy to {formatDay(date)}</DialogTitle>
           <DialogDescription>Copies what you ate on another day, or one meal of it.</DialogDescription>
@@ -307,14 +308,14 @@ function CopyDialog({ date, today, sessions, onClose, onCopy }: { date: string; 
           <DatePicker value={from} onChange={setFrom} ariaLabel="Copy from" max={today} />
         </Field>
         <Field label="Meal">
-          <select value={sessionId} onChange={(e) => setSessionId(e.target.value)} className={selectClass}>
+          <SearchSelect value={sessionId} onChange={(e) => setSessionId(e.target.value)} className={selectClass}>
             <option value="">The whole day</option>
             {sessions.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>
             ))}
-          </select>
+          </SearchSelect>
         </Field>
         <DialogFooter>
           <Button onClick={() => void onCopy(from, sessionId || null)}>Copy</Button>
@@ -343,8 +344,8 @@ function Library({ foods, settings, run, actions }: { foods: NutritionFood[]; se
       {list.length === 0 ? (
         <Empty>{foods.length === 0 ? "Your library is empty. Add the foods you eat with their values from the label (per 100 g, per piece…), and recipes made from them." : "No food matches."}</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border bg-card">
-          <table className="w-full text-sm">
+        <div className="table-wrap-cards overflow-x-auto rounded-2xl border bg-card">
+          <table className="table-cards w-full text-sm">
             <thead className="border-b text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Food</th>
@@ -362,17 +363,17 @@ function Library({ foods, settings, run, actions }: { foods: NutritionFood[]; se
               {list.map((f) => (
                 <tr key={f.id}>
                   <td className="px-3 py-1.5 font-medium">{f.name}</td>
-                  <td className="px-2 whitespace-nowrap text-muted-foreground">
+                  <td className="px-2 whitespace-nowrap text-muted-foreground" data-label="Per">
                     {f.basisAmount} {f.basisUnit}
                     {f.servingSize ? ` · ${f.servingName || "serving"} = ${f.servingSize} ${f.basisUnit}` : ""}
                   </td>
                   {NUTRIENTS.map((k) => (
-                    <td key={k} className="px-2 text-right tabular-nums">
+                    <td key={k} className="px-2 text-right tabular-nums" data-label={NUTRIENT_LABEL[k]}>
                       {k === "calories" ? Math.round(f[k]) : f[k]}
                     </td>
                   ))}
-                  <td className="px-2 text-xs text-muted-foreground">{FOOD_SOURCE_LABEL[f.source]}</td>
-                  <td className="px-1 whitespace-nowrap">
+                  <td className="px-2 text-xs text-muted-foreground" data-label="Source">{FOOD_SOURCE_LABEL[f.source]}</td>
+                  <td className="px-1 whitespace-nowrap" data-actions>
                     <Button size="icon-sm" variant="ghost" aria-label={`Edit ${f.name}`} onClick={() => setEditing(f)}>
                       <Pencil />
                     </Button>
@@ -413,7 +414,7 @@ function FoodDialog({ food, foods, settings, onClose, onSave }: { food: Nutritio
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
@@ -433,13 +434,13 @@ function FoodDialog({ food, foods, settings, onClose, onSave }: { food: Nutritio
               <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} className="text-base sm:text-sm" />
             </Field>
             <Field label="Values are">
-              <select value={source} onChange={(e) => setSource(e.target.value as typeof source)} className={selectClass}>
+              <SearchSelect value={source} onChange={(e) => setSource(e.target.value as typeof source)} className={selectClass}>
                 {FOOD_SOURCES.map((s) => (
                   <option key={s} value={s}>
                     {FOOD_SOURCE_LABEL[s]}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -447,13 +448,13 @@ function FoodDialog({ food, foods, settings, onClose, onSave }: { food: Nutritio
               <Input inputMode="decimal" value={basisAmount} onChange={(e) => setBasisAmount(e.target.value)} className="text-base sm:text-sm" />
             </Field>
             <Field label="Unit">
-              <select value={basisUnit} onChange={(e) => setBasisUnit(e.target.value)} className={selectClass}>
+              <SearchSelect value={basisUnit} onChange={(e) => setBasisUnit(e.target.value)} className={selectClass}>
                 {[...new Set([...settings.units, basisUnit])].map((u) => (
                   <option key={u} value={u}>
                     {u}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </Field>
             <Field label="Serving name">
               <Input value={servingName} onChange={(e) => setServingName(e.target.value)} placeholder="e.g. cup" className="text-base sm:text-sm" />
@@ -478,14 +479,14 @@ function FoodDialog({ food, foods, settings, onClose, onSave }: { food: Nutritio
                   </div>
                 );
               })}
-              <select aria-label="Add an ingredient" value={pick} onChange={(e) => { const f = others.find((x) => x.id === e.target.value); if (f) setIngredients([...ingredients, { foodId: f.id, amount: f.basisAmount }]); setPick(""); }} className={selectClass}>
+              <SearchSelect aria-label="Add an ingredient" value={pick} onChange={(e) => { const f = others.find((x) => x.id === e.target.value); if (f) setIngredients([...ingredients, { foodId: f.id, amount: f.basisAmount }]); setPick(""); }} className={selectClass}>
                 <option value="">Add an ingredient from your library…</option>
                 {others.filter((f) => f.source !== "RECIPE").map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
               {recipe ? <p className="text-xs text-muted-foreground">Whole batch: {Math.round(recipe.calories)} kcal · P {fmt(recipe.protein, "protein")} · C {fmt(recipe.carbs, "carbs")} · F {fmt(recipe.fat, "fat")}. Set &quot;Batch makes&quot; to how many servings it makes.</p> : null}
             </div>
           ) : (

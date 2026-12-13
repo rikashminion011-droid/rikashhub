@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { OTHERS_ID, formatMoney, formatQuantity, itemTotal, parseMoney, parseQuantity, type GroceryInput, type GrocerySettings } from "../model";
@@ -46,14 +47,14 @@ export function UnitPicker({ settings, value, other, onChange, label, compact }:
   const units = settings.units.filter((u) => u.enabled || u.id === value);
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <select aria-label={`${label}: unit`} value={value ?? ""} onChange={(e) => onChange(e.target.value || null, other)} className={cn(selectClass, compact ? "h-8 w-20" : "w-24")}>
+      <SearchSelect aria-label={`${label}: unit`} value={value ?? ""} onChange={(e) => onChange(e.target.value || null, other)} className={cn(selectClass, compact ? "h-8 w-20" : "w-24")}>
         <option value="">—</option>
         {units.map((u) => (
           <option key={u.id} value={u.id}>
             {u.name}
           </option>
         ))}
-      </select>
+      </SearchSelect>
       {value === OTHERS_ID ? <Input aria-label={`${label}: other unit`} placeholder="Which?" value={other} onChange={(e) => onChange(value, e.target.value)} className={cn("w-24 text-base sm:text-sm", compact ? "h-8" : "h-9")} /> : null}
     </span>
   );
@@ -77,13 +78,13 @@ export function StatusPicker({ settings, value, onChange, label, compact }: { se
   return (
     <span className="flex items-center gap-1.5">
       <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: current?.color ?? "#6b7280" }} />
-      <select aria-label={`${label}: status`} value={value} onChange={(e) => onChange(e.target.value)} className={cn(selectClass, compact ? "h-8" : "", "w-36")}>
+      <SearchSelect aria-label={`${label}: status`} value={value} onChange={(e) => onChange(e.target.value)} className={cn(selectClass, compact ? "h-8" : "", "w-36")}>
         {statuses.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
           </option>
         ))}
-      </select>
+      </SearchSelect>
     </span>
   );
 }

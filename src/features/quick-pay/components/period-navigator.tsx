@@ -34,7 +34,7 @@ export function PeriodNavigator({ value, onChange, today, className }: { value: 
     if (/^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= today && to <= today) onChange({ kind: "custom", from, to });
   }
 
-  const arrow = "flex size-9 items-center sm:size-8 justify-center rounded-lg border border-input bg-background text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
+  const arrow = "flex size-8 items-center justify-center rounded-lg border border-input bg-background text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
 
   return (
     <div className={cn("inline-flex items-center gap-1.5", className)}>
@@ -45,7 +45,7 @@ export function PeriodNavigator({ value, onChange, today, className }: { value: 
         <Popover.Trigger
           type="button"
           aria-haspopup="listbox"
-          className="flex h-9 min-w-28 items-center justify-center gap-1.5 rounded-lg border border-input bg-background px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-8"
+          className="flex h-8 min-w-28 items-center justify-center gap-1.5 rounded-lg border border-input bg-background px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-w-24 max-sm:text-xs"
         >
           <span className="truncate">{periodLabel(value, today)}</span>
           <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />

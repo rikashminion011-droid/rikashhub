@@ -1,6 +1,7 @@
 import {
   Bell,
-  Soup,
+  BookHeart,
+  NotebookPen,
   CalendarDays,
   CalendarRange,
   Flame,
@@ -156,13 +157,6 @@ export const FOOD_ITEMS: readonly NavItem[] = [
     planned: [],
   },
   {
-    title: "Food Profiles",
-    href: "/food-profiles",
-    icon: Soup,
-    description: "Other places you eat (a hotel, office food, a tiffin subscription), each with its own meals and prices.",
-    planned: [],
-  },
-  {
     title: "Grocery Notes",
     href: "/grocery",
     icon: ShoppingBasket,
@@ -195,7 +189,9 @@ export const PLANNER_ITEMS: readonly NavItem[] = [
   { title: "Daily Planner", href: "/planner", icon: CalendarDays, description: "Plan each day on a timeline, with your tasks and reminders beside it.", planned: [] },
   { title: "To-Do List", href: "/todo", icon: ListTodo, description: "Tasks as sticky notes, by date, priority and category.", planned: [] },
   { title: "Reminders", href: "/reminders", icon: Bell, description: "Reminders that pop up on time, with snooze and repeats.", planned: [] },
-  { title: "Habits", href: "/habits", icon: Sprout, description: "Habits on a grid, with streaks and completion rates.", planned: [] },
+  { title: "My Personal Diary", href: "/diary", icon: BookHeart, description: "Your diaries on a shelf: ruled pages that turn, each diary with its own password if you like.", planned: [] },
+  { title: "Quick Notes", href: "/notes", icon: NotebookPen, description: "Notes with fonts, colours, lists and tick boxes; notes with the same title are kept together.", planned: [] },
+  { title: "Challenges", href: "/habits", icon: Sprout, description: "Challenges (21 days, 30 days…) with their tasks day by day, and a streak score out of 100.", planned: [] },
 ];
 
 /** Shown below the modules, under "Account". */

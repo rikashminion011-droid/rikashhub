@@ -39,6 +39,7 @@ export const SCHEMAS = {
   foodSpending: z.object(range),
   shoppingRecords: z.object(range),
   sleepNights: z.object(range),
+  creditCards: z.object(range),
   savingsGoals: z.object({}),
   tasksRemindersHabits: z.object(range),
 };
@@ -158,6 +159,38 @@ export function lookups(db: PrismaClient, userId: string, today: string) {
           summary: { nights: s.nights, averageMinutes: s.averageMinutes, longestMinutes: s.longestMinutes, shortestMinutes: s.shortestMinutes, nightsOf7to8Hours: s.onTarget, usualBedtime: s.averageBedtime, usualWake: s.averageWake },
           nights: nights.slice(0, 120).map((n) => ({ morning: n.date, bed: t(n.bedAt), asleep: t(n.asleepAt), woke: t(n.wakeAt), up: t(n.upAt), asleepMinutes: n.asleepMinutes, inBedMinutes: n.inBedMinutes, wakeUps: n.awakenings, status: n.status, countedFromBedtime: n.estimated, quality: n.quality, mood: n.mood })),
         });
+    },
+    creditCards: async ({ from, to }: z.input<typeof SCHEMAS.creditCards>) => {
+        const r = ordered(from, to);
+        const bounds = rangeToInstants(r.from, r.to);
+        // Read only: the portals as saved (the Credit Portal page adds the starter ones, not this lookup).
+        const [portals, unbilled, statement] = await Promise.all([
+          db.creditPortal.findMany({ where: { userId, deletedAt: null }, orderBy: [{ createdAt: "asc" }, { name: "asc" }], select: { id: true, name: true, totalCredit: true, usedCredit: true, cardInfoSaved: true } }),
+          db.creditPortalEntry.groupBy({ by: ["portalId", "kind"], where: { userId, deletedAt: null, reconciledStatementId: null }, _sum: { amount: true }, _count: { _all: true } }),
+          db.creditStatementEntry.groupBy({ by: ["portalId"], where: { userId, deletedAt: null, occurredAt: bounds }, _sum: { debit: true, credit: true }, _count: { _all: true } }),
+        ]);
+        const p = (d: { toString(): string } | null | undefined) => toPaise(String(d ?? 0));
+        const cards = portals.map((c) => {
+          const total = p(c.totalCredit);
+          const used = p(c.usedCredit);
+          const out = unbilled.find((u) => u.portalId === c.id && u.kind !== "CREDIT");
+          const back = unbilled.find((u) => u.portalId === c.id && u.kind === "CREDIT");
+          const st = statement.find((s) => s.portalId === c.id);
+          return {
+            card: c.name,
+            limit: c.cardInfoSaved ? rupees(total) : null,
+            used: c.cardInfoSaved ? rupees(used) : null,
+            available: c.cardInfoSaved ? rupees(total - used) : null,
+            usedPercent: c.cardInfoSaved && total > 0 ? Math.round((used / total) * 100) : null,
+            unbilled: rupees(p(out?._sum.amount) - p(back?._sum.amount)),
+            unbilledEntries: (out?._count._all ?? 0) + (back?._count._all ?? 0),
+            statementDebits: rupees(p(st?._sum.debit)),
+            statementCredits: rupees(p(st?._sum.credit)),
+            statementLines: st?._count._all ?? 0,
+          };
+        });
+        const sum = (k: "unbilled" | "statementDebits" | "statementCredits") => Math.round(cards.reduce((s, c) => s + c[k] * 100, 0)) / 100;
+        return { period: r, cards, totals: { unbilled: sum("unbilled"), statementDebits: sum("statementDebits"), statementCredits: sum("statementCredits") } };
     },
     savingsGoals: async () => {
         const [settings, data] = await Promise.all([getSettings(db, userId), loadSavings(db, userId)]);

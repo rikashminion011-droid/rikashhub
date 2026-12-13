@@ -21,7 +21,7 @@ async function own(db: PrismaClient, userId: string, id: string) {
 export async function saveProfile(db: PrismaClient, userId: string, id: string | null, input: ProfileInput) {
   const clash = await db.foodProfile.findFirst({ where: { userId, deletedAt: null, name: { equals: input.name.trim(), mode: "insensitive" }, ...(id ? { NOT: { id } } : {}) }, select: { id: true } });
   if (clash) throw new ExpenseError("A profile with that name already exists.");
-  if (input.name.trim().toLowerCase() === "monthly food tracking") throw new ExpenseError("That name belongs to the built-in Monthly Food Tracking.");
+  if (["monthly food tracking", "monthly subscription"].includes(input.name.trim().toLowerCase())) throw new ExpenseError("That name belongs to the built-in Monthly Subscription profile.");
   if (id) {
     await own(db, userId, id);
     await db.foodProfile.update({ where: { id }, data: { name: input.name.trim(), config: input.config } });
@@ -61,6 +61,23 @@ export async function toggleMeal(db: PrismaClient, userId: string, profileId: st
   }
   const cost = entryCost(config, mealId, date);
   await db.foodProfileEntry.create({ data: { userId, profileId, mealId, occurredAt: istInstant(date, "12:00"), amount: paiseToDecimalString(cost.amountPaise), covered: cost.covered } });
+}
+
+/**
+ * Saves a meal from Quick Entry into a profile: on that date, for that meal slot, with what was eaten and its amount (the
+ * profile's price, or nothing when the subscription covers it, unless an amount is typed). A second save of the same slot on
+ * the same day changes the one already there.
+ */
+export async function recordMeal(db: PrismaClient, userId: string, profileId: string, date: string, mealId: string, notes: string, amountPaise: number | null) {
+  const p = await own(db, userId, profileId);
+  const config = profileConfigSchema.parse(p.config);
+  if (!config.meals.some((m) => m.id === mealId)) throw new ExpenseError("That meal is not in this profile.");
+  const cost = entryCost(config, mealId, date);
+  const amount = paiseToDecimalString(amountPaise ?? cost.amountPaise);
+  const covered = amountPaise === null ? cost.covered : false;
+  const existing = await db.foodProfileEntry.findFirst({ where: { userId, profileId, mealId, deletedAt: null, occurredAt: rangeToInstants(date, date) } });
+  if (existing) return db.foodProfileEntry.update({ where: { id: existing.id }, data: { amount, notes: notes.trim(), covered }, select: { id: true, amount: true } });
+  return db.foodProfileEntry.create({ data: { userId, profileId, mealId, occurredAt: istInstant(date, "12:00"), amount, notes: notes.trim(), covered }, select: { id: true, amount: true } });
 }
 
 export async function setEntryAmount(db: PrismaClient, userId: string, id: string, amountPaise: number, notes: string) {

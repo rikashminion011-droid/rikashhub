@@ -3,11 +3,11 @@ import { plusDays, weekdayOf } from "@/features/life/dates";
 
 /** My Calendar: one calendar for everything with a date, from every page. Each page is a "source" you can show or hide. */
 
-export const CALENDAR_SOURCES = ["reminders", "todo", "planner", "habits", "bills", "savings", "food", "calories", "sleep"] as const;
+export const CALENDAR_SOURCES = ["reminders", "todo", "planner", "habits", "bills", "savings", "transactions", "food", "calories", "sleep"] as const;
 export type CalendarSource = (typeof CALENDAR_SOURCES)[number];
-export const SOURCE_LABEL: Record<CalendarSource, string> = { reminders: "Reminders", todo: "To-Do", planner: "Planner", habits: "Habits", bills: "Monthly Due", savings: "Savings goals", food: "Food", calories: "Calories", sleep: "Sleep" };
-export const SOURCE_HREF: Record<CalendarSource, string> = { reminders: "/reminders", todo: "/todo", planner: "/planner", habits: "/habits", bills: "/monthly-due", savings: "/savings", food: "/food", calories: "/calories", sleep: "/sleep" };
-const DEFAULT_COLORS: Record<CalendarSource, string> = { reminders: "#7c3aed", todo: "#ca8a04", planner: "#2563eb", habits: "#16a34a", bills: "#dc2626", savings: "#0d9488", food: "#ea580c", calories: "#db2777", sleep: "#4f46e5" };
+export const SOURCE_LABEL: Record<CalendarSource, string> = { reminders: "Reminders", todo: "To-Do", planner: "Planner", habits: "Challenges", bills: "Monthly Due", savings: "Savings goals", transactions: "Transactions", food: "Food entries", calories: "Calories", sleep: "Sleep" };
+export const SOURCE_HREF: Record<CalendarSource, string> = { reminders: "/reminders", todo: "/todo", planner: "/planner", habits: "/habits", bills: "/monthly-due", savings: "/savings", transactions: "/quick-pay/transactions", food: "/food", calories: "/calories", sleep: "/sleep" };
+const DEFAULT_COLORS: Record<CalendarSource, string> = { reminders: "#7c3aed", todo: "#ca8a04", planner: "#2563eb", habits: "#16a34a", bills: "#dc2626", savings: "#0d9488", transactions: "#0891b2", food: "#ea580c", calories: "#db2777", sleep: "#4f46e5" };
 
 export const CALENDAR_VIEWS = ["month", "week", "agenda"] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];
@@ -17,11 +17,26 @@ export const calendarSchema = z.object({
   defaultView: z.enum(CALENDAR_VIEWS).default("month"),
   /** Sources shown, in this order. */
   sources: z.array(z.enum(CALENDAR_SOURCES)).max(CALENDAR_SOURCES.length).default([...CALENDAR_SOURCES]),
-  colors: z.record(z.enum(CALENDAR_SOURCES), z.string().regex(/^#[0-9a-fA-F]{6}$/)).default({ ...DEFAULT_COLORS }),
+  // Partial, so colours saved before a source existed still read (the new source takes its built-in colour).
+  colors: z
+    .partialRecord(z.enum(CALENDAR_SOURCES), z.string().regex(/^#[0-9a-fA-F]{6}$/))
+    .default({ ...DEFAULT_COLORS })
+    .transform((c) => ({ ...DEFAULT_COLORS, ...c }) as Record<CalendarSource, string>),
   weekStartsMonday: z.boolean().default(true),
   showCompleted: z.boolean().default(true),
+  /**
+   * What the calendar shows, chosen with the dropdown at its top and kept until changed (on every device, after signing out and
+   * in again). Null is "All".
+   */
+  visible: z.array(z.enum(CALENDAR_SOURCES)).max(CALENDAR_SOURCES.length).nullable().default(null),
 });
 export type CalendarSettings = z.infer<typeof calendarSchema>;
+
+/** Every source, in the order chosen in Settings (any not listed there follow). */
+export const allSources = (s: Pick<CalendarSettings, "sources">): CalendarSource[] => [...s.sources, ...CALENDAR_SOURCES.filter((x) => !s.sources.includes(x))];
+
+/** The sources ticked in the dropdown (all of them when it is on All). */
+export const visibleSources = (s: Pick<CalendarSettings, "sources" | "visible">): CalendarSource[] => (s.visible === null ? allSources(s) : allSources(s).filter((x) => s.visible!.includes(x)));
 
 export interface CalendarItem {
   id: string;

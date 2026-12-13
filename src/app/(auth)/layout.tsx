@@ -15,7 +15,7 @@ const jakarta = Plus_Jakarta_Sans({
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <div
-      className={`${jakarta.variable} min-h-dvh bg-[#f9f9f9] text-neutral-950 xl:grid xl:grid-cols-[62.5%_minmax(0,1fr)] xl:bg-[#fefefe]`}
+      className={`theme-light ${jakarta.variable} min-h-dvh bg-[#f9f9f9] text-neutral-950 xl:grid xl:grid-cols-[62.5%_minmax(0,1fr)] xl:bg-[#fefefe]`}
     >
       <div className="xl:sticky xl:top-0 xl:h-dvh xl:overflow-hidden">
         <picture>

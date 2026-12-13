@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { CalendarDays, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,6 +19,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { FoodEntryRow, FoodPricing } from "../types";
 import { CycleButton } from "@/features/quick-pay/components/cycle-button";
 import { nextSwitch } from "@/features/quick-pay/switching";
+import { BUILT_IN_PROFILE } from "@/features/food-profiles/components/profile-switcher";
+import { isCovered, type FoodProfile } from "@/features/food-profiles/model";
 import type { SwitchSettings } from "@/features/quick-pay/settings-model";
 
 const newRequestId = () => crypto.randomUUID();
@@ -31,7 +34,7 @@ const rupees = (paise: number) => (paise / 100).toFixed(2).replace(/\.00$/, "");
  * 12 pm to 5:30 pm Lunch, after that Dinner). The amount is worked out from your Customize list (else the meal's default
  * price) and can be changed by hand; the server works it out again when no amount is typed.
  */
-export function FoodEntryForm({ actions, notesSwitch, today }: { actions: FoodActions; notesSwitch: SwitchSettings; /** YYYY-MM-DD in India time. */ today: string }) {
+function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel }: { actions: FoodActions; notesSwitch: SwitchSettings; /** YYYY-MM-DD in India time. */ today: string; nilLabel: string }) {
   const router = useRouter();
   const [pricing, setPricing] = useState<FoodPricing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -156,9 +159,9 @@ export function FoodEntryForm({ actions, notesSwitch, today }: { actions: FoodAc
                     setNil(next === true);
                     setError(null);
                   }}
-                  aria-label="Nil: no meal was eaten"
+                  aria-label={`${nilLabel}: no meal was eaten`}
                 />
-                Nil
+                {nilLabel}
               </label>
             </div>
             <div role="radiogroup" aria-label="Meal" id="food-meal" className="grid grid-cols-3 gap-1.5">
@@ -187,7 +190,7 @@ export function FoodEntryForm({ actions, notesSwitch, today }: { actions: FoodAc
             <div className="flex items-center gap-2">
             <Input
               id="food-notes"
-              value={nil ? NIL_NOTES : notes}
+              value={nil ? nilLabel : notes}
               disabled={nil}
               maxLength={MAX_NOTES_LENGTH}
               placeholder="e.g. Fish Gravy"
@@ -318,5 +321,122 @@ export function FoodEntryForm({ actions, notesSwitch, today }: { actions: FoodAc
         </div>
       </form>
     </div>
+  );
+}
+
+const PROFILE_KEY = "rikash-food-profile";
+
+/**
+ * Quick Entry's Food Entry. A profile dropdown at the top: Monthly Subscription (the usual Tiffin, Lunch and Dinner with their
+ * prices) or another profile (Outside Food…), which shows that profile's own meal slots. The choice is kept on this device.
+ */
+export function FoodEntryForm({ actions, notesSwitch, today, names = { builtInName: BUILT_IN_PROFILE, nilLabel: "Nil" } }: { actions: FoodActions; notesSwitch: SwitchSettings; /** YYYY-MM-DD in India time. */ today: string; names?: { builtInName: string; nilLabel: string } }) {
+  const [profiles, setProfiles] = useState<FoodProfile[]>([]);
+  const [profileId, setProfileId] = useState<string>("");
+  useEffect(() => {
+    if (!actions.listProfiles) return;
+    let cancelled = false;
+    void actions.listProfiles().then((r) => {
+      if (cancelled || !r.ok) return;
+      setProfiles(r.profiles);
+      const saved = window.localStorage.getItem(PROFILE_KEY) ?? "";
+      if (r.profiles.some((p) => p.id === saved)) setProfileId(saved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [actions]);
+  const profile = profiles.find((p) => p.id === profileId) ?? null;
+  return (
+    <div className="space-y-3">
+      {profiles.length > 0 ? (
+        <label className="flex items-center gap-2 text-sm">
+          <span className="font-semibold">Profile</span>
+          <SearchSelect
+            value={profileId}
+            onChange={(e) => {
+              setProfileId(e.target.value);
+              window.localStorage.setItem(PROFILE_KEY, e.target.value);
+            }}
+            className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-base sm:max-w-xs sm:text-sm"
+          >
+            <option value="">{names.builtInName}</option>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </SearchSelect>
+        </label>
+      ) : null}
+      {profile && actions.recordProfileMeal ? <ProfileMealEntry key={profile.id} profile={profile} record={actions.recordProfileMeal} today={today} /> : <MonthlyFoodEntry actions={actions} notesSwitch={notesSwitch} today={today} nilLabel={names.nilLabel} />}
+    </div>
+  );
+}
+
+/** A meal for another profile: its meal slots, the date, what was eaten and the amount (its price unless typed). */
+function ProfileMealEntry({ profile, record, today }: { profile: FoodProfile; record: NonNullable<FoodActions["recordProfileMeal"]>; today: string }) {
+  const router = useRouter();
+  const meals = profile.config.meals.filter((m) => m.enabled);
+  const [mealId, setMealId] = useState(meals[0]?.id ?? "");
+  const [date, setDate] = useState(today);
+  const [notes, setNotes] = useState("");
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const meal = meals.find((m) => m.id === mealId);
+  const covered = meal ? isCovered(profile.config, meal.id, date) : false;
+
+  async function save() {
+    if (saving || !meal) return;
+    const typed = amount.trim() === "" ? null : parseAmountInput(amount);
+    if (amount.trim() !== "" && typed === null) return setError("Enter the amount like 60 or 60.50.");
+    setError(null);
+    setSaving(true);
+    const r = await record({ profileId: profile.id, date, mealId: meal.id, notes, amount: typed });
+    setSaving(false);
+    if (!r.ok) {
+      setError(r.error);
+      return void toast.error(r.error);
+    }
+    toast.success(`Saved ${formatINR(r.amountPaise)} · ${meal.name}`, { description: `In ${profile.name}.`, action: { label: "View", onClick: () => router.push(`/food?profile=${profile.id}`) } });
+    setNotes("");
+    setAmount("");
+    notifyDataChanged();
+  }
+
+  if (meals.length === 0) return <p className="text-sm text-muted-foreground">This profile has no meal slots turned on. Add some in Monthly Food Tracking.</p>;
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+      className="space-y-3"
+    >
+      <DatePicker ariaLabel="Choose the date of this meal" value={date} max={today} onChange={(d) => setDate(d || today)} className="h-10 w-full sm:max-w-sm" />
+      <div role="radiogroup" aria-label="Meal" className="grid grid-cols-3 gap-1.5 sm:max-w-sm">
+        {meals.map((m) => (
+          <button key={m.id} type="button" role="radio" aria-checked={mealId === m.id} onClick={() => setMealId(m.id)} className={cn("h-10 truncate rounded-lg border px-2 text-sm font-medium", mealId === m.id ? "border-transparent text-white" : "border-input bg-background hover:bg-muted")} style={mealId === m.id ? { backgroundColor: m.color } : undefined}>
+            {m.name}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-0 flex-1 basis-48 space-y-1.5 text-sm font-semibold">
+          Notes
+          <Input value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Parotta, Chicken Gravy" className="h-10 text-base font-normal sm:text-sm" />
+        </label>
+        <label className="w-28 space-y-1.5 text-sm font-semibold">
+          Amount
+          <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={covered ? "covered" : meal ? rupees(meal.price) : ""} className="h-10 text-base font-normal sm:text-sm" />
+        </label>
+        <Button type="submit" disabled={saving} className="h-10">
+          {saving ? <Loader2 className="animate-spin" /> : null} Save
+        </Button>
+      </div>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : <p className="text-xs text-muted-foreground">{covered ? "Covered by the subscription: leave Amount empty unless you paid extra." : "Leave Amount empty to use the meal's price."}</p>}
+    </form>
   );
 }

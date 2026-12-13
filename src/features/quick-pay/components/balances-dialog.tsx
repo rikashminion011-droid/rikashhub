@@ -47,7 +47,7 @@ export function BalancesDialog({ actions }: { actions: BalanceActions }) {
       <DialogTrigger render={<Button variant="outline" />}>
         <Landmark /> View Balances
       </DialogTrigger>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[min(48rem,calc(100vw-2rem))]">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[min(96rem,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>Bank balances</DialogTitle>
           <DialogDescription>

@@ -9,6 +9,8 @@ export interface SettingsHit {
 }
 
 export const SETTINGS_INDEX: readonly SettingsHit[] = [
+  { page: "general", label: "General", words: "general start landing page login name birth dob phone profile theme colour color dark night light mode date time format clock seconds assistant footer mobile logo" },
+  { page: "category-names", label: "Category names", words: "category categories names rename reminders todo planner habits savings calories personal work bills" },
   { page: "quick-entry", tab: "categories", label: "Quick Entry › Categories", words: "category categories keyword auto detect action split debit portal order reorder others" },
   { page: "quick-entry", tab: "banks", label: "Quick Entry › Payment methods", words: "bank banks payment method account folder hide show select all quick switch order" },
   { page: "quick-entry", tab: "switch", label: "Quick Entry › Quick Switch", words: "quick switch sequential order toggle cycle" },
@@ -21,14 +23,14 @@ export const SETTINGS_INDEX: readonly SettingsHit[] = [
   { page: "grocery", label: "Grocery Notes", words: "grocery unit units status purchased pending place shop" },
   { page: "calories", label: "Calories", words: "calories nutrition meal session target protein carbs fat fibre unit library" },
   { page: "sleep", label: "Sleep Tracker", words: "sleep bed asleep wake actions double tap hold target check-in mood" },
-  { page: "savings", label: "My Savings", words: "savings goal goals category account linked credits transfers keyword metrics archived" },
+  { page: "savings", label: "My Savings", words: "savings goal goals category categories account bank linked credits debits transfers target amount date valid until colour order reorder keyword metrics save to" },
   { page: "calendar", label: "My Calendar", words: "calendar month week agenda sources colours colors" },
   { page: "reminders", label: "Reminders", words: "reminder reminders notification snooze chime sound browser category" },
   { page: "todo", label: "To-Do List", words: "todo to-do task tasks sticky note notes priority colour tilt 3d" },
   { page: "planner", label: "Daily Planner", words: "planner timeline day start end hours activity category reminder" },
-  { page: "habits", label: "Habits", words: "habit habits streak grid days colour category" },
+  { page: "habits", label: "Challenges", words: "challenge challenges habit habits task streak score days colour category" },
   { page: "shopping", label: "Shopping Records", words: "shopping cart platform records dates" },
-  { page: "credit-portal", label: "Credit Portal", words: "credit portal statement unbilled" },
+  { page: "credit-portal", label: "Credit Portal", words: "credit portal statement unbilled card cards names add new rename delete limit" },
   { page: "debt", label: "Debt Management", words: "debt hdfc period dates" },
   { page: "monthly-due", label: "Monthly Due", words: "monthly due bills ticks" },
   { page: "dashboard", label: "Dashboard", words: "dashboard dates filters" },

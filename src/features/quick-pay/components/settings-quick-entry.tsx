@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CascadingSelect } from "@/components/shared/cascading-select";
@@ -256,7 +257,7 @@ export function SwitchSection({
                         emptyText="Add at least one option below."
                       />
                       {notInOrder.length > 0 ? (
-                        <select
+                        <SearchSelect
                           aria-label={`Add an option to the ${SWITCH_LABEL[feature]} switch`}
                           value=""
                           onChange={(e) => e.target.value && update(feature, { order: [...inOrder, e.target.value] })}
@@ -268,7 +269,7 @@ export function SwitchSection({
                               {c.label}
                             </option>
                           ))}
-                        </select>
+                        </SearchSelect>
                       ) : null}
                     </div>
                   ) : null}
@@ -278,7 +279,7 @@ export function SwitchSection({
                       <label htmlFor={`switch-start-${feature}`} className="text-xs font-semibold text-muted-foreground">
                         Starts with
                       </label>
-                      <select
+                      <SearchSelect
                         id={`switch-start-${feature}`}
                         value={cfg.startId && startChoices.some((c) => c.id === cfg.startId) ? cfg.startId : ""}
                         onChange={(e) => update(feature, { startId: e.target.value || null })}
@@ -290,7 +291,7 @@ export function SwitchSection({
                             {c.label}
                           </option>
                         ))}
-                      </select>
+                      </SearchSelect>
                       <p className="text-xs text-muted-foreground">Where the first click lands when nothing is chosen yet.</p>
                     </div>
                   ) : null}
@@ -365,7 +366,7 @@ export function DebtSection({ settings, options, percentOptions, actions, onSave
         <label htmlFor="debt-default-percent" className="text-sm font-semibold">
           Default percentage for a Debt
         </label>
-        <select
+        <SearchSelect
           id="debt-default-percent"
           value={String(draft.defaultPercent)}
           onChange={(e) => setDraft({ ...draft, defaultPercent: Number(e.target.value) })}
@@ -376,7 +377,7 @@ export function DebtSection({ settings, options, percentOptions, actions, onSave
               {formatPercent(p)}
             </option>
           ))}
-        </select>
+        </SearchSelect>
         <p className="text-xs text-muted-foreground">What a single person starts at when Debt is ticked (100% means they owe the whole amount). Several people divide it equally.</p>
       </div>
     </SectionCard>

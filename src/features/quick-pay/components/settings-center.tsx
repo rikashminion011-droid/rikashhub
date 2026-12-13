@@ -1,6 +1,8 @@
 "use client";
 
-import { Banknote, ArrowLeftRight, HandCoins, ListChecks, Settings2, Soup, Tags, UsersRound, type LucideIcon } from "lucide-react";
+import { SearchSelect } from "@/components/shared/search-select";
+import { DashboardSettingsSection } from "@/features/dashboard/components/dashboard-settings";
+import { Banknote, ArrowLeftRight, HandCoins, Settings2, Soup, Tags, UsersRound, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChoiceControl } from "@/components/shared/choice-control";
@@ -8,6 +10,8 @@ import { DateRangePicker } from "@/components/shared/date-picker";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { FoodSettingsActions } from "@/features/food/components/food-settings";
 import { FoodSettings } from "@/features/food/components/food-settings";
+import { FoodTrackSettingsSection, ProfilePricesSection } from "@/features/food/components/food-track-settings";
+import { listFoodProfilesAction, saveProfileAction as saveFoodProfileAction } from "@/features/food-profiles/actions";
 import type { FoodPricing } from "@/features/food/types";
 import { METHOD_KINDS, type MethodKind } from "@/features/expenses/types";
 import type { UserActions } from "@/features/users/actions";
@@ -22,8 +26,13 @@ import type { BankOption, BankTreeNode, CategoryTreeNode, QuickPayOptions } from
 import { GrocerySettingsSection } from "@/features/grocery/components/grocery-settings";
 import { LifeSettings, isLifeSettingsPage } from "@/features/life/components/life-settings";
 import { searchSettings } from "../settings-search";
-import { KeywordEditor } from "./keyword-editor";
-import { CategoryAutomationSection } from "./settings-automation";
+import { CategoryListEditor } from "./settings-category-list";
+import { GeneralSettingsSection, type GeneralPage } from "@/features/general/components/general-settings";
+import { CategoryNamesSection } from "@/features/general/components/category-names";
+import type { saveProfileAction } from "@/features/general/actions";
+import type { ProfileData } from "@/features/general/server";
+import { PortalCardsSettings, type PortalCardActions } from "@/features/credit-portal/components/portal-cards-settings";
+import type { PortalRow } from "@/features/credit-portal/server/service";
 import { BankVisibilitySection, DebtSection, DefaultChoice, SwitchSection } from "./settings-quick-entry";
 import { CreditsSection, FieldsSection, SplitSection, type SettingsFormActions } from "./settings-sections";
 import { TreeEditor, type TreeNode, type TreeResult } from "./tree-editor";
@@ -40,10 +49,12 @@ export interface SettingsActions extends SettingsFormActions {
   setKeywords: typeof setKeywordsAction;
   people: Pick<UserActions, "addPerson" | "renamePerson" | "removePerson">;
   food: FoodSettingsActions;
+  saveProfile: typeof saveProfileAction;
+  portals: PortalCardActions;
 }
 
 const SECTIONS: { id: SettingsTab; label: string; hint: string; icon: LucideIcon }[] = [
-  { id: "categories", label: "Categories", hint: "Reasons and their category", icon: Tags },
+  { id: "categories", label: "Categories", hint: "Names, reasons, order and actions", icon: Tags },
   { id: "banks", label: "Through", hint: "Banks and the default", icon: Banknote },
   { id: "switch", label: "Switch", hint: "The ⇄ icon beside dropdowns", icon: ArrowLeftRight },
   { id: "split", label: "Split", hint: "People, percentages, fields", icon: UsersRound },
@@ -54,7 +65,6 @@ const SECTIONS: { id: SettingsTab; label: string; hint: string; icon: LucideIcon
 
 const kindLabel = (kind: MethodKind) => METHOD_KINDS.find((k) => k.value === kind)?.label ?? "Other";
 const bankNodes = (tree: BankTreeNode[]): TreeNode[] => tree.map((n) => ({ id: n.id, name: n.name, children: n.accounts, badge: kindLabel(n.kind) }));
-const categoryNodes = (tree: CategoryTreeNode[]): TreeNode[] => tree.map((n) => ({ id: n.id, name: n.name, children: n.subs }));
 
 /** The banks you can pick: a main file without accounts, or each account under one (as "GPay → HDFC"). */
 const leavesOf = (tree: BankTreeNode[]): BankOption[] =>
@@ -75,9 +85,18 @@ export function SettingsCenter({
   options,
   gpaySettings,
   food,
+  profile,
+  pages,
+  portals,
   actions,
 }: {
   initialTab: SettingsTab;
+  /** Your name, phone and date of birth (Settings > General). */
+  profile: ProfileData;
+  /** The pages you can open, for the start page and the phone footer. */
+  pages: GeneralPage[];
+  /** The Credit Portal's cards (Settings > Credit Portal). */
+  portals: PortalRow[];
   /** The page chosen at the top when Settings opens (?page=…). */
   initialPage?: SettingsPage;
   banks: BankTreeNode[];
@@ -92,6 +111,7 @@ export function SettingsCenter({
   actions: SettingsActions;
 }) {
   const [page, setPage] = useState<SettingsPage>(initialPage);
+  const formActions = { save: (raw: unknown) => actions.save({ ...(raw as object), scope: "quick-entry" }), reset: (raw: unknown) => actions.reset({ ...(raw as object), scope: "quick-entry" }) } as Pick<SettingsActions, "save" | "reset">;
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [query, setQuery] = useState("");
   const hits = searchSettings(query);
@@ -115,12 +135,6 @@ export function SettingsCenter({
     window.history.replaceState(null, "", `?tab=${next}`);
   }
 
-  /** Category changes made in the names list also refresh the keyword list. */
-  function trackCategories(result: { ok: true; tree: CategoryTreeNode[] } | { ok: false; error: string }): TreeResult {
-    if (!result.ok) return { ok: false, error: result.error };
-    (catKind === "CREDIT" ? setCreditTree : setCategories)(result.tree);
-    return { ok: true, nodes: categoryNodes(result.tree) };
-  }
   function bankResult(result: { ok: true; tree: BankTreeNode[] } | { ok: false; error: string }): TreeResult {
     if (!result.ok) return { ok: false, error: result.error };
     setBankTree(result.tree);
@@ -181,7 +195,7 @@ export function SettingsCenter({
         <label htmlFor="settings-page" className="text-sm font-semibold">
           Customize
         </label>
-        <select
+        <SearchSelect
           id="settings-page"
           value={page}
           onChange={(e) => setPage(e.target.value as SettingsPage)}
@@ -192,18 +206,25 @@ export function SettingsCenter({
               {SETTINGS_PAGES.filter((p) => p.module === m.id).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
-                  {p.id === "quick-entry" ? " (default)" : ""}
+                  {p.id === "general" ? " (start here)" : ""}
                 </option>
               ))}
             </optgroup>
           ))}
-        </select>
+        </SearchSelect>
       </div>
 
       {page !== "quick-entry" && page !== "gpay" && DATE_PAGE_OF[page] ? (
         <DateDefaultsCard key={page} page={DATE_PAGE_OF[page]} dates={quickSettings.dates} actions={actions} onSaved={setQuickSettings} />
       ) : null}
-      {page === "grocery" ? (
+      {page === "credit-portal" ? <PortalCardsSettings initial={portals} actions={actions.portals} /> : null}
+      {page === "general" ? (
+        <GeneralSettingsSection key="general" settings={quickSettings.general} profile={profile} pages={pages} actions={formActions} saveProfile={actions.saveProfile} onSaved={setQuickSettings} />
+      ) : page === "dashboard" ? (
+        <DashboardSettingsSection settings={quickSettings.dashboard} actions={formActions} onSaved={setQuickSettings} />
+      ) : page === "category-names" ? (
+        <CategoryNamesSection settings={quickSettings} actions={formActions} onSaved={setQuickSettings} />
+      ) : page === "grocery" ? (
         <GrocerySettingsSection settings={quickSettings.grocery} actions={{ save: (raw) => actions.save({ ...(raw as object), scope: "quick-entry" }), reset: (raw) => actions.reset({ ...(raw as object), scope: "quick-entry" }) }} onSaved={setQuickSettings} />
       ) : isLifeSettingsPage(page) ? (
         <LifeSettings page={page} settings={quickSettings} actions={{ save: (raw) => actions.save({ ...(raw as object), scope: "quick-entry" }), reset: (raw) => actions.reset({ ...(raw as object), scope: "quick-entry" }) }} onSaved={setQuickSettings} />
@@ -221,7 +242,7 @@ export function SettingsCenter({
             <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">These settings are for Transaction History, its edit pop-up and its Add Bulk only; Quick Entry is not changed. A section you have not changed here follows Quick Entry. Categories and the bank list themselves are shared by every page.</p>
           ) : null}
           {/* Sections, as horizontal tabs */}
-          <nav aria-label="Quick Entry settings sections" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <nav aria-label="Quick Entry settings sections" className="-mx-1 overflow-x-auto px-1 sm:mx-0 sm:px-0">
             <ul role="tablist" className="flex w-max gap-1.5 rounded-xl bg-muted p-1 sm:w-fit">
               {SECTIONS.map(({ id, label, icon: Icon }) => (
                 <li key={id} className="shrink-0">
@@ -272,57 +293,26 @@ export function SettingsCenter({
                   <CardHeader>
                     <CardTitle>{catKind === "CREDIT" ? "Credit categories" : "Debit categories"}</CardTitle>
                     <CardDescription>
-                      {catKind === "CREDIT"
-                        ? "The categories offered when an entry is a Credit (money in), for example Salary, Refund, Interest. They are separate from the Debit categories. The first three are shown; use See more for the rest."
-                        : "The categories offered when an entry is a Debit (money out), for example Food, Travel, Office. They are separate from the Credit categories. The first three are shown; use See more for the rest."}
+                      Everything about a category in one place: its name, the reasons that pick it when typed in Quick Entry (typing Tiffin selects Food), its place in the order, and what choosing it does. A category you choose yourself is never replaced by a reason.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-5">
                     {catKind === "DEBIT" ? <DefaultChoice kind="category" settings={settings.fields} options={liveOptions} actions={scoped} onSaved={setSettings} /> : null}
-                    <TreeEditor
-                      key={`categories-${catKind}`}
-                      initialVisible={3}
-                      allowSubs={false}
-                      initialNodes={categoryNodes(shownTree)}
-                      nouns={{ main: "category", sub: "sub-category" }}
-                      actions={{
-                        addMain: async (name) => trackCategories(await actions.addCategory({ name, kind: catKind })),
-                        addSub: async (mainId, name) => trackCategories(await actions.addSubCategory({ mainId, name })),
-                        rename: async (id, name) => trackCategories(await actions.renameCategory({ id, name, kind: catKind })),
-                        remove: async (id) => trackCategories(await actions.removeCategory({ id, kind: catKind })),
-                      }}
-                    />
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <ListChecks className="size-4" aria-hidden /> Reasons
-                    </CardTitle>
-                    <CardDescription>
-                      When one of these reasons is typed in Quick Entry, its category is selected automatically (typing Tiffin selects Food). If nothing matches you choose the category yourself, and a category you choose is never replaced.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <KeywordEditor
-                      key={`reasons-${catKind}`}
+                    <CategoryListEditor
+                      key={`categories-${catKind}-${scope}`}
+                      kind={catKind}
                       tree={shownTree}
-                      setKeywords={((raw: object) => actions.setKeywords({ ...raw, kind: catKind })) as typeof actions.setKeywords}
+                      shared={sharedOptions}
+                      settings={settings.categories}
+                      options={liveOptions}
+                      presets={settings.split.presets}
+                      categoryActions={{ add: actions.addCategory, rename: actions.renameCategory, remove: actions.removeCategory, setKeywords: actions.setKeywords }}
+                      formActions={scoped}
                       onTree={catKind === "CREDIT" ? setCreditTree : setCategories}
-                      initialVisible={3}
-                      mainOnly
+                      onSaved={setSettings}
                     />
                   </CardContent>
                 </Card>
-                <CategoryAutomationSection
-                  key={`automation-${sharedOptions.length}`}
-                  settings={settings.categories}
-                  categories={sharedOptions}
-                  options={liveOptions}
-                  presets={settings.split.presets}
-                  actions={scoped}
-                  onSaved={setSettings}
-                />
               </>
             ) : null}
 
@@ -384,6 +374,8 @@ export function SettingsCenter({
               <>
                 <p className="text-sm text-muted-foreground">Add food items under Tiffin, Lunch and Dinner with their own prices, and set each meal&apos;s default price. Food Entry and Monthly Food Tracking use them straight away: choosing Fish Gravy under Lunch fills in its price, and anything else uses the meal&apos;s default.</p>
                 <FoodSettings initial={food} actions={actions.food} />
+                <FoodTrackSettingsSection settings={settings.foodTrack} actions={actions} onSaved={setSettings} />
+                <ProfilePricesSection load={listFoodProfilesAction} save={saveFoodProfileAction} />
               </>
             ) : null}
 
@@ -401,7 +393,7 @@ export function SettingsCenter({
 }
 
 /** The Customize page each set of default dates belongs to. */
-const DATE_PAGE_OF: Partial<Record<SettingsPage, DatePage>> = { dashboard: "dashboard", "credit-portal": "creditPortal", "monthly-due": "monthlyDue", debt: "debt", shopping: "shopping" };
+const DATE_PAGE_OF: Partial<Record<SettingsPage, DatePage>> = { "credit-portal": "creditPortal", "monthly-due": "monthlyDue", debt: "debt", shopping: "shopping" };
 
 const GENERAL_LABEL: Record<GeneralDateDefault, string> = { month: "Current month", all: "All time", custom: "Custom dates" };
 const HDFC_LABEL: Record<HdfcDateDefault, string> = { cycle: "Current billing cycle", all: "All time", custom: "Custom dates" };
@@ -483,7 +475,6 @@ const PAGE_NOTES: Record<string, { text: string; links: { href: string; label: s
   shopping: { text: "Shopping platforms (D Mart, AP Supermarket and any you add). Choose a platform on the Shopping Records page, then use its menu to rename or delete it, or pick + New Shopping Platform. Each one appears in Quick Entry under Shopping Portals.", links: [{ href: "/shopping", label: "Open Shopping Records" }] },
   "credit-portal": { text: "Credit portals (HDFC, Slice, Amazon Pay Later, Flipkart Pay Later and any you add), with their card information. Use the portal list and Card Information on the Credit Portal page.", links: [{ href: "/credit-cards", label: "Open Credit Portal" }] },
   "monthly-due": { text: "Which person in your list is you: everything recorded for that person is counted in My Due. Monthly expenses (Room Rent and others) are typed on the Monthly Due page for each month.", links: [{ href: "/monthly-due", label: "Open Monthly Due" }] },
-  dashboard: { text: "The Dashboard has no options of its own yet. It follows the month or dates you choose and the settings of the other pages.", links: [{ href: "/dashboard", label: "Open Dashboard" }] },
 };
 
 /** Pages whose settings live on the page itself: what they are, and a link straight there. Debt Management opens its own section here. */

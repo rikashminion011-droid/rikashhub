@@ -198,6 +198,8 @@ model User {
   deletedAt DateTime?
 
   profile                UserProfile?
+  userPayments           UserPayment[]
+  upgradeRequests        UpgradeRequest[]
   accounts               Account[]
   creditCards            CreditCard[]
   creditCardStatements   CreditCardStatement[]
@@ -229,6 +231,11 @@ model User {
   plannerActivities      PlannerActivity[]
   habits                 Habit[]
   habitChecks            HabitCheck[]
+  challenges             Challenge[]
+  diaries                Diary[]
+  diaryPages             DiaryPage[]
+  noteGroups             NoteGroup[]
+  quickNotes             QuickNote[]
   nutritionFoods         NutritionFood[]
   calorieEntries         CalorieEntry[]
   sleepEvents            SleepEvent[]
@@ -268,17 +275,84 @@ model UserProfile {
   reminderLeadDays        Int       @default(3)
   /// Set once the starter payment methods, users and categories have been created for this user.
   expenseDefaultsSeededAt DateTime?
-  /// ADMIN (manages users), VIP or USER. Checked in the database.
+  /// The plan: ADMIN (manages users), VIP, SPECIAL_GUEST or USER. Checked in the database.
   role                    String    @default("USER")
   /// ACTIVE, or SUSPENDED by an admin (the app is then closed to this user).
   status                  String    @default("ACTIVE")
   statusChangedAt         DateTime?
+  /// The ID this user signs in with (letters, numbers, underscore), when an admin created the account.
+  loginId                 String?   @unique
+  phone                   String?
+  /// Every page (true) or only the pages in pageAccess. Admin and VIP always see every page.
+  allPages                Boolean   @default(true)
+  pageAccess              String[]  @default([])
+  planTierId              String?   @db.Uuid
+  /// NONE, MONTHLY or ONE_TIME. Payments are recorded by the admin.
+  paymentType             String    @default("NONE")
+  monthlyPricePaise       Int       @default(0)
+  pagesPerMonth           Int       @default(0)
+  oneTimePaise            Int       @default(0)
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planTier PlanTier? @relation(fields: [planTierId], references: [id], onDelete: SetNull)
 
   @@map("user_profiles")
+}
+
+/// A monthly package of pages (e.g. ₹200 a month for these pages, ₹250 for more). Set by the admin.
+model PlanTier {
+  id         String    @id @default(uuid()) @db.Uuid
+  name       String
+  pricePaise Int
+  pages      String[]  @default([])
+  sortOrder  Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  profiles UserProfile[]
+  requests UpgradeRequest[]
+
+  @@map("plan_tiers")
+}
+
+/// A payment from a user, recorded by the admin.
+model UserPayment {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  amountPaise  Int
+  paidOn       DateTime @db.Date
+  /// The month it pays for (YYYY-MM), for monthly plans.
+  forMonth     String?
+  method       String?
+  note         String?
+  recordedById String?  @db.Uuid
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, paidOn])
+  @@index([forMonth])
+  @@map("user_payments")
+}
+
+/// A user asking to move to a higher plan tier; the admin approves or declines.
+model UpgradeRequest {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tierId    String    @db.Uuid
+  status    String    @default("PENDING")
+  note      String?
+  createdAt DateTime  @default(now())
+  decidedAt DateTime?
+
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tier PlanTier @relation(fields: [tierId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@map("upgrade_requests")
 }
 
 // ───────────────────────── Accounts & cards ─────────────────────────
@@ -1563,15 +1637,47 @@ model Habit {
   /// "ACTIVE", "COMPLETED" or "ARCHIVED".
   status       String    @default("ACTIVE")
   position     Int       @default(0)
+  /// The challenge this task belongs to; null for tasks made before Challenges (shown under "My habits").
+  challengeId  String?   @db.Uuid
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   deletedAt    DateTime?
 
-  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  checks HabitCheck[]
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge Challenge?   @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+  checks    HabitCheck[]
 
   @@index([userId, deletedAt])
+  @@index([challengeId])
   @@map("habits")
+}
+
+/// A challenge ("21 days challenge"): a number of days from a start date, some weekdays left out, with tasks (habits) in it.
+model Challenge {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  name             String
+  /// How many days it lasts, not counting the weekdays left out.
+  days             Int
+  startDate        DateTime  @db.Date
+  /// Weekdays left out (0 Sunday … 6 Saturday): they get no column.
+  excludedWeekdays Int[]     @default([])
+  /// "WEEKLY" or "MONTHLY": how many day columns are shown at a time.
+  view             String    @default("WEEKLY")
+  /// "CHECK" (a tick a day) or "NOTE" (a few words a day).
+  trackType        String    @default("CHECK")
+  /// "ACTIVE", "COMPLETED" or "ARCHIVED".
+  status           String    @default("ACTIVE")
+  position         Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks Habit[]
+
+  @@index([userId, deletedAt])
+  @@map("challenges")
 }
 
 /// One completion of a habit in a period: "2026-12-06" (a day), "2026-W49" (a week), "2026-12" (a month) or "2026" (a year).
@@ -1581,6 +1687,8 @@ model HabitCheck {
   habitId   String   @db.Uuid
   periodKey String
   count     Int      @default(1)
+  /// For a challenge tracked with notes: what was written for the day.
+  note      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1734,4 +1842,80 @@ model FoodProfileEntry {
 
   @@index([userId, profileId, deletedAt, occurredAt])
   @@map("food_profile_entries")
+}
+
+// ───────────────────────── My Personal Diary and Quick Notes ─────────────────────────
+
+/// A diary (a book on the shelf). A password, when set, is kept only as a hash.
+model Diary {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  name         String
+  color        String    @default("#7c3aed")
+  /// scrypt hash ("salt:hash", hex) of the diary's password; null when it has none.
+  passwordHash String?
+  position     Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pages DiaryPage[]
+
+  @@index([userId, deletedAt])
+  @@map("diaries")
+}
+
+/// One page of a diary: its number, its date and what is written on it.
+model DiaryPage {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  diaryId    String    @db.Uuid
+  pageNumber Int
+  date       DateTime  @db.Date
+  content    String    @default("")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  diary Diary @relation(fields: [diaryId], references: [id], onDelete: Cascade)
+
+  @@unique([diaryId, pageNumber])
+  @@index([userId, diaryId, deletedAt])
+  @@map("diary_pages")
+}
+
+/// A title in Quick Notes: notes saved under the same title are kept together, like a book.
+model NoteGroup {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  title     String
+  color     String    @default("#7c3aed")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notes QuickNote[]
+
+  @@index([userId, deletedAt])
+  @@map("note_groups")
+}
+
+/// One quick note: formatted text (bold, colours, lists, checkboxes) as cleaned HTML.
+model QuickNote {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  groupId   String    @db.Uuid
+  content   String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group NoteGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([userId, groupId, deletedAt])
+  @@map("quick_notes")
 }

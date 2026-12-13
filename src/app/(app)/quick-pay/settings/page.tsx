@@ -27,8 +27,16 @@ import { ensureUserSetup } from "@/features/expenses/server/service";
 import { addPersonAction, removePersonAction, renamePersonAction } from "@/features/users/actions";
 import { listPeople } from "@/features/users/server/service";
 import type { PersonRow } from "@/features/users/types";
-import { requireUser } from "@/lib/auth/session";
+import { accessOf, requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
+import { ALL_NAV_ITEMS } from "@/config/navigation";
+import { addPortalAction, removePortalAction, renamePortalAction, setCardInfoAction } from "@/features/credit-portal/actions";
+import { listPortals, type PortalRow } from "@/features/credit-portal/server/service";
+import { saveProfileAction } from "@/features/general/actions";
+import { getProfile, type ProfileData } from "@/features/general/server";
+import { getNavLayout } from "@/features/navigation/server/service";
+import { titleOf } from "@/features/navigation/model";
+import { blockedPages } from "@/features/users/plans";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -44,10 +52,19 @@ export default async function SettingsPage({ searchParams }: PageProps<"/quick-p
   let options: QuickPayOptions;
   let gpayOptions: QuickPayOptions;
   let food: FoodPricing;
+  let profile: ProfileData;
+  let portals: PortalRow[];
+  let pages: { href: string; title: string }[];
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
     [banks, categories, creditCategories, people, options, gpayOptions, food] = await Promise.all([getBankTree(db, user.id), getCategoryTree(db, user.id, "DEBIT"), getCategoryTree(db, user.id, "CREDIT"), listPeople(db, user.id), getQuickPayOptions(db, user.id), getQuickPayOptions(db, user.id, "gpay"), getFoodPricing(db, user.id)]);
+    const [layout, access] = await Promise.all([getNavLayout(db, user.id), accessOf(user.id)]);
+    const blocked = new Set(blockedPages(access));
+    // The pages you can open, named as in your menu, in menu order: for the start page and the phone footer.
+    const inMenu = layout.sections.flatMap((sec) => sec.itemIds);
+    pages = [...inMenu, ...ALL_NAV_ITEMS.map((i) => i.href).filter((h) => !inMenu.includes(h))].filter((h) => !blocked.has(h)).map((href) => ({ href, title: titleOf(layout, href) }));
+    [profile, portals] = await Promise.all([getProfile(db, user.id, user.name), listPortals(db, user.id)]);
   } catch (error) {
     console.error("[quick-pay] could not load settings", error);
     return (
@@ -73,7 +90,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/quick-p
       </div>
       <SettingsCenter
         initialTab={tab}
-        initialPage={isSettingsPage(params.page) ? params.page : "quick-entry"}
+        initialPage={isSettingsPage(params.page) ? params.page : params.tab ? "quick-entry" : "general"}
+        profile={profile}
+        pages={pages}
+        portals={portals}
         banks={banks}
         categories={categories}
         creditCategories={creditCategories}
@@ -94,6 +114,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/quick-p
           save: saveSettingsAction,
           reset: resetSettingsAction,
           people: { addPerson: addPersonAction, renamePerson: renamePersonAction, removePerson: removePersonAction },
+          saveProfile: saveProfileAction,
+          portals: { add: addPortalAction, rename: renamePortalAction, remove: removePortalAction, setCardInfo: setCardInfoAction },
           food: { addItem: addFoodItemAction, updateItem: updateFoodItemAction, deleteItem: deleteFoodItemAction, setMealPrice: setMealPriceAction },
         }}
       />

@@ -16,6 +16,8 @@ export interface GridEntry {
   nil: boolean;
   /** ISO instant. */
   occurredAt: string;
+  /** Not saved: a meal shown as Nil by a default-Nil rule (Settings › Food). It cannot be edited or deleted. */
+  auto?: boolean;
 }
 
 export interface GridDay {
@@ -66,8 +68,14 @@ export interface MealRecords {
  * The Meal Records summary. Three meals a day are expected on every day of the period except Sundays. A meal slot (a day and a
  * meal) that has food counts as recorded; one that is only Nil counts as Nil and is not a completed record.
  */
-export function mealRecords(from: string, to: string, rows: readonly FoodEntryRow[]): MealRecords {
-  const days = datesBetween(from, to).filter((d) => !isSunday(d));
+export function mealRecords(
+  from: string,
+  to: string,
+  rows: readonly FoodEntryRow[],
+  /** From Settings › Food: days hidden from the page are not expected, and meals Nil by default count as Nil (up to `today`). */
+  opts: { hidden?: (date: string) => boolean; autoNil?: (date: string) => ReadonlySet<Meal>; today?: string } = {},
+): MealRecords {
+  const days = datesBetween(from, to).filter((d) => !isSunday(d) && !opts.hidden?.(d));
   const expected = days.length * MEALS.length;
   const wanted = new Set(days);
   const slots = new Map<string, { food: boolean; nil: boolean }>();
@@ -79,6 +87,12 @@ export function mealRecords(from: string, to: string, rows: readonly FoodEntryRo
     if (isNilNotes(row.notes)) slot.nil = true;
     else slot.food = true;
     slots.set(key, slot);
+  }
+  if (opts.autoNil) {
+    for (const date of days) {
+      if (opts.today && date > opts.today) continue;
+      for (const m of opts.autoNil(date)) if (!slots.has(`${date}|${m}`)) slots.set(`${date}|${m}`, { food: false, nil: true });
+    }
   }
   let recorded = 0;
   let nil = 0;

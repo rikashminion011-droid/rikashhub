@@ -45,6 +45,16 @@ describe("assistant lookups", () => {
     const o = JSON.parse(await (tool("money_overview").run as (i: unknown) => Promise<string>)({ from: "2026-12-01", to: "2026-12-09" }));
     expect(o).toMatchObject({ moneyIn: 5000, moneyOut: 2000, leftOver: 3000, keptPercentOfMoneyIn: 60 });
   });
+  it("reads credit cards: limit, used, unbilled and statement lines, for this user only", async () => {
+    const card = await db.creditPortal.create({ data: { userId: ME.id, name: "HDFC", nameKey: "hdfc", totalCredit: 50000, usedCredit: 12000, cardInfoSaved: true } });
+    await db.creditPortal.create({ data: { userId: OTHER.id, name: "Slice", nameKey: "slice", totalCredit: 1, usedCredit: 1, cardInfoSaved: true } });
+    await db.creditPortalEntry.create({ data: { userId: ME.id, portalId: card.id, occurredAt: istInstant("2026-12-04", "10:00"), amount: 900, kind: "DEBIT" } });
+    await db.creditPortalEntry.create({ data: { userId: ME.id, portalId: card.id, occurredAt: istInstant("2026-12-05", "10:00"), amount: 100, kind: "CREDIT" } });
+    await db.creditStatementEntry.create({ data: { userId: ME.id, portalId: card.id, occurredAt: istInstant("2026-12-03", "10:00"), details: "Shop", debit: 2500, dedupeKey: "t1" } });
+    const out = JSON.parse(await (tool("credit_cards").run as (i: unknown) => Promise<string>)({ from: "2026-12-01", to: "2026-12-09" }));
+    expect(out.cards).toEqual([expect.objectContaining({ card: "HDFC", limit: 50000, used: 12000, available: 38000, usedPercent: 24, unbilled: 800, statementDebits: 2500, statementLines: 1 })]);
+    expect(out.totals).toMatchObject({ unbilled: 800, statementDebits: 2500 });
+  });
   it("makes a report file the reply can offer for download", async () => {
     const files: ReportFile[] = [];
     const msg = await (tool("create_report_file", ME.id, files).run as (i: unknown) => Promise<string>)({ format: "csv", title: "December", columns: ["What", "₹"], rows: [["Lunch", 600]] });

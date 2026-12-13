@@ -42,8 +42,8 @@ export function AutopayTab({ portalId, data, owner, baseHref, today, actions }: 
         <AddAutopay key={page.owner} portalId={portalId} owner={page.owner} label={page.label} today={today} add={actions.add} />
       </div>
 
-      <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[22rem] text-sm">
+      <div className="table-wrap-cards overflow-x-auto rounded-xl border bg-card">
+        <table className="table-cards w-full min-w-[22rem] text-sm">
           <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
             <tr>
               <th scope="col" className="px-3 py-2.5 text-left font-medium">Autopay Date</th>
@@ -67,7 +67,7 @@ export function AutopayTab({ portalId, data, owner, baseHref, today, actions }: 
           <tfoot>
             <tr className="border-t font-semibold">
               <td className="px-3 py-2.5">Total</td>
-              <td className="px-3 py-2.5 text-right tabular-nums">{formatINR(table.totalPaise)}</td>
+              <td className="px-3 py-2.5 text-right tabular-nums" data-label="Amount">{formatINR(table.totalPaise)}</td>
               <td />
             </tr>
           </tfoot>
@@ -83,8 +83,8 @@ function Row({ row, remove }: { row: { id: string; date: string; amountPaise: nu
   return (
     <tr>
       <td className="px-3 py-2.5 whitespace-nowrap">{dayAndYear(row.date)}</td>
-      <td className="px-3 py-2.5 text-right font-medium tabular-nums">{formatINR(row.amountPaise)}</td>
-      <td className="px-2 py-1.5 text-right">
+      <td className="px-3 py-2.5 text-right font-medium tabular-nums" data-label="Amount">{formatINR(row.amountPaise)}</td>
+      <td className="px-2 py-1.5 text-right" data-actions>
         <button
           type="button"
           aria-label="Remove this autopay"
@@ -130,7 +130,7 @@ function AddAutopay({ portalId, owner, label, today, add }: { portalId: string; 
       <DialogTrigger render={<Button type="button" />}>
         <Plus /> Add Autopay
       </DialogTrigger>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add to {label}</DialogTitle>
         </DialogHeader>

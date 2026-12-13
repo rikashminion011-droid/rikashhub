@@ -1,9 +1,11 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { CheckCircle2, FileText, Loader2, RotateCcw, Upload, X, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { FileDropZone } from "@/components/shared/file-drop-zone";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -47,14 +49,12 @@ export function BankImportDialog({ banks, importRows }: { banks: { id: string; l
   const [entries, setEntries] = useState<Entry[]>([]);
   const [running, setRunning] = useState(false);
   const next = useRef(1);
-  const input = useRef<HTMLInputElement>(null);
 
   const patch = (key: number, change: Partial<Entry>) => setEntries((list) => list.map((e) => (e.key === key ? { ...e, ...change } : e)));
 
   function add(files: FileList | File[]) {
     const fresh = [...files].map((file): Entry => ({ key: next.current++, file, bankId: suggest(file.name, banks), status: "ready" }));
     setEntries((list) => [...list, ...fresh]);
-    if (input.current) input.current.value = "";
   }
 
   async function importOne(entry: Entry): Promise<boolean> {
@@ -128,17 +128,27 @@ export function BankImportDialog({ banks, importRows }: { banks: { id: string; l
       <DialogTrigger render={<button type="button" title="Import bank statements" aria-label="Import bank statements" className="flex size-10 items-center justify-center rounded-lg border border-input bg-background text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
         <Upload className="size-5" aria-hidden />
       </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>Import bank statements</DialogTitle>
-          <DialogDescription>Choose any number of statement files (CSV, Excel or PDF), pick the bank of each, then press Import All. Rows of every bank are kept together in date order.</DialogDescription>
+          <DialogDescription>Drag in or choose any number of statement files (CSV, Excel or PDF), pick the bank of each, then press Import All. Rows of every bank are kept together in date order.</DialogDescription>
         </DialogHeader>
 
-        <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-5 text-center text-sm text-muted-foreground hover:bg-muted/40">
-          <Upload className="size-5" aria-hidden />
-          <span>{entries.length === 0 ? "Choose statement files (up to 4 MB each)" : "Add more files"}</span>
-          <input ref={input} type="file" multiple accept=".csv,.xlsx,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => e.target.files && add(e.target.files)} />
-        </label>
+        <FileDropZone
+          multiple
+          accept=".csv,.xlsx,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          label="Choose or drop statement files"
+          rejectMessage="Only CSV, Excel (.xlsx) or PDF statements can be imported."
+          onFiles={add}
+          className="flex flex-col items-center gap-1.5 px-4 py-5 text-center text-sm text-muted-foreground"
+        >
+          {({ dragging }) => (
+            <>
+              <Upload className="size-5" aria-hidden />
+              <span>{dragging ? "Drop the files to add them" : entries.length === 0 ? "Drag statement files here, or click to choose (up to 4 MB each)" : "Drag or click to add more files"}</span>
+            </>
+          )}
+        </FileDropZone>
 
         {entries.length > 0 ? (
           <ul className="space-y-2" aria-label="Files to import">
@@ -157,14 +167,14 @@ export function BankImportDialog({ banks, importRows }: { banks: { id: string; l
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <select aria-label={`Bank for ${e.file.name}`} value={e.bankId} disabled={locked} onChange={(ev) => patch(e.key, { bankId: ev.target.value })} className={cn("h-10 min-w-0 flex-1 basis-40 rounded-lg border bg-background px-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 sm:text-sm", !e.bankId && "border-amber-400")}>
+                    <SearchSelect aria-label={`Bank for ${e.file.name}`} value={e.bankId} disabled={locked} onChange={(ev) => patch(e.key, { bankId: ev.target.value })} className={cn("h-10 min-w-0 flex-1 basis-40 rounded-lg border bg-background px-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 sm:text-sm", !e.bankId && "border-amber-400")}>
                       <option value="">Choose a bank</option>
                       {banks.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.label}
                         </option>
                       ))}
-                    </select>
+                    </SearchSelect>
                     <StatusBadge entry={e} />
                   </div>
                   {e.status === "done" ? (

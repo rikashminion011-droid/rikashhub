@@ -2,98 +2,97 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DatabaseUnavailable } from "@/components/shared/database-unavailable";
 import { PageHeader } from "@/components/shared/page-header";
-import { AnalysisView } from "@/features/dashboard/components/analysis-view";
-import { MoneyOverview } from "@/features/dashboard/components/money-overview";
+import { Donut, Legend, LiveRefresh, SpendingChart } from "@/features/dashboard/components/dashboard-charts";
+import { DashboardDateFilter } from "@/features/dashboard/components/dashboard-date-filter";
+import { MonthColumns, Panel } from "@/features/dashboard/components/money-overview";
+import { CHART_VIEWS, PALETTE, dashboardPeriodFromParams, type Slice, spendingSeries, type ChartSeries, type ChartView, type DashboardPeriod } from "@/features/dashboard/model";
 import { loadOverview, type MoneyOverview as Overview } from "@/features/dashboard/overview";
-import { AnalysisFilters, type FilterOptions } from "@/features/dashboard/components/analysis-filters";
-import { filtersFromParams, debtAnalysis, foodAnalysis, isView, portalAnalysis, shoppingAnalysis, transactionsAnalysis, type Analysis, type ViewKey } from "@/features/dashboard/analysis";
-import { HdfcPeriodFilter } from "@/features/debt/components/hdfc-period-filter";
-import { PeriodFilter } from "@/features/credit-portal/components/period-filter";
+import { foodSeries, savingsSeries } from "@/features/dashboard/server";
 import { listPortals } from "@/features/credit-portal/server/service";
-import { listPlatforms } from "@/features/shopping/server/service";
-import { sharedCategories } from "@/features/quick-pay/availability";
-import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { getDueOverview, type DueOverview } from "@/features/monthly-due/server/service";
+import { tickedFigures } from "@/features/monthly-due/model";
 import { istDateOf, rangeToInstants } from "@/features/quick-pay/datetime";
+import { getSettings } from "@/features/quick-pay/server/prefs";
+import { getBalances } from "@/features/quick-pay/server/entries";
+import type { DueTicks } from "@/features/quick-pay/settings-model";
+import type { DashboardSettings } from "@/features/dashboard/model";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { formatINR, toPaise } from "@/lib/finance";
-import { carryPeriod, hdfcFromParams, periodFromParams, type HdfcPeriod, type PagePeriod } from "@/lib/period-params";
-import { getSettings } from "@/features/quick-pay/server/prefs";
-import { customDefault, customHdfcDefault, type DateDefaults, type DueTicks } from "@/features/quick-pay/settings-model";
-import { tickedFigures } from "@/features/monthly-due/model";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
+type Series = Record<Exclude<ChartView, "food">, ChartSeries> & { food: ChartSeries; foodItems: ChartSeries };
+
 interface DashboardData {
   overview: DueOverview;
   money: Overview;
+  series: Series;
+  foodPaise: number;
+  banks: Slice[];
+  bankTotalPaise: number;
   shoppingPaise: number;
   shoppingCount: number;
   pendingShopping: number;
   portals: { id: string; name: string; totalPaise: number; usedPaise: number; cardInfoSaved: boolean }[];
-  analysis: Analysis;
-  filterOptions: FilterOptions;
 }
 
 const signed = (paise: number) => (paise < 0 ? `−${formatINR(-paise)}` : formatINR(paise));
 
-/** One page of the figures that matter, all worked out from the same records as the other pages, for the chosen period. */
+/**
+ * The whole picture for one period, chosen with one date filter (Today, Weekly, Monthly or the statement cycle, All time, or any
+ * dates): money in against money out, a spending chart that can be switched to debt, savings or food, bank balances, the bills and
+ * credit utilisation. All of it from the same records as the other pages; it refreshes itself while it is open.
+ */
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const user = await requireUser();
   const today = istDateOf(new Date());
   const sp = await searchParams;
-  let period: PagePeriod;
-  let hdfc: HdfcPeriod;
-  let dates: DateDefaults["dashboard"];
+  let period: DashboardPeriod;
   let ticks: DueTicks;
-  const rawView = Array.isArray(sp.view) ? sp.view[0] : sp.view;
-  const view: ViewKey = rawView && isView(rawView) ? rawView : "transactions";
+  let dash: DashboardSettings;
 
   let d: DashboardData;
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
-    // The page opens on its saved default dates until a month or dates are chosen here.
     const saved = await getSettings(db, user.id);
-    dates = saved.dates.dashboard;
-    // My Due, My Balance and New Balance count only what is ticked in Monthly Due.
+    dash = saved.dashboard;
     ticks = saved.dueTicks;
-    period = periodFromParams(sp, today, dates.general === "all", customDefault(dates));
-    hdfc = hdfcFromParams(sp, today, dates.hdfc === "all", customHdfcDefault(dates));
+    period = dashboardPeriodFromParams(sp, today, dash);
+    const range = { from: period.from, to: period.to };
     const bounds = rangeToInstants(period.from, period.to);
     const when = bounds.gte || bounds.lt ? { occurredAt: bounds } : {};
-    const [overview, money, purchases, portals] = await Promise.all([
-      getDueOverview(db, user.id, { from: period.from, to: period.to }, { from: hdfc.from, to: hdfc.to }),
-      loadOverview(db, user.id, { from: period.from ?? "", to: period.to ?? "" }, today),
+    const query = `from=${period.from}&to=${period.to}`;
+    const [overview, money, purchases, portals, balances, food, savings] = await Promise.all([
+      // The one filter covers the HDFC statement lines too.
+      getDueOverview(db, user.id, range, range),
+      loadOverview(db, user.id, range, today),
       db.shoppingPurchase.findMany({ where: { userId: user.id, deletedAt: null, platform: { deletedAt: null }, ...when }, select: { amount: true, detailsSaved: true, imageType: true, recipientIds: true } }),
       listPortals(db, user.id),
+      getBalances(db, user.id),
+      foodSeries(db, user.id, range),
+      savingsSeries(db, user.id, saved, today),
     ]);
-    const range = { from: period.from, to: period.to };
-    const filters = filtersFromParams(sp);
-    const query = `?${carryPeriod(period).toString()}`;
-    const analysis =
-      view === "transactions" ? await transactionsAnalysis(db, user.id, range, filters)
-      : view === "food" ? await foodAnalysis(db, user.id, range, filters)
-      : view === "shopping" ? await shoppingAnalysis(db, user.id, range, filters)
-      : view === "debt" ? debtAnalysis(overview.debt.people, query, filters)
-      : portalAnalysis(portals, filters);
-    const [options, platformList] = await Promise.all([getQuickPayOptions(db, user.id, "gpay"), listPlatforms(db, user.id)]);
-    const filterOptions: FilterOptions = {
-      banks: options.banks.map((b) => ({ value: b.id, label: b.label })),
-      categories: sharedCategories(options.categories, options.creditCategories).map((c) => ({ value: c.id, label: c.label })),
-      meals: [{ value: "TIFFIN", label: "Tiffin" }, { value: "LUNCH", label: "Lunch" }, { value: "DINNER", label: "Dinner" }],
-      platforms: platformList.map((p) => ({ value: p.id, label: p.name })),
-      recipients: overview.debt.people.map((p) => ({ value: p.partyId, label: p.name })),
-      portals: portals.map((p) => ({ value: p.id, label: p.name })),
-    };
+    const spend = spendingSeries(money.spent, money.from, money.to, query);
+    const people = overview.debt.people.filter((p) => p.totalDebtPaise !== 0 || p.paidPaise !== 0);
+    // Every bank account with its current balance: an account under a main file (GPay › Canara) counts on its own.
+    const lines = balances.groups.flatMap((g) => (g.accounts.length > 0 ? [...g.accounts.map((a) => ({ name: a.name, paise: a.currentPaise })), ...(g.direct ? [{ name: g.name, paise: g.direct.currentPaise }] : [])] : [{ name: g.name, paise: g.total.currentPaise }]));
     d = {
-      analysis,
-      filterOptions,
       overview,
       money,
+      series: {
+        ...spend,
+        debt: { bars: people.map((p) => ({ key: p.partyId, label: p.name, valuePaise: p.totalDebtPaise, parts: [p.totalDebtPaise, p.paidPaise, p.remainingPaise], href: `/debt?${query}` })), partNames: ["Total debt", "Paid", "Balance"], empty: "No debts yet." },
+        savings,
+        food: food.days,
+        foodItems: food.items,
+      },
+      foodPaise: food.totalPaise,
+      banks: lines.filter((l) => l.paise !== 0).map((l, i) => ({ label: l.name, valuePaise: l.paise, color: PALETTE[i % PALETTE.length]! })),
+      bankTotalPaise: balances.totalCurrentPaise,
       shoppingPaise: purchases.reduce((s, p) => s + toPaise(p.amount.toString()), 0),
       shoppingCount: purchases.length,
       pendingShopping: purchases.filter((p) => !p.detailsSaved || !p.imageType || p.recipientIds.length === 0).length,
@@ -110,9 +109,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   }
 
   const o = d.overview;
+  const m = d.money;
   const due = tickedFigures(o, ticks);
-  const carry = carryPeriod(period).toString();
-  const q = `?${carry}`;
+  const q = `?from=${period.from}&to=${period.to}`;
   const tiles: { label: string; value: string; note?: string; href: string; tone?: string }[] = [
     { label: "Food", value: formatINR(o.food.totalPaise), note: `${o.food.days.length} days with meals`, href: `/food${q}` },
     { label: "Shopping", value: formatINR(d.shoppingPaise), note: `${d.shoppingCount} purchases${d.pendingShopping ? ` · ${d.pendingShopping} pending` : ""}`, href: "/shopping" },
@@ -121,15 +120,45 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     { label: "My Balance", value: signed(due.myBalancePaise), href: `/monthly-due${q}`, tone: due.myBalancePaise < 0 ? "text-destructive" : undefined },
     { label: "New Balance", value: signed(due.newBalancePaise), href: `/monthly-due${q}`, tone: due.newBalancePaise < 0 ? "text-destructive" : undefined },
   ];
+  const sum = (s: ChartSeries) => s.bars.reduce((t, b) => t + (b.parts ? b.parts[0]! : b.valuePaise), 0);
+  const totalLabel = Object.fromEntries(CHART_VIEWS.map((v) => [v, v === "food" ? `${formatINR(d.foodPaise)} on food` : v === "debt" ? `${formatINR(o.debt.remainingPaise)} still owed` : v === "savings" ? `${formatINR(sum(d.series.savings))} saved` : `${formatINR(m.outPaise)} spent`])) as Record<ChartView, string>;
+  const inOut: Slice[] = [
+    { label: "Money in", valuePaise: m.inPaise, color: "#059669" },
+    { label: "Money out", valuePaise: m.outPaise, color: "#7c3aed" },
+  ];
 
   return (
     <>
-      <PageHeader title="Dashboard" description="The whole picture for the period, from the same records as every other page. It changes the moment anything is added, edited, deleted or settled." />
-      <div className="space-y-6">
-        <PeriodFilter today={today} defaultAll={dates.general === "all"} defaultRange={customDefault(dates)} defaultLabel="Default dates" />
-        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} defaultAll={dates.hdfc === "all"} customDefault={customHdfcDefault(dates)} />
+      <LiveRefresh />
+      <PageHeader title="Dashboard" description="The whole picture for the period, from the same records as every other page. It updates by itself while it is open." />
+      <div className="space-y-5">
+        <DashboardDateFilter period={period} today={today} basis={dash.monthBasis} defaultKind={dash.period} />
 
-        <MoneyOverview o={d.money} transactionsHref={`/quick-pay/transactions${q}`} />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel title="Money in and out" note={`${m.count} transactions`}>
+            <div className="flex flex-col items-center gap-4 sm:flex-row">
+              <Donut slices={inOut} center={signed(m.netPaise)} sub={m.netPaise < 0 ? "more out than in" : "in minus out"} />
+              <div className="w-full min-w-0 flex-1 space-y-2">
+                <Legend slices={inOut} />
+                <Link href={`/quick-pay/transactions${q}`} className="text-xs font-medium text-primary underline-offset-4 hover:underline">
+                  All transactions
+                </Link>
+              </div>
+            </div>
+          </Panel>
+          <Panel title="Bank balances" note="Now, across every account">
+            {d.banks.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">No bank balances yet. Set opening balances in Quick Entry.</p>
+            ) : (
+              <div className="flex flex-col items-center gap-4 sm:flex-row">
+                <Donut slices={d.banks} center={signed(d.bankTotalPaise)} sub="in all" />
+                <Legend slices={d.banks} />
+              </div>
+            )}
+          </Panel>
+        </div>
+
+        <SpendingChart series={d.series} initial={dash.chart} totalLabel={totalLabel} />
 
         <h2 className="text-base font-semibold">Bills, debt and everyday</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -142,17 +171,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           ))}
         </div>
 
-        <AnalysisFilters view={view} options={d.filterOptions} />
-        <AnalysisView
-          view={view}
-          analysis={d.analysis}
-          hrefFor={(v) => {
-            const next = new URLSearchParams();
-            for (const [k, val] of Object.entries(sp)) if (typeof val === "string" && k !== "view") next.set(k, val);
-            next.set("view", v);
-            return `/dashboard?${next.toString()}`;
-          }}
-        />
+        <Panel title="Last six months" note="Money in and out">
+          <MonthColumns months={m.months} />
+        </Panel>
 
         <section className="space-y-3" aria-labelledby="util">
           <h2 id="util" className="text-sm font-semibold">

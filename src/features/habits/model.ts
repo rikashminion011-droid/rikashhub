@@ -36,11 +36,13 @@ export interface HabitRow {
   target: number;
   reminderTime: string | null;
   status: HabitStatus;
+  /** The challenge it belongs to; null for tasks made before Challenges. */
+  challengeId: string | null;
 }
 
 export const habitInputSchema = z
   .object({
-    name: z.string().trim().min(1, "Name the habit.").max(200),
+    name: z.string().trim().min(1, "Name the task.").max(200),
     categoryId: z.string().max(40).nullable(),
     description: z.string().max(2000).nullable(),
     startDate: z.iso.date(),
@@ -49,6 +51,7 @@ export const habitInputSchema = z
     weekdays: z.array(z.number().int().min(0).max(6)).max(7),
     target: z.number().int().min(1, "At least once.").max(100),
     reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
+    challengeId: z.uuid().nullable().default(null),
   })
   .refine((h) => h.frequency !== "CUSTOM" || h.weekdays.length > 0, { message: "Choose at least one weekday.", path: ["weekdays"] })
   .refine((h) => !h.endDate || h.endDate >= h.startDate, { message: "The end date is before the start date.", path: ["endDate"] });

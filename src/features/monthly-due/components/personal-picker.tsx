@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +15,7 @@ export function PersonalPicker({ people, value, setPersonal }: { people: { id: s
       <label htmlFor="personal" className="text-xs font-medium text-muted-foreground">
         My name in the recipient list
       </label>
-      <select
+      <SearchSelect
         id="personal"
         value={value ?? ""}
         disabled={busy}
@@ -33,7 +34,7 @@ export function PersonalPicker({ people, value, setPersonal }: { people: { id: s
             {p.name}
           </option>
         ))}
-      </select>
+      </SearchSelect>
     </div>
   );
 }

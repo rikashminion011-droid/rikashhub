@@ -1,23 +1,41 @@
 "use client";
 
-import { Archive, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { SearchSelect } from "@/components/shared/search-select";
+import { Check, ChevronLeft, ChevronRight, EllipsisVertical, NotebookPen, Plus, Trophy } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { ChoiceControl } from "@/components/shared/choice-control";
 import { DatePicker } from "@/components/shared/date-picker";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { LabelPicker } from "@/features/life/components/label-picker";
-import { Empty, Field, Stat, selectClass, textareaClass } from "@/features/life/components/fields";
+import { Empty, Field, selectClass } from "@/features/life/components/fields";
 import { LabelDot } from "@/features/life/components/label-list-editor";
-import { WEEKDAY_SHORT, formatDay, plusDays, weekdayOf } from "@/features/life/dates";
+import { WEEKDAY_SHORT, formatDay, weekdayOf } from "@/features/life/dates";
 import { defaultLabelId, labelOf } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
 import { cn } from "@/lib/utils";
-import { FREQUENCIES, FREQUENCY_LABEL, GRID_DAYS, currentStreak, gridDates, habitStats, periodKey, scheduledOn, type HabitRow, type HabitsSettings } from "../model";
+import {
+  CHALLENGE_VIEWS,
+  CHALLENGE_VIEW_LABEL,
+  DAY_PICKS,
+  TRACK_TYPES,
+  TRACK_TYPE_LABEL,
+  challengeDates,
+  dayNumberOf,
+  doneOn,
+  legacyChallenge,
+  scoreBand,
+  streakScore,
+  taskDays,
+  type ChallengeRow,
+  type ChallengeView,
+  type TrackType,
+} from "../challenge";
+import { FREQUENCIES, FREQUENCY_LABEL, periodKey, scheduledOn, type Frequency, type HabitRow, type HabitsSettings } from "../model";
 import type { HabitsData } from "../server/service";
 
 type Act = (raw: unknown) => Promise<LifeResult<{ data: HabitsData }>>;
@@ -27,17 +45,24 @@ export interface HabitActions {
   remove: Act;
   reorder: Act;
   count: Act;
+  saveChallenge: Act;
+  challengeStatus: Act;
+  removeChallenge: Act;
 }
 
+type Deleting = { kind: "task"; task: HabitRow } | { kind: "challenge"; challenge: ChallengeRow };
+
+/**
+ * Challenges: each challenge is a card with its tasks, Day 1, Day 2… across (the date and weekday under each; left-out weekdays
+ * have no column), and a streak score out of 100 for the challenge and for each task. On a phone there is no grid: one day at a
+ * time, ticked or written task by task.
+ */
 export function HabitsView({ today, settings, initial, actions }: { today: string; settings: HabitsSettings; initial: HabitsData; actions: HabitActions }) {
   const [data, setData] = useState(initial);
-  const [days, setDays] = useState<number>(settings.gridDays);
-  const [filter, setFilter] = useState<"active" | "done" | "all">("active");
-  const [editing, setEditing] = useState<HabitRow | "new" | null>(null);
-  const [deleting, setDeleting] = useState<HabitRow | null>(null);
-  // The last day shown; ◀ and ▶ move the grid back and forward by its width, never past today.
-  const [end, setEnd] = useState(today);
-  const dates = useMemo(() => gridDates(end, days), [end, days]);
+  const [category, setCategory] = useState("");
+  const [editingChallenge, setEditingChallenge] = useState<ChallengeRow | "new" | null>(null);
+  const [editingTask, setEditingTask] = useState<{ task: HabitRow | null; challengeId: string | null } | null>(null);
+  const [deleting, setDeleting] = useState<Deleting | null>(null);
 
   async function run(act: Act, raw: unknown, ok?: string): Promise<string | null> {
     const r = await act(raw);
@@ -50,195 +75,503 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
     return null;
   }
 
-  const counts = (h: HabitRow) => new Map(Object.entries(data.checks[h.id] ?? {}));
-  const shown = data.habits.filter((h) => (filter === "active" ? h.status === "ACTIVE" : filter === "done" ? h.status === "COMPLETED" || (settings.showArchived && h.status === "ARCHIVED") : settings.showArchived || h.status !== "ARCHIVED"));
-  const todayDue = data.habits.filter((h) => h.status === "ACTIVE" && scheduledOn(h, today));
-  const todayDone = todayDue.filter((h) => (data.checks[h.id]?.[periodKey(h.frequency, today)] ?? 0) >= h.target).length;
-  const bestNow = Math.max(0, ...data.habits.filter((h) => h.status === "ACTIVE").map((h) => currentStreak(h, counts(h), today)));
+  const legacy = legacyChallenge(data.habits.filter((h) => !h.challengeId), today);
+  const challenges = [...data.challenges.filter((c) => settings.showArchived || c.status !== "ARCHIVED"), ...(legacy ? [legacy] : [])].sort((a, b) => Number(a.status !== "ACTIVE") - Number(b.status !== "ACTIVE"));
 
   return (
     <>
       <PageHeader
-        title="Habits"
+        title="Challenges"
         actions={
-          <Button onClick={() => setEditing("new")}>
-            <Plus /> New habit
-          </Button>
+          <>
+            <SearchSelect value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" className="h-9 max-w-40 rounded-lg border border-input bg-background px-2 text-sm">
+              <option value="">All categories</option>
+              {settings.categories.filter((c) => c.enabled).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </SearchSelect>
+            <Button onClick={() => setEditingChallenge("new")}>
+              <Plus /> <span className="hidden sm:inline">Add Challenge</span>
+            </Button>
+          </>
         }
       />
-      {settings.showStats ? (
-        <div className="mb-4 grid gap-3 sm:grid-cols-3">
-          <Stat label="Done today" value={`${todayDone} / ${todayDue.length}`} />
-          <Stat label="Longest streak going" value={<span className="flex items-center gap-1"><Flame className="size-5 text-orange-500" /> {bestNow}</span>} />
-          <Stat label="Active habits" value={data.habits.filter((h) => h.status === "ACTIVE").length} />
-        </div>
-      ) : null}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <ChoiceControl label="Show habits" value={filter} onChange={setFilter} choices={[{ value: "active", label: "Active" }, { value: "done", label: "Completed" }, { value: "all", label: "All" }]} />
-        <ChoiceControl label="Days shown" value={String(days)} onChange={(v) => setDays(Number(v))} choices={GRID_DAYS.map((d) => ({ value: String(d), label: `${d} days` }))} size="sm" />
-        <div className="flex items-center gap-1" role="group" aria-label="Dates shown">
-          <Button size="icon-sm" variant="outline" aria-label="Earlier days" onClick={() => setEnd(plusDays(end, -days))}>
-            <ChevronLeft />
-          </Button>
-          <span className="min-w-32 text-center text-xs font-medium tabular-nums">
-            {formatDay(dates[0]!, false)} – {formatDay(end, false)}
-          </span>
-          <Button size="icon-sm" variant="outline" aria-label="Later days" disabled={end >= today} onClick={() => setEnd(plusDays(end, days) > today ? today : plusDays(end, days))}>
-            <ChevronRight />
-          </Button>
-        </div>
-      </div>
-      {shown.length === 0 ? (
-        <Empty>{data.habits.length === 0 ? "No habits yet. Add one: drink water, read 20 pages, a weekly call home…" : "No habits here."}</Empty>
+      {challenges.length === 0 ? (
+        <Empty>No challenges yet. Add one: a 21 days challenge, 30 days of walking, 100 days of reading…</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border bg-card">
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-b">
-                <th className="sticky left-0 z-10 min-w-44 bg-card px-3 py-2 text-left font-semibold">Habit</th>
-                {dates.map((d) => (
-                  <th key={d} className={cn("px-0.5 py-1 text-center text-[11px] font-medium text-muted-foreground", d === today && "text-primary")}>
-                    <div>{WEEKDAY_SHORT[weekdayOf(d)]!.slice(0, 2)}</div>
-                    <div className="tabular-nums">{+d.slice(8, 10)}</div>
-                  </th>
-                ))}
-                {settings.showStats ? (
-                  <>
-                    <th className="px-2 text-center text-xs font-medium text-muted-foreground" title="Current streak">🔥</th>
-                    <th className="px-2 text-center text-xs font-medium text-muted-foreground">Best</th>
-                    <th className="px-2 text-center text-xs font-medium text-muted-foreground">Rate</th>
-                  </>
-                ) : null}
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((h) => {
-                const c = counts(h);
-                const stats = habitStats(h, c, today);
-                const cat = labelOf(settings.categories, h.categoryId);
-                return (
-                  <tr key={h.id} className="border-b last:border-b-0">
-                    <th scope="row" className="sticky left-0 z-10 bg-card px-3 py-1.5 text-left font-normal">
-                      <p className="flex items-center gap-1.5 font-medium">
-                        {cat ? <LabelDot color={cat.color} /> : null}
-                        <span className="truncate">{h.name}</span>
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {FREQUENCY_LABEL[h.frequency]}
-                        {h.frequency === "CUSTOM" ? ` (${h.weekdays.map((w) => WEEKDAY_SHORT[w]).join(", ")})` : ""}
-                        {h.target > 1 ? ` · ${h.target}×` : ""}
-                      </p>
-                    </th>
-                    {dates.map((d) => {
-                      const on = scheduledOn(h, d) && h.status === "ACTIVE";
-                      const key = periodKey(h.frequency, d);
-                      const n = c.get(key) ?? 0;
-                      const full = n >= h.target;
-                      const periodic = h.frequency === "WEEKLY" || h.frequency === "MONTHLY" || h.frequency === "YEARLY";
-                      return (
-                        <td key={d} className="px-0.5 py-1 text-center">
-                          {on ? (
-                            <button
-                              type="button"
-                              aria-label={`${h.name} on ${formatDay(d)}: ${n} of ${h.target}`}
-                              aria-pressed={full}
-                              disabled={d > today}
-                              onClick={() => void run(actions.count, { habitId: h.id, date: d, count: h.target === 1 ? (full ? 0 : 1) : n >= h.target ? 0 : n + 1 })}
-                              className={cn("mx-auto flex size-7 items-center justify-center rounded-md border text-[11px] font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-30", full ? "border-transparent text-white" : n > 0 ? "border-dashed" : "hover:bg-muted", d === today && !full && "border-primary")}
-                              style={full ? { backgroundColor: settings.doneColor, opacity: periodic && n > 0 ? 0.9 : 1 } : n > 0 ? { borderColor: settings.doneColor } : undefined}
-                            >
-                              {full ? "✓" : n > 0 ? n : ""}
-                            </button>
-                          ) : (
-                            <span aria-hidden className="mx-auto block size-1.5 rounded-full bg-muted-foreground/20" />
-                          )}
-                        </td>
-                      );
-                    })}
-                    {settings.showStats ? (
-                      <>
-                        <td className="px-2 text-center font-semibold tabular-nums">{currentStreak(h, c, today)}</td>
-                        <td className="px-2 text-center tabular-nums text-muted-foreground">{stats.best}</td>
-                        <td className="px-2 text-center tabular-nums text-muted-foreground">{stats.rate}%</td>
-                      </>
-                    ) : null}
-                    <td className="px-1 whitespace-nowrap">
-                      <Button size="icon-sm" variant="ghost" aria-label={`Edit ${h.name}`} onClick={() => setEditing(h)}>
-                        <Pencil />
-                      </Button>
-                      <Button size="icon-sm" variant="ghost" aria-label={h.status === "ACTIVE" ? `Mark ${h.name} completed` : `Make ${h.name} active again`} title={h.status === "ACTIVE" ? "Completed / archive" : "Make active"} onClick={() => void run(actions.status, { habitId: h.id, status: h.status === "ACTIVE" ? "COMPLETED" : "ACTIVE" })}>
-                        <Archive />
-                      </Button>
-                      <Button size="icon-sm" variant="ghost" aria-label={`Delete ${h.name}`} onClick={() => setDeleting(h)}>
-                        <Trash2 />
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="space-y-4">
+          {challenges.map((c) => (
+            <ChallengeCard
+              key={c.id}
+              challenge={c}
+              today={today}
+              settings={settings}
+              data={data}
+              category={category}
+              onCount={(task, date, count, note) => void run(actions.count, { habitId: task.id, date, count, note })}
+              onNewTask={() => setEditingTask({ task: null, challengeId: c.id === "legacy" ? null : c.id })}
+              onEditTask={(task) => setEditingTask({ task, challengeId: task.challengeId })}
+              onTaskStatus={(task) => void run(actions.status, { habitId: task.id, status: task.status === "ACTIVE" ? "COMPLETED" : "ACTIVE" }, task.status === "ACTIVE" ? "Marked completed." : "Active again.")}
+              onDeleteTask={(task) => setDeleting({ kind: "task", task })}
+              onEdit={() => setEditingChallenge(c)}
+              onStatus={() => void run(actions.challengeStatus, { challengeId: c.id, status: c.status === "ACTIVE" ? "COMPLETED" : "ACTIVE" }, c.status === "ACTIVE" ? "Challenge completed." : "Active again.")}
+              onDelete={() => setDeleting({ kind: "challenge", challenge: c })}
+            />
+          ))}
         </div>
       )}
-      {editing ? (
-        <HabitDialog key={editing === "new" ? "new" : editing.id} habit={editing === "new" ? null : editing} today={today} settings={settings} onClose={() => setEditing(null)} onSave={async (habit) => {
-          const err = await run(actions.save, { habitId: editing === "new" ? null : editing.id, habit }, "Habit saved.");
-          if (!err) setEditing(null);
-          return err;
-        }} />
+      {editingChallenge ? (
+        <ChallengeDialog
+          key={editingChallenge === "new" ? "new" : editingChallenge.id}
+          challenge={editingChallenge === "new" ? null : editingChallenge}
+          today={today}
+          onClose={() => setEditingChallenge(null)}
+          onSave={async (challenge) => {
+            const err = await run(actions.saveChallenge, { challengeId: editingChallenge === "new" ? null : editingChallenge.id, challenge }, "Challenge saved.");
+            if (!err) setEditingChallenge(null);
+            return err;
+          }}
+        />
       ) : null}
-      <ConfirmDialog open={deleting !== null} onOpenChange={(o) => !o && setDeleting(null)} title={`Delete ${deleting?.name ?? "habit"}?`} description="The habit, its ticks and its reminder are removed." confirmLabel="Delete" onConfirm={() => run(actions.remove, { habitId: deleting!.id }, "Habit deleted.")} />
+      {editingTask ? (
+        <TaskDialog
+          key={editingTask.task?.id ?? "new"}
+          task={editingTask.task}
+          challenge={data.challenges.find((c) => c.id === editingTask.challengeId) ?? null}
+          today={today}
+          settings={settings}
+          onClose={() => setEditingTask(null)}
+          onSave={async (habit) => {
+            const err = await run(actions.save, { habitId: editingTask.task?.id ?? null, habit: { ...habit, challengeId: editingTask.challengeId } }, "Task saved.");
+            if (!err) setEditingTask(null);
+            return err;
+          }}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={deleting?.kind === "challenge" ? `Delete ${deleting.challenge.name}?` : `Delete ${deleting?.task.name ?? "task"}?`}
+        description={deleting?.kind === "challenge" ? "The challenge, its tasks and their ticks are removed." : "The task, its ticks and its reminder are removed."}
+        confirmLabel="Delete"
+        onConfirm={() => (deleting!.kind === "challenge" ? run(actions.removeChallenge, { challengeId: deleting!.challenge.id }, "Challenge deleted.") : run(actions.remove, { habitId: deleting!.task.id }, "Task deleted."))}
+      />
     </>
   );
 }
 
-function HabitDialog({ habit, today, settings, onClose, onSave }: { habit: HabitRow | null; today: string; settings: HabitsSettings; onClose: () => void; onSave: (h: unknown) => Promise<string | null> }) {
-  const [name, setName] = useState(habit?.name ?? "");
-  const [categoryId, setCategoryId] = useState(habit ? (habit.categoryId ?? "") : defaultLabelId(settings.categories));
-  const [description, setDescription] = useState(habit?.description ?? "");
-  const [startDate, setStartDate] = useState(habit?.startDate ?? today);
-  const [endDate, setEndDate] = useState(habit?.endDate ?? "");
-  const [frequency, setFrequency] = useState(habit?.frequency ?? "DAILY");
-  const [weekdays, setWeekdays] = useState<number[]>(habit?.weekdays ?? [1, 2, 3, 4, 5]);
-  const [target, setTarget] = useState(String(habit?.target ?? 1));
-  const [reminderTime, setReminderTime] = useState(habit?.reminderTime ?? "");
+/** The score out of 100 in its colour band, with a face that reacts; it pops when it changes. */
+function ScoreBadge({ score, big = false }: { score: number; big?: boolean }) {
+  const band = scoreBand(score);
+  return (
+    <span key={score} title={`Streak score ${score} of 100 · ${band.label}`} className={cn("score-pop inline-flex shrink-0 items-center gap-1 rounded-full font-semibold tabular-nums", big ? "px-3 py-1 text-base" : "px-2 py-0.5 text-xs")} style={{ color: band.color, backgroundColor: band.bg }}>
+      <span className="score-wobble" aria-hidden>
+        {band.emoji}
+      </span>
+      {score}
+      {big ? <span className="text-xs font-medium">/100 · {band.label}</span> : null}
+    </span>
+  );
+}
+
+function RowMenu({ label, active, onStatus, onEdit, onDelete }: { label: string; active: boolean; onStatus: () => void; onEdit: () => void; onDelete: () => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={`More for ${label}`} />}>
+        <EllipsisVertical />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem onClick={onStatus}>{active ? "Completed" : "Make active again"}</DropdownMenuItem>
+        <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={onDelete}>
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ChallengeCard({
+  challenge: c,
+  today,
+  settings,
+  data,
+  category,
+  onCount,
+  onNewTask,
+  onEditTask,
+  onTaskStatus,
+  onDeleteTask,
+  onEdit,
+  onStatus,
+  onDelete,
+}: {
+  challenge: ChallengeRow;
+  today: string;
+  settings: HabitsSettings;
+  data: HabitsData;
+  category: string;
+  onCount: (task: HabitRow, date: string, count: number, note: string | null) => void;
+  onNewTask: () => void;
+  onEditTask: (t: HabitRow) => void;
+  onTaskStatus: (t: HabitRow) => void;
+  onDeleteTask: (t: HabitRow) => void;
+  onEdit: () => void;
+  onStatus: () => void;
+  onDelete: () => void;
+}) {
+  const dates = challengeDates(c);
+  const todayNo = dayNumberOf(dates, today);
+  const lastPast = dates.filter((d) => d <= today).length;
+  const size = c.view === "MONTHLY" ? 30 : 7;
+  const startIdx = Math.max(0, (todayNo || Math.max(1, lastPast)) - 1);
+  const [page, setPage] = useState(Math.floor(startIdx / size));
+  const [dayIdx, setDayIdx] = useState(startIdx);
+  const [noting, setNoting] = useState<{ task: HabitRow; date: string } | null>(null);
+  const shownDates = dates.slice(page * size, page * size + size);
+  const pages = Math.max(1, Math.ceil(dates.length / size));
+  const tasks = data.habits.filter((h) => (h.challengeId ?? "legacy") === c.id && (!category || h.categoryId === category) && (settings.showArchived || h.status !== "ARCHIVED"));
+  const counts = (h: HabitRow) => new Map(Object.entries(data.checks[h.id] ?? {}));
+  const note = (h: HabitRow, d: string) => data.notes[h.id]?.[periodKey(h.frequency, d)] ?? "";
+  const scoreOf = (h: HabitRow) => {
+    const cnt = counts(h);
+    return streakScore(taskDays(h, dates), (d) => doneOn(h, cnt, d), today);
+  };
+  const scores = tasks.filter((t) => t.status === "ACTIVE").map(scoreOf);
+  const overall = scores.length ? Math.round(scores.reduce((s, x) => s + x, 0) / scores.length) : 70;
+  const isLegacy = c.id === "legacy";
+  const notes = c.trackType === "NOTE";
+  const finished = dates.length > 0 && dates[dates.length - 1]! < today;
+
+  function Cell({ task, date, compact }: { task: HabitRow; date: string; compact?: boolean }) {
+    const on = scheduledOn(task, date) && task.status === "ACTIVE";
+    const n = counts(task).get(periodKey(task.frequency, date)) ?? 0;
+    const done = n >= task.target;
+    if (!on) return <span className="text-muted-foreground/40">·</span>;
+    if (notes) {
+      const text = note(task, date);
+      return (
+        <button type="button" disabled={date > today} onClick={() => setNoting({ task, date })} aria-label={`${task.name}, ${formatDay(date)}: ${text || "write a note"}`} title={text || "Write a note"} className={cn("inline-flex items-center justify-center rounded-md border text-xs disabled:opacity-30", compact ? "h-8 w-8" : "h-10 min-w-0 flex-1 px-2", text ? "border-transparent text-white" : "hover:bg-muted")} style={text ? { backgroundColor: settings.doneColor } : undefined}>
+          {compact ? <NotebookPen className="size-3.5" /> : text ? <span className="truncate">{text}</span> : <span className="text-muted-foreground">Write a note…</span>}
+        </button>
+      );
+    }
+    return (
+      <button type="button" disabled={date > today} aria-pressed={done} aria-label={`${task.name}, ${formatDay(date)}`} onClick={() => onCount(task, date, done ? 0 : task.target, null)} className={cn("inline-flex items-center justify-center rounded-md border transition-colors disabled:opacity-30", compact ? "size-8" : "size-10", done ? "border-transparent text-white" : "hover:bg-muted")} style={done ? { backgroundColor: settings.doneColor } : undefined}>
+        {done ? <Check className="size-4" /> : null}
+      </button>
+    );
+  }
+
+  return (
+    <section className={cn("rounded-2xl border bg-card", c.status !== "ACTIVE" && "opacity-75")} aria-label={c.name}>
+      <header className="flex flex-wrap items-center gap-2 border-b p-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="flex items-center gap-1.5 truncate text-base font-semibold">
+            {c.status === "COMPLETED" ? <Trophy className="size-4 text-amber-500" /> : null}
+            {c.name}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {isLegacy ? "Tasks made before Challenges" : todayNo ? `Day ${todayNo} of ${dates.length}` : finished ? `Finished · ${dates.length} days` : `Starts ${formatDay(c.startDate)}`}
+            {c.excludedWeekdays.length ? ` · no ${c.excludedWeekdays.map((w) => WEEKDAY_SHORT[w]).join(", ")}` : ""}
+            {notes ? " · notes" : ""}
+          </p>
+        </div>
+        <ScoreBadge score={overall} big />
+        <Button size="sm" variant="outline" onClick={onNewTask}>
+          <Plus /> New Task
+        </Button>
+        {isLegacy ? null : <RowMenu label={c.name} active={c.status === "ACTIVE"} onStatus={onStatus} onEdit={onEdit} onDelete={onDelete} />}
+      </header>
+
+      {tasks.length === 0 ? (
+        <p className="p-6 text-center text-sm text-muted-foreground">No tasks yet. Add one with New Task.</p>
+      ) : (
+        <>
+          {/* Wide screens: the grid, a week or a month of days at a time. */}
+          <div className="hidden md:block">
+            <div className="flex items-center justify-end gap-1 px-3 pt-2">
+              <Button size="icon-sm" variant="ghost" aria-label="Earlier days" disabled={page === 0} onClick={() => setPage(page - 1)}>
+                <ChevronLeft />
+              </Button>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                Days {page * size + 1}–{Math.min(dates.length, page * size + size)} of {dates.length}
+              </span>
+              <Button size="icon-sm" variant="ghost" aria-label="Later days" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>
+                <ChevronRight />
+              </Button>
+            </div>
+            <div className="overflow-x-auto p-2">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr>
+                    <th className="min-w-40 px-2 py-1 text-left font-semibold">Task</th>
+                    {shownDates.map((d) => (
+                      <th key={d} className={cn("px-0.5 py-1 text-center text-[11px] font-medium text-muted-foreground", d === today && "text-primary")}>
+                        <div className="font-semibold text-foreground">Day {dayNumberOf(dates, d)}</div>
+                        <div className="tabular-nums">{+d.slice(8, 10)}/{+d.slice(5, 7)}</div>
+                        <div>{WEEKDAY_SHORT[weekdayOf(d)]}</div>
+                      </th>
+                    ))}
+                    <th className="px-2 text-center text-xs font-medium text-muted-foreground">Streak</th>
+                    <th className="w-8" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {tasks.map((t) => {
+                    const cat = labelOf(settings.categories, t.categoryId);
+                    return (
+                      <tr key={t.id} className="border-t">
+                        <th scope="row" className="px-2 py-1.5 text-left font-normal">
+                          <p className={cn("flex items-center gap-1.5 font-medium", t.status !== "ACTIVE" && "text-muted-foreground line-through")}>
+                            {cat ? <LabelDot color={cat.color} /> : null}
+                            <span className="truncate">{t.name}</span>
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">{FREQUENCY_LABEL[t.frequency]}</p>
+                        </th>
+                        {shownDates.map((d) => (
+                          <td key={d} className="px-0.5 py-1 text-center">
+                            <Cell task={t} date={d} compact />
+                          </td>
+                        ))}
+                        <td className="px-2 text-center">
+                          <ScoreBadge score={scoreOf(t)} />
+                        </td>
+                        <td>
+                          <RowMenu label={t.name} active={t.status === "ACTIVE"} onStatus={() => onTaskStatus(t)} onEdit={() => onEditTask(t)} onDelete={() => onDeleteTask(t)} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Phones: one day at a time, no grid and nothing to scroll sideways. */}
+          <div className="space-y-2 p-3 md:hidden">
+            {dates.length > 0 ? (
+              <div className="flex items-center justify-between gap-2">
+                <Button size="icon" variant="outline" aria-label="Day before" disabled={dayIdx === 0} onClick={() => setDayIdx(dayIdx - 1)}>
+                  <ChevronLeft />
+                </Button>
+                <div className="text-center">
+                  <p className="text-sm font-semibold">Day {dayIdx + 1}</p>
+                  <p className="text-xs text-muted-foreground">{formatDay(dates[dayIdx]!)}</p>
+                </div>
+                <Button size="icon" variant="outline" aria-label="Next day" disabled={dayIdx >= dates.length - 1 || dates[dayIdx + 1]! > today} onClick={() => setDayIdx(dayIdx + 1)}>
+                  <ChevronRight />
+                </Button>
+              </div>
+            ) : null}
+            <ul className="divide-y">
+              {tasks.map((t) => {
+                const d = dates[dayIdx];
+                const cat = labelOf(settings.categories, t.categoryId);
+                return (
+                  <li key={t.id} className="flex items-center gap-2 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className={cn("flex items-center gap-1.5 text-sm font-medium", t.status !== "ACTIVE" && "text-muted-foreground line-through")}>
+                        {cat ? <LabelDot color={cat.color} /> : null}
+                        <span className="truncate">{t.name}</span>
+                      </p>
+                      {notes && d ? (
+                        <div className="mt-1 flex">
+                          <Cell task={t} date={d} />
+                        </div>
+                      ) : null}
+                    </div>
+                    {!notes && d ? <Cell task={t} date={d} /> : null}
+                    <ScoreBadge score={scoreOf(t)} />
+                    <RowMenu label={t.name} active={t.status === "ACTIVE"} onStatus={() => onTaskStatus(t)} onEdit={() => onEditTask(t)} onDelete={() => onDeleteTask(t)} />
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </>
+      )}
+      {noting ? (
+        <NoteDialog
+          title={`${noting.task.name} · Day ${dayNumberOf(dates, noting.date)}`}
+          sub={formatDay(noting.date)}
+          initial={note(noting.task, noting.date)}
+          onClose={() => setNoting(null)}
+          onSave={(text) => {
+            onCount(noting.task, noting.date, text ? noting.task.target : 0, text || null);
+            setNoting(null);
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function NoteDialog({ title, sub, initial, onClose, onSave }: { title: string; sub: string; initial: string; onClose: () => void; onSave: (text: string) => void }) {
+  const [text, setText] = useState(initial);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave(text.trim());
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{sub}. Clear it to take the day off.</DialogDescription>
+          </DialogHeader>
+          <Input autoFocus value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="e.g. 5 km in 32 min" className="text-base sm:text-sm" />
+          <DialogFooter>
+            <Button type="submit">Save</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ChallengeDialog({ challenge, today, onClose, onSave }: { challenge: ChallengeRow | null; today: string; onClose: () => void; onSave: (c: unknown) => Promise<string | null> }) {
+  const [days, setDays] = useState(String(challenge?.days ?? 21));
+  const auto = (n: string) => `${n || "N"} days challenge`;
+  const [name, setName] = useState(challenge?.name ?? auto("21"));
+  const [named, setNamed] = useState(challenge !== null && challenge.name !== auto(String(challenge.days)));
+  const [startDate, setStartDate] = useState(challenge?.startDate ?? today);
+  const [excluded, setExcluded] = useState<number[]>(challenge?.excludedWeekdays ?? []);
+  const [view, setView] = useState<ChallengeView>(challenge?.view ?? "WEEKLY");
+  const [trackType, setTrackType] = useState<TrackType>(challenge?.trackType ?? "CHECK");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pickDays = (n: string) => {
+    setDays(n);
+    if (!named) setName(auto(n));
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError(await onSave({ name, days: Number(days) || 0, startDate, excludedWeekdays: excluded, view, trackType }));
+            setBusy(false);
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{challenge ? "Edit challenge" : "Add Challenge"}</DialogTitle>
+            <DialogDescription>How many days, which weekdays to leave out, and how each day is tracked.</DialogDescription>
+          </DialogHeader>
+          <Field label="Number of days">
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-1.5">
+                {DAY_PICKS.map((n) => (
+                  <button key={n} type="button" aria-pressed={days === String(n)} onClick={() => pickDays(String(n))} className={cn("h-8 min-w-11 rounded-lg border px-2 text-sm font-medium", days === String(n) ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <Input inputMode="numeric" value={days} onChange={(e) => pickDays(e.target.value.replace(/\D/g, "").slice(0, 4))} className="w-28 text-base sm:text-sm" aria-label="Number of days" />
+            </div>
+          </Field>
+          <Field label="Name">
+            <Input
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setNamed(true);
+              }}
+              className="text-base sm:text-sm"
+            />
+          </Field>
+          <Field label="Starts">
+            <DatePicker value={startDate} onChange={(d) => d && setStartDate(d)} ariaLabel="Start date" />
+          </Field>
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium">Leave out (optional)</p>
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Weekdays left out">
+              {WEEKDAY_SHORT.map((w, i) => (
+                <button key={w} type="button" aria-pressed={excluded.includes(i)} onClick={() => setExcluded(excluded.includes(i) ? excluded.filter((x) => x !== i) : [...excluded, i])} className={cn("h-8 rounded-lg border px-2.5 text-sm font-medium", excluded.includes(i) ? "border-destructive bg-destructive/10 text-destructive line-through" : "hover:bg-muted")}>
+                  {w}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Show days">
+              <SearchSelect value={view} onChange={(e) => setView(e.target.value as ChallengeView)} className={selectClass}>
+                {CHALLENGE_VIEWS.map((v) => (
+                  <option key={v} value={v}>
+                    {CHALLENGE_VIEW_LABEL[v]}
+                  </option>
+                ))}
+              </SearchSelect>
+            </Field>
+            <Field label="Track each day with">
+              <SearchSelect value={trackType} onChange={(e) => setTrackType(e.target.value as TrackType)} className={selectClass}>
+                {TRACK_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {TRACK_TYPE_LABEL[t]}
+                  </option>
+                ))}
+              </SearchSelect>
+            </Field>
+          </div>
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              {challenge ? "Save changes" : "Add Challenge"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** New Task: its name, how often, start and end dates and category (what an older habit had beyond that is kept). */
+function TaskDialog({ task, challenge, today, settings, onClose, onSave }: { task: HabitRow | null; challenge: ChallengeRow | null; today: string; settings: HabitsSettings; onClose: () => void; onSave: (h: Record<string, unknown>) => Promise<string | null> }) {
+  const lastDay = challenge ? challengeDates(challenge).at(-1) ?? "" : "";
+  const [name, setName] = useState(task?.name ?? "");
+  const [categoryId, setCategoryId] = useState(task ? (task.categoryId ?? "") : defaultLabelId(settings.categories));
+  const [startDate, setStartDate] = useState(task?.startDate ?? (challenge && challenge.startDate > today ? challenge.startDate : (challenge?.startDate ?? today)));
+  const [endDate, setEndDate] = useState(task?.endDate ?? lastDay);
+  const [frequency, setFrequency] = useState<Frequency>(task?.frequency ?? "DAILY");
+  const [weekdays, setWeekdays] = useState<number[]>(task?.weekdays ?? [1, 2, 3, 4, 5]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
-            const err = await onSave({ name, categoryId: categoryId || null, description: description || null, startDate, endDate: endDate || null, frequency, weekdays, target: Number(target) || 1, reminderTime: reminderTime || null });
+            setError(await onSave({ name, categoryId: categoryId || null, description: task?.description ?? null, startDate, endDate: endDate || null, frequency, weekdays, target: task?.target ?? 1, reminderTime: task?.reminderTime ?? null }));
             setBusy(false);
-            setError(err);
           }}
         >
           <DialogHeader>
-            <DialogTitle>{habit ? "Edit habit" : "New habit"}</DialogTitle>
-            <DialogDescription>How often, and how many times each time.</DialogDescription>
+            <DialogTitle>{task ? "Edit task" : "New Task"}</DialogTitle>
+            <DialogDescription>{challenge ? `In ${challenge.name}.` : "In My habits."}</DialogDescription>
           </DialogHeader>
-          <Field label="Habit">
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Read 20 pages" className="text-base sm:text-sm" />
+          <Field label="Name">
+            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Walk 5 km" className="text-base sm:text-sm" />
           </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="How often">
-              <select value={frequency} onChange={(e) => setFrequency(e.target.value as typeof frequency)} className={selectClass}>
-                {FREQUENCIES.map((f) => (
-                  <option key={f} value={f}>
-                    {FREQUENCY_LABEL[f]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Times each time">
-              <Input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} className="text-base sm:text-sm" />
-            </Field>
-          </div>
+          <Field label="How often">
+            <SearchSelect value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency)} className={selectClass}>
+              {FREQUENCIES.map((f) => (
+                <option key={f} value={f}>
+                  {FREQUENCY_LABEL[f]}
+                </option>
+              ))}
+            </SearchSelect>
+          </Field>
           {frequency === "CUSTOM" ? (
             <div className="flex flex-wrap gap-1" role="group" aria-label="Weekdays">
               {WEEKDAY_SHORT.map((w, i) => (
@@ -249,26 +582,20 @@ function HabitDialog({ habit, today, settings, onClose, onSave }: { habit: Habit
             </div>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Starts">
-              <DatePicker value={startDate} onChange={setStartDate} ariaLabel="Start date" />
+            <Field label="Start date">
+              <DatePicker value={startDate} onChange={(d) => d && setStartDate(d)} ariaLabel="Start date" />
             </Field>
-            <Field label="Ends (optional)">
+            <Field label="End date">
               <DatePicker value={endDate} onChange={setEndDate} ariaLabel="End date" clearable />
             </Field>
-            <Field label="Category">
-              <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
-            </Field>
-            <Field label="Daily reminder (optional)">
-              <Input type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} className="text-base sm:text-sm" />
-            </Field>
           </div>
-          <Field label="Description">
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} className={textareaClass} />
+          <Field label="Category">
+            <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
           </Field>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter>
             <Button type="submit" disabled={busy}>
-              {habit ? "Save changes" : "Add habit"}
+              {task ? "Save changes" : "Add task"}
             </Button>
           </DialogFooter>
         </form>

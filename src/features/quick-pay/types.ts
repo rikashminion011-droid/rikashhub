@@ -53,6 +53,8 @@ export interface QuickPayOptions {
   frequentReasons: string[];
   /** Shopping platforms, for the Shopping Portals option. */
   shoppingPlatforms: { id: string; name: string }[];
+  /** My Savings goals, for the Save to option of a Credit. */
+  savingsGoals?: { id: string; name: string }[];
   /** Words that pick a category from the Reason. */
   keywords: KeywordEntry[];
   /** Field labels, defaults, Split and Credits Added settings. */
@@ -91,8 +93,12 @@ export interface EntryDetails {
   shoppingPlatformId: string | null;
   /** For a Credit: the person who credited it, or null for Others. */
   creditedById: string | null;
+  /** For a Credit: the My Savings goal it was saved to, or null. */
+  saveToGoalId?: string | null;
   /** What was typed beside an Others choice (category, bank, credited by). */
   others?: OthersDetail;
+  /** Set when the entry is a self transfer: the bank the money left (also `accountId`) and the bank it went to. */
+  transfer?: { fromId: string; toId: string } | null;
   /** ISO instant */
   occurredAt: string;
 }

@@ -23,7 +23,7 @@ import { CreditsPanel } from "./credits-panel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { keywordsFor, switchBanks } from "../availability";
 import { cleanDraftRows, clearLocalDraft, readLocalDraft, writeLocalDraft } from "../bulk-draft";
-import { addRowsAtEnd, cloneRows, deleteRows, insertRow, isCreditRow, nextCell, rowWithAmounts, rowWithReason, rowsToAdd, type AddRowsMode, type BulkRow, type Direction, type RowChange } from "../bulk-rows";
+import { addRowsAtEnd, cloneRows, deleteRows, insertRow, isCreditRow, nextCell, rowCategorySharing, rowWithAmounts, rowWithReason, rowsToAdd, type AddRowsMode, type BulkRow, type Direction, type RowChange } from "../bulk-rows";
 import { groupBanks, groupCategories } from "../cascade";
 import { istTimeOf } from "../datetime";
 import { bulkRowTone } from "../row-tone";
@@ -35,7 +35,6 @@ import { BulkRowMore } from "./bulk-row-more";
 import { CycleButton } from "./cycle-button";
 import { ReasonCategoryDialog } from "./reason-category-dialog";
 import { SelfTransferButton, TypeToggle } from "./type-toggle";
-import { categoryActionFor, officeDebtPerson, peopleShares, presetShares } from "../entry-state";
 import { SelfTransferDialog, SelfTransferItem } from "./transfer-dialog";
 import { useQuickAdd, type QuickAddHostActions } from "./use-quick-add";
 
@@ -322,7 +321,7 @@ export function BulkEntry({
         const atEnd = target.selectionStart === target.value.length && target.selectionEnd === target.value.length;
         if (!(target.value.endsWith(" ") && atEnd)) return; // the first space is typed as usual
         const key = tr.id.replace(/^row-/, "");
-        change(key, (r) => rowWithReason(r, r.reason.trimEnd(), keywordsFor(options, isCreditRow(r) ? "CREDIT" : "DEBIT")));
+        change(key, (r) => withReasonOf(r, r.reason.trimEnd()));
       }
       event.preventDefault();
       const right = nextCell({ rows: trs.length, cols: COLS }, { row: at, col }, "right", usable);
@@ -357,20 +356,16 @@ export function BulkEntry({
 
   /** The − and + buttons: the amount moves to the other column, so what is saved is exactly what the sheet showed. */
   /**
-   * Choosing a category on a row that is not shared yet does what Settings > Categories says: a Split preset, or a Debt on a
-   * person. With nothing set, the category Office puts the Debt on the person called Office.
+   * Choosing a category does what Settings > Categories says: a Split preset, or a Debt on a person. With nothing set, the
+   * category Office puts the Debt on the person called Office, and that Debt stops when the category changes to something else.
    */
-  function officeDebt(row: BulkRow, categoryId: string | null): Partial<BulkRow> {
-    if (row.splitKind || row.shares.length > 0) return {};
-    const action = categoryActionFor(options.settings, categoryId);
-    if (action?.action === "SPLIT") {
-      const shares = presetShares(options.settings, action.presetId, options.persons);
-      return shares.length > 0 ? { splitKind: "SPLIT", shares: shares.map(({ partyId, method, value }) => ({ partyId, method, value })) } : {};
-    }
-    const person = action ? (action.action === "DEBT" && options.persons.some((p) => p.id === action.partyId) ? action.partyId : null) : officeDebtPerson(categoryId, options);
-    if (!person || isCreditRow(row)) return {};
-    return { splitKind: "DEBT", shares: peopleShares([], [person], "DEBT", options.settings) };
-  }
+  const officeDebt = (row: BulkRow, categoryId: string | null): Partial<BulkRow> => rowCategorySharing(row, row.categoryId, categoryId, options);
+
+  /** The row after its Reason changes: a keyword may pick its category, and the category's Split or Debt follows. */
+  const withReasonOf = (r: BulkRow, reason: string): BulkRow => {
+    const next = rowWithReason(r, reason, keywordsFor(options, isCreditRow(r) ? "CREDIT" : "DEBIT"));
+    return next.categoryId === r.categoryId ? next : { ...next, ...officeDebt(r, next.categoryId) };
+  };
 
   /** Credit History for a row: the recent credits to attach. Works from a Credit row too, by making it a Debit first. */
   function openHistory(row: BulkRow) {
@@ -609,7 +604,7 @@ export function BulkEntry({
                         placeholder="Reason"
                         value={row.reason}
                         maxLength={200}
-                        onChange={(ev) => change(row.key, (r) => rowWithReason(r, ev.target.value, keywordsFor(options, isCreditRow(r) ? "CREDIT" : "DEBIT")))}
+                        onChange={(ev) => change(row.key, (r) => withReasonOf(r, ev.target.value))}
                         className={cn(field, adders.assignReason && "pr-8")}
                       />
                       {adders.assignReason ? (
@@ -732,7 +727,7 @@ export function BulkEntry({
       </div>
       {/* Credit History of one row: choose the credit to attach to this Debit */}
       <Dialog open={historyFor !== null} onOpenChange={(open) => !open && setHistoryFor(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg">
           {(() => {
             const row = rows.find((r) => r.key === historyFor);
             if (!row) return null;
@@ -801,7 +796,7 @@ export function BulkEntry({
             if (!assignFor) return null;
             const done = await adders.assignReason!(assignFor.reason.trim(), typeOf(assignFor), input);
             if (!done.ok) return done.error;
-            update(assignFor.key, { categoryId: done.categoryId, categoryManual: true, categoryAuto: false });
+            change(assignFor.key, (r) => ({ ...r, categoryId: done.categoryId, categoryManual: true, categoryAuto: false, ...officeDebt(r, done.categoryId) }));
             return null;
           }}
         />

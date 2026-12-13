@@ -50,7 +50,7 @@ export function AddDebtDialog({ partyId, name, add }: { partyId: string; name: s
       <DialogTrigger render={<Button type="button" />}>
         <Plus /> Add Debt
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Add Debt · {name}</DialogTitle>
           <DialogDescription>Each row is added to {name}&apos;s debt and shows in their total.</DialogDescription>

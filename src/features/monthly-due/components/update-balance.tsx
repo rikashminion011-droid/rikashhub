@@ -79,7 +79,7 @@ export function UpdateBalance({ rows, setOpeningBalance }: { rows: BalanceRow[];
       <DialogTrigger render={<button type="button" title="Update Balance" aria-label="Update Balance" className="flex size-10 items-center justify-center rounded-lg border border-input bg-background text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
         <Landmark className="size-5" aria-hidden />
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader className="flex-row items-center justify-between gap-2 pr-8">
           <DialogTitle>Update Balance</DialogTitle>
           <button

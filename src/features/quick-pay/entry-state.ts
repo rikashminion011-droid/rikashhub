@@ -33,6 +33,8 @@ export interface FormState {
   shoppingPlatformId: string | null;
   /** For a Credit: who credited it. Null means Others. */
   creditedById: string | null;
+  /** The My Savings category it is saved to (Save to: a credit adds, a debit takes away), or null. */
+  saveToGoalId?: string | null;
   /** What is typed beside an Others choice: "Local Vegetable Shop" for Others – Local Vegetable Shop. */
   others?: OthersDetail;
   /** Set while a category's action (Settings > Categories) filled in the Split, Debt or Shopping Portal: what it filled, and what was there before. */
@@ -127,6 +129,7 @@ export function fromEntry(entry: EntryDetails, settings: QuickPaySettingsData): 
     creditManual: true,
     shoppingPlatformId: entry.shoppingPlatformId,
     creditedById: entry.creditedById,
+    saveToGoalId: entry.saveToGoalId ?? null,
     others: { ...entry.others },
     auto: null,
   };
@@ -224,6 +227,7 @@ export function toQuickPayInput(form: FormState): QuickPayInput {
     creditAuto: debit && !form.creditManual,
     shoppingPlatformId: debit ? form.shoppingPlatformId : null,
     creditedById: debit ? null : form.creditedById,
+    saveToGoalId: form.saveToGoalId ?? null,
     others: form.others ?? {},
   };
 }
@@ -255,19 +259,49 @@ export function categoryActionFor(settings: Pick<QuickPaySettingsData, "categori
   return settings.categories?.actions.find((a) => a.categoryId === categoryId) ?? null;
 }
 
+/** The person a category puts the Debt on by itself: its Debit To person in Settings > Categories or, with no action set, Office. */
+export function categoryDebtPerson(categoryId: string | null, options: Pick<QuickPayOptions, "categories" | "persons" | "settings">): string | null {
+  const action = categoryActionFor(options.settings, categoryId);
+  if (!action) return officeDebtPerson(categoryId, options);
+  return action.action === "DEBT" && action.partyId && options.persons.some((p) => p.id === action.partyId) ? action.partyId : null;
+}
+
+/**
+ * True when the category changes from `from` to `to` and the sharing is only the Debt that `from` puts on by itself (one
+ * person, as a Debt), which `to` does not put on: that Debt then stops. A Debt to someone else, or a Split, is yours and stays.
+ */
+export function leavesCategoryDebt(
+  sharing: { splitKind?: SplitKind | null; shares: readonly { partyId: string }[] },
+  from: string | null,
+  to: string | null,
+  options: Pick<QuickPayOptions, "categories" | "persons" | "settings">,
+): boolean {
+  if (from === to || sharing.splitKind !== "DEBT" || sharing.shares.length !== 1) return false;
+  const person = categoryDebtPerson(from, options);
+  return person !== null && sharing.shares[0].partyId === person && categoryDebtPerson(to, options) !== person;
+}
+
 /**
  * The form after its category changed (picked by a Reason keyword or by you): the category's action fills in a Split preset,
  * a Debt on a person, or a Shopping Portal. It only fills what is still empty (or still just as the last category's action
  * left it), so anything you set yourself stays. What the previous category filled in, untouched since, is taken back first.
- * A category with no action set keeps the older rule: Office puts the Debt on the person called Office.
+ * A category with no action set keeps the older rule: Office puts the Debt on the person called Office. Pass the category it
+ * changed from as `fromCategoryId`, so the Debt that category put on stops (see leavesCategoryDebt).
  */
-export function withCategoryAction(form: FormState, options: Pick<QuickPayOptions, "categories" | "persons" | "settings" | "shoppingPlatforms">): FormState {
+export function withCategoryAction(
+  form: FormState,
+  options: Pick<QuickPayOptions, "categories" | "persons" | "settings" | "shoppingPlatforms">,
+  fromCategoryId?: string | null,
+): FormState {
   if (form.auto && form.auto.categoryId === form.categoryId) return form;
   // Take back what the previous category filled in, if it is still exactly as it was left.
   if (form.auto) {
     const untouched = samePart(partOf(form), form.auto.after);
     form = { ...form, ...(untouched ? form.auto.before : {}), auto: null };
   }
+  // The Debt the previous category put on (Office's Debt to Office) stops when the category is no longer that category,
+  // also on an entry opened to edit it and when its share was changed since.
+  if (fromCategoryId !== undefined && leavesCategoryDebt(form, fromCategoryId, form.categoryId, options)) form = { ...form, splitKind: null, shares: [] };
   const action = categoryActionFor(options.settings, form.categoryId);
   if (!action) return withOfficeDebt(form, options);
   if (action.action === "NONE" || !form.categoryId) return form;

@@ -2,10 +2,11 @@
 
 import { z } from "zod";
 import { parseOr, runLife, type LifeResult } from "@/features/life/server";
+import { CHALLENGE_STATUSES, challengeInputSchema } from "./challenge";
 import { HABIT_STATUSES, habitInputSchema } from "./model";
-import { createHabit, deleteHabit, loadHabits, reorderHabits, setHabitCount, setHabitStatus, updateHabit, type HabitsData } from "./server/service";
+import { createHabit, deleteChallenge, deleteHabit, loadHabits, reorderHabits, saveChallenge, setChallengeStatus, setHabitCount, setHabitStatus, updateHabit, type HabitsData } from "./server/service";
 
-const PATHS = ["/habits", "/calendar", "/reminders"];
+const PATHS = ["/habits", "/calendar", "/reminders", "/dashboard"];
 const id = z.uuid();
 type Res = Promise<LifeResult<{ data: HabitsData }>>;
 const done = async (ctx: { db: Parameters<typeof loadHabits>[0]; user: { id: string } }) => ({ data: await loadHabits(ctx.db, ctx.user.id) });
@@ -43,8 +44,31 @@ export async function reorderHabitsAction(raw: unknown): Res {
 
 export async function habitCountAction(raw: unknown): Res {
   return runLife("habits check", PATHS, async (ctx) => {
-    const v = parseOr(z.object({ habitId: id, date: z.iso.date(), count: z.number().int().min(0).max(1000) }), raw);
-    await setHabitCount(ctx.db, ctx.user.id, v.habitId, v.date, v.count);
+    const v = parseOr(z.object({ habitId: id, date: z.iso.date(), count: z.number().int().min(0).max(1000), note: z.string().trim().max(500).nullable().default(null) }), raw);
+    await setHabitCount(ctx.db, ctx.user.id, v.habitId, v.date, v.note ? Math.max(1, v.count) : v.count, v.note || null);
+    return done(ctx);
+  });
+}
+
+export async function saveChallengeAction(raw: unknown): Res {
+  return runLife("challenges save", PATHS, async (ctx) => {
+    const v = parseOr(z.object({ challengeId: id.nullable(), challenge: challengeInputSchema }), raw, "Check the challenge.");
+    await saveChallenge(ctx.db, ctx.user.id, v.challengeId, v.challenge);
+    return done(ctx);
+  });
+}
+
+export async function challengeStatusAction(raw: unknown): Res {
+  return runLife("challenges status", PATHS, async (ctx) => {
+    const v = parseOr(z.object({ challengeId: id, status: z.enum(CHALLENGE_STATUSES) }), raw);
+    await setChallengeStatus(ctx.db, ctx.user.id, v.challengeId, v.status);
+    return done(ctx);
+  });
+}
+
+export async function deleteChallengeAction(raw: unknown): Res {
+  return runLife("challenges delete", PATHS, async (ctx) => {
+    await deleteChallenge(ctx.db, ctx.user.id, parseOr(z.object({ challengeId: id }), raw).challengeId);
     return done(ctx);
   });
 }

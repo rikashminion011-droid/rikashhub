@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import type { LifeResult } from "@/features/life/result";
 import { istDateOf, istInstant, istTimeOf } from "@/features/quick-pay/datetime";
 import { cn } from "@/lib/utils";
 import type { SleepTrackData } from "../server/tracking";
+import { SwipeAction } from "./sleep-swipe";
 import { INTERACTION_LABEL, MOODS, nightState, nightsFrom, suggestedKinds, type Night, type SleepAction, type SleepTrackSettings } from "../tracking";
 
 type Act = (raw: unknown) => Promise<LifeResult<{ data: SleepTrackData }>>;
@@ -65,11 +67,19 @@ export function SleepTracking({ today, settings, initial, actions }: { today: st
             <Plus /> Add a missed one
           </Button>
         </div>
+        {settings.interaction === "drag" ? (
+          <div className="grid gap-2 lg:grid-cols-2">
+            {enabled.map((a) => (
+              <SwipeAction key={a.id} action={a} prominent={suggested.includes(a.kind)} onFire={async () => (await run(actions.event, { actionId: a.id, at: null, note: null }, `${a.name} · ${formatTime(istTimeOf(new Date()))}`)) === null} />
+            ))}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {enabled.map((a) => (
             <ActionButton key={a.id} action={a} interaction={settings.interaction} prominent={suggested.includes(a.kind)} onFire={() => run(actions.event, { actionId: a.id, at: null, note: null }, `${a.name} · ${formatTime(istTimeOf(new Date()))}`)} />
           ))}
         </div>
+        )}
       </div>
 
       {last ? (
@@ -289,7 +299,7 @@ function EventDialog({ title, actions, event, today, onClose, onSave }: { title:
   const [error, setError] = useState<string | null>(null);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
@@ -303,13 +313,13 @@ function EventDialog({ title, actions, event, today, onClose, onSave }: { title:
           </DialogHeader>
           {actions ? (
             <Field label="Action">
-              <select value={actionId} onChange={(e) => setActionId(e.target.value)} className={selectClass}>
+              <SearchSelect value={actionId} onChange={(e) => setActionId(e.target.value)} className={selectClass}>
                 {actions.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </Field>
           ) : null}
           <div className="grid grid-cols-2 gap-2">

@@ -2,10 +2,11 @@
 
 import { AlertTriangle, CheckCircle2, FileUp, Loader2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CascadingSelect } from "@/components/shared/cascading-select";
-import { Button } from "@/components/ui/button";
+import { FileDropZone } from "@/components/shared/file-drop-zone";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { formatINR } from "@/lib/finance";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ import { describeKind, type ParseFailure } from "../import/gpay-statement";
 import { suggestBank } from "../import/matching";
 import { banksNeeded, planImport, type ImportRow, type RowStatus } from "../import/plan";
 import type { QuickPayOptions } from "../types";
+import { TOOL_BUTTON, TOOL_LABEL } from "./tool-button";
 
 export interface ImportActions {
   getOptions: typeof getOptionsAction;
@@ -40,10 +42,10 @@ export function ImportDialog({ actions, iconOnly = false }: { actions: ImportAct
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={iconOnly ? <button type="button" title="Import" aria-label="Import" className="relative flex size-10 shrink-0 items-center justify-center rounded-lg border border-input bg-background text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" /> : <Button variant="outline" />}>
-        <Upload className={iconOnly ? "size-5" : undefined} /> {iconOnly ? null : "Import"}
+      <DialogTrigger render={iconOnly ? <button type="button" title="Import a Google Pay statement" aria-label="Import" className={TOOL_BUTTON} /> : <Button variant="outline" />}>
+        <Upload /> {iconOnly ? <span className={TOOL_LABEL}>Import</span> : "Import"}
       </DialogTrigger>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[min(64rem,calc(100vw-2rem))]">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[min(96rem,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>Import GPay transactions</DialogTitle>
           <DialogDescription>
@@ -68,8 +70,6 @@ function ImportBody({ actions, onClose }: { actions: ImportActions; onClose: () 
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ imported: number; duplicates: number; skipped: number; invalid: number } | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
-  const [dragging, setDragging] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
 
   // Your banks, loaded when the box opens, for matching the statement's accounts to them.
   useEffect(() => {
@@ -162,39 +162,23 @@ function ImportBody({ actions, onClose }: { actions: ImportActions; onClose: () 
   if (!preview) {
     return (
       <div className="min-w-0 space-y-3">
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            const file = e.dataTransfer.files[0];
-            if (file) void upload(file);
-          }}
-          className={cn("flex flex-col items-center gap-3 rounded-xl border-2 border-dashed px-4 py-12 text-center transition-colors", dragging && "border-amber-400 bg-amber-50")}
+        <FileDropZone
+          accept="application/pdf,.pdf"
+          disabled={uploading}
+          label="Choose or drop the statement PDF"
+          rejectMessage="Choose the Google Pay statement PDF."
+          onFiles={([file]) => void upload(file)}
+          className="flex flex-col items-center gap-3 px-4 py-12 text-center"
         >
-          {uploading ? <Loader2 className="size-8 animate-spin text-muted-foreground" aria-hidden /> : <FileUp className="size-8 text-muted-foreground" aria-hidden />}
-          <p className="font-medium">{uploading ? "Reading the statement…" : "Drop the Google Pay statement here"}</p>
-          <p className="text-sm text-muted-foreground">PDF, up to 4 MB. Large statements can take a few seconds.</p>
-          <input
-            ref={input}
-            type="file"
-            accept="application/pdf,.pdf"
-            className="sr-only"
-            aria-label="Choose the statement PDF"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void upload(file);
-              e.target.value = "";
-            }}
-          />
-          <Button type="button" disabled={uploading} onClick={() => input.current?.click()}>
-            Choose file
-          </Button>
-        </div>
+          {({ dragging }) => (
+            <>
+              {uploading ? <Loader2 className="size-8 animate-spin text-muted-foreground" aria-hidden /> : <FileUp className="size-8 text-muted-foreground" aria-hidden />}
+              <p className="font-medium">{uploading ? "Reading the statement…" : dragging ? "Drop to upload" : "Drop the Google Pay statement here"}</p>
+              <p className="text-sm text-muted-foreground">PDF, up to 4 MB. Large statements can take a few seconds.</p>
+              <span className={buttonVariants()}>Choose file</span>
+            </>
+          )}
+        </FileDropZone>
         {error ? (
           <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error}
@@ -367,8 +351,8 @@ function ResultTabs({
         </ul>
       ) : null}
 
-      <div className="max-h-80 overflow-auto rounded-lg border">
-        <table className="w-full min-w-[44rem] text-sm">
+      <div className="max-h-80 overflow-auto rounded-lg border max-md:overflow-x-hidden max-md:border-0">
+        <table className="table-cards w-full min-w-[44rem] text-sm">
           <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
             <tr>
               <th scope="col" className="px-3 py-2 text-left font-medium">Date and time</th>
@@ -390,11 +374,11 @@ function ResultTabs({
                 return (
                   <tr key={row.id}>
                     <td className="px-3 py-1.5 whitespace-nowrap">{when.date}, {when.timeAndDay.split(" – ")[0]}</td>
-                    <td className={cn("px-3 py-1.5", row.kind === "DEBIT" ? "text-destructive" : row.kind === "CREDIT" ? "text-success" : "text-muted-foreground")}>{describeKind(row.kind)}</td>
-                    <td className="max-w-64 truncate px-3 py-1.5" title={row.reason}>{row.reason}</td>
-                    <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{row.bank}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(row.amountPaise)}</td>
-                    <td className="px-3 py-1.5 whitespace-nowrap">
+                    <td data-label="Type" className={cn("px-3 py-1.5", row.kind === "DEBIT" ? "text-destructive" : row.kind === "CREDIT" ? "text-success" : "text-muted-foreground")}>{describeKind(row.kind)}</td>
+                    <td className="max-w-64 truncate px-3 py-1.5 max-md:max-w-none" title={row.reason}>{row.reason}</td>
+                    <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground" data-label="Bank">{row.bank}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums" data-label="Amount">{formatINR(row.amountPaise)}</td>
+                    <td className="px-3 py-1.5 whitespace-nowrap" data-label="Status">
                       <StatusChip status={status} done={done} />
                     </td>
                   </tr>

@@ -93,7 +93,7 @@ function ShareBars({ items, empty }: { items: Share[]; empty: string }) {
 }
 
 /** Money in and out for each of the last six months: pairs of columns on one scale, with a legend. */
-function MonthColumns({ months }: { months: Overview["months"] }) {
+export function MonthColumns({ months }: { months: Overview["months"] }) {
   const max = Math.max(...months.flatMap((m) => [m.inPaise, m.outPaise]), 1);
   return (
     <div className="space-y-2">
@@ -154,7 +154,7 @@ function WeekdayColumns({ weekdays }: { weekdays: Overview["weekdays"] }) {
   );
 }
 
-function Panel({ title, note, children, className }: { title: string; note?: string; children: React.ReactNode; className?: string }) {
+export function Panel({ title, note, children, className }: { title: string; note?: string; children: React.ReactNode; className?: string }) {
   return (
     <section className={cn("min-w-0 space-y-3 rounded-xl border bg-card p-4", className)} aria-label={title}>
       <div>

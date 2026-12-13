@@ -49,9 +49,22 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /* Violet shades follow the colour chosen in Settings > General (--brand), so the few violet accents change with it. */
+  --color-violet-50: color-mix(in oklab, var(--brand) 6%, #ffffff);
+  --color-violet-100: color-mix(in oklab, var(--brand) 12%, #ffffff);
+  --color-violet-200: color-mix(in oklab, var(--brand) 25%, #ffffff);
+  --color-violet-300: color-mix(in oklab, var(--brand) 45%, #ffffff);
+  --color-violet-400: color-mix(in oklab, var(--brand) 70%, #ffffff);
+  --color-violet-500: color-mix(in oklab, var(--brand) 88%, #ffffff);
+  --color-violet-600: var(--brand);
+  --color-violet-700: color-mix(in oklab, var(--brand) 85%, #000000);
+  --color-violet-800: color-mix(in oklab, var(--brand) 70%, #000000);
+  --color-violet-900: color-mix(in oklab, var(--brand) 55%, #000000);
+  --color-violet-950: color-mix(in oklab, var(--brand) 40%, #000000);
 }
 
 :root {
+  --brand: #7c3aed;
   /* Violet and white: a violet primary, white surfaces, light purple for the header, headings and soft fills. Change the hue (295) to retune everything. */
   --background: oklch(1 0 0);
   --foreground: oklch(0.25 0.06 295);
@@ -137,4 +150,535 @@
   html {
     @apply font-sans;
   }
+}
+/* My Savings: a soft light that sweeps along each progress bar. */
+@keyframes savings-shimmer {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(220%);
+  }
+}
+.savings-shimmer {
+  animation: savings-shimmer 2.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .savings-shimmer {
+    animation: none;
+  }
+}
+/* Challenges: the streak score pops and its face wobbles when it changes. */
+@keyframes score-pop {
+  0% {
+    transform: scale(0.85);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes score-wobble {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-14deg);
+  }
+  75% {
+    transform: rotate(14deg);
+  }
+}
+.score-pop {
+  animation: score-pop 0.5s ease-out;
+}
+.score-wobble {
+  display: inline-block;
+  animation: score-wobble 0.6s ease-in-out 0.1s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .score-pop,
+  .score-wobble {
+    animation: none;
+  }
+}
+/* My Personal Diary: a page turns over from its edge. */
+@keyframes diary-turn-next {
+  from {
+    transform: rotateY(-75deg);
+    opacity: 0.4;
+  }
+  to {
+    transform: rotateY(0);
+    opacity: 1;
+  }
+}
+@keyframes diary-turn-prev {
+  from {
+    transform: rotateY(75deg);
+    opacity: 0.4;
+  }
+  to {
+    transform: rotateY(0);
+    opacity: 1;
+  }
+}
+.diary-turn-next {
+  transform-origin: left center;
+  animation: diary-turn-next 0.55s ease-out;
+}
+.diary-turn-prev {
+  transform-origin: right center;
+  animation: diary-turn-prev 0.55s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .diary-turn-next,
+  .diary-turn-prev {
+    animation: none;
+  }
+}
+/* Quick Notes: lists, headings and tick boxes inside a note. */
+.note-body ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
+.note-body ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.note-body h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0.4rem 0;
+}
+.note-body h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0.3rem 0;
+}
+.note-body blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+}
+.note-body ul[data-checklist] {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+.note-body ul[data-checklist] > li {
+  position: relative;
+  padding-left: 1.75rem;
+  min-height: 1.5rem;
+}
+.note-body ul[data-checklist] > li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.2rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 2px solid var(--muted-foreground);
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+.note-body ul[data-checklist] > li[data-checked="true"] {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.note-body ul[data-checklist] > li[data-checked="true"]::before {
+  background: var(--primary);
+  border-color: var(--primary);
+  content: "✓";
+  color: var(--primary-foreground);
+  font-size: 0.75rem;
+  line-height: 0.95rem;
+  text-align: center;
+  text-decoration: none;
+}
+/* Sleep Tracker: the full-screen moment after a step is slid on a phone (about 1.6 seconds). */
+@keyframes sleep-scene {
+  0% {
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sleep-scene-icon {
+  0% {
+    transform: translateY(40px) scale(0.6);
+  }
+  45% {
+    transform: translateY(0) scale(1.08);
+  }
+  100% {
+    transform: translateY(-6px) scale(1);
+  }
+}
+@keyframes sleep-star {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes sleep-zzz {
+  from {
+    transform: translate(0, 10px);
+    opacity: 0;
+  }
+  to {
+    transform: translate(16px, -30px);
+    opacity: 1;
+  }
+}
+@keyframes sleep-sun {
+  from {
+    transform: translateY(160px) scale(0.6);
+  }
+  to {
+    transform: translateY(0) scale(1.2);
+  }
+}
+.sleep-scene {
+  animation: sleep-scene 1.6s ease-in-out forwards;
+}
+.sleep-scene-icon,
+.sleep-scene-text {
+  animation: sleep-scene-icon 1.2s ease-out both;
+}
+.sleep-star {
+  animation: sleep-star 0.8s ease-in-out infinite;
+}
+.sleep-zzz {
+  animation: sleep-zzz 1.4s ease-out both;
+}
+.sleep-sun {
+  animation: sleep-sun 1.4s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sleep-scene-icon,
+  .sleep-scene-text,
+  .sleep-star,
+  .sleep-zzz,
+  .sleep-sun {
+    animation: none;
+  }
+}
+/*
+ * Wide tables on a phone: each row becomes a card, one line per column with the column's name (data-label) on the left, so
+ * nothing needs scrolling sideways. data-stack puts the name above a wide control; data-actions puts buttons at the right.
+ */
+@media (max-width: 767px) {
+  .table-cards {
+    min-width: 0 !important;
+  }
+  .table-cards,
+  .table-cards tbody,
+  .table-cards tfoot,
+  .table-cards tr,
+  .table-cards td,
+  .table-cards th[scope="row"] {
+    display: block;
+    width: 100%;
+  }
+  .table-cards thead,
+  .table-cards colgroup {
+    display: none;
+  }
+  .table-cards tbody {
+    border: 0;
+  }
+  .table-cards tr {
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--border) !important;
+    border-radius: 0.75rem;
+    background: var(--card);
+    padding: 0.375rem 0;
+  }
+  .table-cards td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.25rem 0.75rem !important;
+    text-align: right !important;
+    white-space: normal !important;
+  }
+  .table-cards td:not([data-label]) {
+    justify-content: flex-start;
+    text-align: left !important;
+  }
+  .table-cards td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    text-align: left;
+  }
+  .table-cards td[data-stack] {
+    display: block;
+    text-align: left !important;
+  }
+  .table-cards td[data-stack]::before {
+    display: block;
+    margin-bottom: 0.125rem;
+  }
+  .table-cards td[data-actions] {
+    justify-content: flex-end;
+  }
+  .table-cards td:empty {
+    display: none;
+  }
+  /* keep-head: the column filters in the heading stay, as a row of chips above the cards. */
+  .table-cards.keep-head thead {
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+  .table-cards.keep-head thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    border: 0 !important;
+    background: transparent;
+    padding: 0;
+  }
+  .table-cards.keep-head thead th {
+    padding: 0.125rem 0 !important;
+  }
+  .table-wrap-cards {
+    overflow: visible !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+}
+/*
+ * Night mode for colours written as light ones (a pale amber note, a white chip, dark red text): unless the element sets
+ * its own dark: colour, tinted backgrounds become a faint glow of the same colour and dark text becomes light, so nothing
+ * stays white and every word can be read. The sign-in pages (.theme-light) keep their own look.
+*/
+.dark :is(.bg-red-50, .bg-red-100, [class*="bg-red-50/"], [class*="bg-red-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(63.7% 0.237 25.331) 16%, transparent);
+}
+.dark :is(.border-red-100, .border-red-200, .border-red-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(63.7% 0.237 25.331) 40%, transparent);
+}
+.dark :is(.text-red-700, .text-red-800, .text-red-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(80.8% 0.114 19.571);
+}
+.dark :is(.text-red-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(70.4% 0.191 22.216);
+}
+.dark :is(.bg-orange-50, .bg-orange-100, [class*="bg-orange-50/"], [class*="bg-orange-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(70.5% 0.213 47.604) 16%, transparent);
+}
+.dark :is(.border-orange-100, .border-orange-200, .border-orange-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(70.5% 0.213 47.604) 40%, transparent);
+}
+.dark :is(.text-orange-700, .text-orange-800, .text-orange-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(83.7% 0.128 66.29);
+}
+.dark :is(.text-orange-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(75% 0.183 55.934);
+}
+.dark :is(.bg-amber-50, .bg-amber-100, [class*="bg-amber-50/"], [class*="bg-amber-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(76.9% 0.188 70.08) 16%, transparent);
+}
+.dark :is(.border-amber-100, .border-amber-200, .border-amber-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(76.9% 0.188 70.08) 40%, transparent);
+}
+.dark :is(.text-amber-700, .text-amber-800, .text-amber-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(87.9% 0.169 91.605);
+}
+.dark :is(.text-amber-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(82.8% 0.189 84.429);
+}
+.dark :is(.bg-yellow-50, .bg-yellow-100, [class*="bg-yellow-50/"], [class*="bg-yellow-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(79.5% 0.184 86.047) 16%, transparent);
+}
+.dark :is(.border-yellow-100, .border-yellow-200, .border-yellow-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(79.5% 0.184 86.047) 40%, transparent);
+}
+.dark :is(.text-yellow-700, .text-yellow-800, .text-yellow-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(90.5% 0.182 98.111);
+}
+.dark :is(.text-yellow-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(85.2% 0.199 91.936);
+}
+.dark :is(.bg-lime-50, .bg-lime-100, [class*="bg-lime-50/"], [class*="bg-lime-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(76.8% 0.233 130.85) 16%, transparent);
+}
+.dark :is(.border-lime-100, .border-lime-200, .border-lime-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(76.8% 0.233 130.85) 40%, transparent);
+}
+.dark :is(.text-lime-700, .text-lime-800, .text-lime-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(89.7% 0.196 126.665);
+}
+.dark :is(.text-lime-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(84.1% 0.238 128.85);
+}
+.dark :is(.bg-green-50, .bg-green-100, [class*="bg-green-50/"], [class*="bg-green-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(72.3% 0.219 149.579) 16%, transparent);
+}
+.dark :is(.border-green-100, .border-green-200, .border-green-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(72.3% 0.219 149.579) 40%, transparent);
+}
+.dark :is(.text-green-700, .text-green-800, .text-green-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(87.1% 0.15 154.449);
+}
+.dark :is(.text-green-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(79.2% 0.209 151.711);
+}
+.dark :is(.bg-emerald-50, .bg-emerald-100, [class*="bg-emerald-50/"], [class*="bg-emerald-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(69.6% 0.17 162.48) 16%, transparent);
+}
+.dark :is(.border-emerald-100, .border-emerald-200, .border-emerald-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(69.6% 0.17 162.48) 40%, transparent);
+}
+.dark :is(.text-emerald-700, .text-emerald-800, .text-emerald-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(84.5% 0.143 164.978);
+}
+.dark :is(.text-emerald-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(76.5% 0.177 163.223);
+}
+.dark :is(.bg-teal-50, .bg-teal-100, [class*="bg-teal-50/"], [class*="bg-teal-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(70.4% 0.14 182.503) 16%, transparent);
+}
+.dark :is(.border-teal-100, .border-teal-200, .border-teal-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(70.4% 0.14 182.503) 40%, transparent);
+}
+.dark :is(.text-teal-700, .text-teal-800, .text-teal-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(85.5% 0.138 181.071);
+}
+.dark :is(.text-teal-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(77.7% 0.152 181.912);
+}
+.dark :is(.bg-cyan-50, .bg-cyan-100, [class*="bg-cyan-50/"], [class*="bg-cyan-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(71.5% 0.143 215.221) 16%, transparent);
+}
+.dark :is(.border-cyan-100, .border-cyan-200, .border-cyan-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(71.5% 0.143 215.221) 40%, transparent);
+}
+.dark :is(.text-cyan-700, .text-cyan-800, .text-cyan-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(86.5% 0.127 207.078);
+}
+.dark :is(.text-cyan-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(78.9% 0.154 211.53);
+}
+.dark :is(.bg-sky-50, .bg-sky-100, [class*="bg-sky-50/"], [class*="bg-sky-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(68.5% 0.169 237.323) 16%, transparent);
+}
+.dark :is(.border-sky-100, .border-sky-200, .border-sky-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(68.5% 0.169 237.323) 40%, transparent);
+}
+.dark :is(.text-sky-700, .text-sky-800, .text-sky-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(82.8% 0.111 230.318);
+}
+.dark :is(.text-sky-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(74.6% 0.16 232.661);
+}
+.dark :is(.bg-blue-50, .bg-blue-100, [class*="bg-blue-50/"], [class*="bg-blue-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(62.3% 0.214 259.815) 16%, transparent);
+}
+.dark :is(.border-blue-100, .border-blue-200, .border-blue-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(62.3% 0.214 259.815) 40%, transparent);
+}
+.dark :is(.text-blue-700, .text-blue-800, .text-blue-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(80.9% 0.105 251.813);
+}
+.dark :is(.text-blue-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(70.7% 0.165 254.624);
+}
+.dark :is(.bg-indigo-50, .bg-indigo-100, [class*="bg-indigo-50/"], [class*="bg-indigo-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(58.5% 0.233 277.117) 16%, transparent);
+}
+.dark :is(.border-indigo-100, .border-indigo-200, .border-indigo-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(58.5% 0.233 277.117) 40%, transparent);
+}
+.dark :is(.text-indigo-700, .text-indigo-800, .text-indigo-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(78.5% 0.115 274.713);
+}
+.dark :is(.text-indigo-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(67.3% 0.182 276.935);
+}
+.dark :is(.bg-violet-50, .bg-violet-100, [class*="bg-violet-50/"], [class*="bg-violet-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(60.6% 0.25 292.717) 16%, transparent);
+}
+.dark :is(.border-violet-100, .border-violet-200, .border-violet-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(60.6% 0.25 292.717) 40%, transparent);
+}
+.dark :is(.text-violet-700, .text-violet-800, .text-violet-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(81.1% 0.111 293.571);
+}
+.dark :is(.text-violet-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(70.2% 0.183 293.541);
+}
+.dark :is(.bg-purple-50, .bg-purple-100, [class*="bg-purple-50/"], [class*="bg-purple-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(62.7% 0.265 303.9) 16%, transparent);
+}
+.dark :is(.border-purple-100, .border-purple-200, .border-purple-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(62.7% 0.265 303.9) 40%, transparent);
+}
+.dark :is(.text-purple-700, .text-purple-800, .text-purple-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(82.7% 0.119 306.383);
+}
+.dark :is(.text-purple-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(71.4% 0.203 305.504);
+}
+.dark :is(.bg-fuchsia-50, .bg-fuchsia-100, [class*="bg-fuchsia-50/"], [class*="bg-fuchsia-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(66.7% 0.295 322.15) 16%, transparent);
+}
+.dark :is(.border-fuchsia-100, .border-fuchsia-200, .border-fuchsia-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(66.7% 0.295 322.15) 40%, transparent);
+}
+.dark :is(.text-fuchsia-700, .text-fuchsia-800, .text-fuchsia-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(83.3% 0.145 321.434);
+}
+.dark :is(.text-fuchsia-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(74% 0.238 322.16);
+}
+.dark :is(.bg-pink-50, .bg-pink-100, [class*="bg-pink-50/"], [class*="bg-pink-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(65.6% 0.241 354.308) 16%, transparent);
+}
+.dark :is(.border-pink-100, .border-pink-200, .border-pink-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(65.6% 0.241 354.308) 40%, transparent);
+}
+.dark :is(.text-pink-700, .text-pink-800, .text-pink-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(82.3% 0.12 346.018);
+}
+.dark :is(.text-pink-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(71.8% 0.202 349.761);
+}
+.dark :is(.bg-rose-50, .bg-rose-100, [class*="bg-rose-50/"], [class*="bg-rose-100/"]):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: color-mix(in oklab, oklch(64.5% 0.246 16.439) 16%, transparent);
+}
+.dark :is(.border-rose-100, .border-rose-200, .border-rose-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: color-mix(in oklab, oklch(64.5% 0.246 16.439) 40%, transparent);
+}
+.dark :is(.text-rose-700, .text-rose-800, .text-rose-900):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(81% 0.117 11.638);
+}
+.dark :is(.text-rose-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: oklch(71.2% 0.194 13.428);
+}
+.dark :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-gray-50, .bg-gray-100, .bg-zinc-50, .bg-zinc-100, .bg-neutral-50, .bg-neutral-100, .bg-stone-50, .bg-stone-100):not([class*="dark:bg-"]):not(.theme-light, .theme-light *) {
+  background-color: var(--card);
+}
+.dark :is(.text-slate-700, .text-slate-800, .text-slate-900, .text-gray-700, .text-gray-800, .text-gray-900, .text-zinc-700, .text-zinc-800, .text-zinc-900, .text-neutral-700, .text-neutral-800, .text-neutral-900, .text-stone-700, .text-stone-800, .text-stone-900, .text-black):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: var(--foreground);
+}
+.dark :is(.text-slate-600, .text-gray-600, .text-zinc-600, .text-neutral-600, .text-stone-600):not([class*="dark:text-"]):not(.theme-light, .theme-light *) {
+  color: var(--muted-foreground);
+}
+.dark :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-gray-100, .border-gray-200, .border-gray-300, .border-zinc-100, .border-zinc-200, .border-zinc-300, .border-neutral-100, .border-neutral-200, .border-neutral-300, .border-stone-100, .border-stone-200, .border-stone-300):not([class*="dark:border-"]):not(.theme-light, .theme-light *) {
+  border-color: var(--border);
 }

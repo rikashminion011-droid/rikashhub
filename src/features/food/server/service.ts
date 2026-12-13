@@ -224,13 +224,14 @@ export async function listFoodEntries(db: PrismaClient, userId: string, fromMont
     orderBy: [{ occurredAt: "asc" }, { createdAt: "asc" }],
   });
   const mapped = rows.map(toRow);
-  return { rows: mapped, totalPaise: mapped.reduce((s, r) => s + r.amountPaise, 0), count: mapped.length, months };
+  return { rows: mapped, totalPaise: mapped.reduce((s, r) => s + (isNilNotes(r.notes) ? 0 : r.amountPaise), 0), count: mapped.length, months };
 }
 
 /** What was spent on food between two days (inclusive, India time), and how many meals. */
 export async function getFoodTotal(db: PrismaClient, userId: string, from: string, to: string): Promise<{ totalPaise: number; count: number }> {
   const [a, b] = from <= to ? [from, to] : [to, from];
-  const sum = await db.foodEntry.aggregate({ where: { userId, deletedAt: null, occurredAt: rangeToInstants(a, b) }, _sum: { amount: true }, _count: { _all: true } });
+  // A Nil meal adds nothing, as on the Monthly Food Tracking table, even if an amount was once saved with it.
+  const sum = await db.foodEntry.aggregate({ where: { userId, deletedAt: null, occurredAt: rangeToInstants(a, b), NOT: { notes: { equals: "Nil", mode: "insensitive" } } }, _sum: { amount: true }, _count: { _all: true } });
   return { totalPaise: sum._sum.amount ? paiseOf(sum._sum.amount) : 0, count: sum._count._all };
 }
 

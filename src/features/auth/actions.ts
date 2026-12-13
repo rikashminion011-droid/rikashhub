@@ -2,7 +2,9 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { emailForLogin } from "@/features/users/server/admin";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getPrisma } from "@/lib/db/prisma";
 import { RateLimiter } from "@/lib/security/rate-limit";
 import { safeNextPath } from "@/lib/security/redirect";
 import { createClient } from "@/lib/supabase/server";
@@ -35,11 +37,24 @@ function waitMessage(seconds: number) {
 /** Validates on the server again: client-side validation is a convenience, never the guard. */
 export async function login(input: unknown, next?: string | null): Promise<ActionResult> {
   const parsed = loginSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Enter a valid email and password." };
-  const { email, password, remember } = parsed.data;
+  if (!parsed.success) return { ok: false, error: "Enter your email or User ID, and your password." };
+  const { password, remember } = parsed.data;
+  let email = parsed.data.email;
 
   const limit = loginLimiter.check(`login:${await clientIp()}:${email}`);
   if (!limit.allowed) return { ok: false, error: waitMessage(limit.retryAfterSeconds) };
+
+  // A User ID (no @) signs in with the account's email. An unknown ID gets the same answer as a wrong password.
+  if (!email.includes("@")) {
+    let found: string | null = null;
+    try {
+      found = await emailForLogin(getPrisma(), email);
+    } catch (error) {
+      console.error("[auth] could not look up the User ID", error);
+    }
+    if (!found) return { ok: false, error: "Incorrect email or password." };
+    email = found;
+  }
 
   // Without "Remember me" the auth cookies are written without an expiry (browser-session only).
   const supabase = await createClient({ sessionOnly: !remember });
@@ -64,7 +79,7 @@ export async function login(input: unknown, next?: string | null): Promise<Actio
     });
   }
 
-  redirect(safeNextPath(next));
+  redirect(safeNextPath(next, "/"));
 }
 
 export async function signup(input: unknown): Promise<ActionResult> {
@@ -98,7 +113,7 @@ export async function signup(input: unknown): Promise<ActionResult> {
   }
 
   // Email confirmation off: the account is signed in straight away.
-  if (data.session) redirect("/quick-pay");
+  if (data.session) redirect("/");
 
   // Email confirmation on. The same message is shown whether or not the address already exists.
   return {
@@ -152,7 +167,7 @@ export async function updatePassword(input: unknown): Promise<ActionResult> {
     return { ok: false, error: "We could not update your password. Please try again." };
   }
 
-  redirect("/quick-pay");
+  redirect("/");
 }
 
 export async function logout(): Promise<void> {

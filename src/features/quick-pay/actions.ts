@@ -1,5 +1,7 @@
 "use server";
 
+import { LIFE_SCHEMAS } from "@/features/life/settings-registry";
+import { saveTransactionTo } from "@/features/savings/server/service";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { readOthers, writeOthers } from "@/lib/others";
@@ -28,6 +30,7 @@ import {
   patchEntry,
   setOpeningBalance,
   updateEntry,
+  updateTransfer,
 } from "./server/entries";
 import { syncQuickEntryUnbilled } from "@/features/credit-portal/server/service";
 import { autoAllocateDebit } from "@/features/credit-history/server/service";
@@ -115,6 +118,8 @@ const entrySchema = z.object({
   shoppingPlatformId: id.nullable().optional(),
   /** For a Credit: the person who credited it (null or left out is Others). */
   creditedById: id.nullable().optional(),
+  /** The My Savings category it goes to (Save to). */
+  saveToGoalId: id.nullable().optional(),
   /** What was typed beside an Others choice. */
   others: z.object({ category: z.string().max(200).optional(), bank: z.string().max(200).optional(), creditedBy: z.string().max(200).optional() }).optional(),
   /** When editing: a new date (YYYY-MM-DD) and time (HH:mm) in India time. */
@@ -143,11 +148,20 @@ async function syncShopping(
   revalidatePath("/debt", "layout");
 }
 
+/** Save to: a Credit (adds) or Debit (takes away) given to a My Savings category counts for it alone. A failure here never loses the entry. */
+async function syncSavings(db: ReturnType<typeof getPrisma>, userId: string, transactionId: string, goalId: string | null) {
+  try {
+    if (await saveTransactionTo(db, userId, transactionId, goalId)) revalidatePath("/savings", "layout");
+  } catch (error) {
+    console.error("[savings] could not save the entry to the saving", error);
+  }
+}
+
 export async function saveEntryAction(raw: unknown): Promise<QuickPayResult<{ id: string; updated: boolean; duplicate: boolean; amountPaise: number }>> {
   try {
     const parsed = entrySchema.safeParse(raw);
     if (!parsed.success) return { ok: false, error: "That form could not be read. Reload the page and try again." };
-    const { requestId, entryId, date, time, creditAuto, ...input } = parsed.data;
+    const { requestId, entryId, date, time, creditAuto, saveToGoalId, ...input } = parsed.data;
 
     const checked = validateQuickPayInput(input);
     if (!checked.ok) {
@@ -176,6 +190,7 @@ export async function saveEntryAction(raw: unknown): Promise<QuickPayResult<{ id
       }
       await updateEntry(db, user.id, entryId, checked.value, occurredAt);
       await syncShopping(db, user.id, entryId, checked.value);
+      await syncSavings(db, user.id, entryId, saveToGoalId ?? null);
       refresh();
       return { ok: true, id: entryId, updated: true, duplicate: false, amountPaise: checked.value.amountPaise };
     }
@@ -191,6 +206,7 @@ export async function saveEntryAction(raw: unknown): Promise<QuickPayResult<{ id
     }
     const saved = await createEntry(db, user.id, requestId, checked.value, when);
     await syncShopping(db, user.id, saved.id, checked.value);
+    if (!saved.duplicate) await syncSavings(db, user.id, saved.id, saveToGoalId ?? null);
     // A new debit with no credit chosen goes to the default (or latest) credit source. A failure here never loses the entry.
     if (!saved.duplicate && checked.value.type === "DEBIT" && checked.value.creditIds.length === 0 && creditAuto !== false) {
       await autoAllocateDebit(db, user.id, saved.id).catch((error) => console.error("[credit-history] could not allocate the debit", error));
@@ -218,10 +234,11 @@ export async function deleteEntryAction(raw: unknown): Promise<QuickPayResult> {
 
 export async function getEntryAction(raw: unknown): Promise<QuickPayResult<{ entry: EntryDetails }>> {
   try {
-    const parsed = z.object({ id }).safeParse(raw);
+    // `transfers`: the Edit pop-up can open a self transfer too; Quick Entry asks without it.
+    const parsed = z.object({ id, transfers: z.boolean().optional() }).safeParse(raw);
     if (!parsed.success) return { ok: false, error: "That entry could not be found." };
     const user = await requireUser();
-    const entry = await getEntry(getPrisma(), user.id, parsed.data.id);
+    const entry = await getEntry(getPrisma(), user.id, parsed.data.id, { transfers: parsed.data.transfers ?? false });
     return entry ? { ok: true, entry } : { ok: false, error: "That entry no longer exists." };
   } catch (error) {
     return failure(error, "load entry");
@@ -339,14 +356,17 @@ export async function getGpayOptionsAction(): Promise<QuickPayResult<{ options: 
 
 // ───────────────────────── Self transfer and the period list ─────────────────────────
 
-const transferSchema = z.object({ requestId: id, fromId: id.nullable(), toId: id.nullable(), amount: z.string().max(20), reason: z.string().max(1000), date: z.string().max(10).optional(), time: z.string().max(5).optional() });
+const transferSchema = z.object({ requestId: id, entryId: id.optional(), fromId: id.nullable(), toId: id.nullable(), amount: z.string().max(20), reason: z.string().max(1000), date: z.string().max(10).optional(), time: z.string().max(5).optional() });
 
-/** Moves money from one bank to another. Both balances change and it shows once in Transaction History. */
+/**
+ * Moves money from one bank to another. Both balances change and it shows once in Transaction History.
+ * With `entryId` the saved entry is changed into (or stays) a self transfer instead: the Edit pop-up's Self Transfer choice.
+ */
 export async function saveTransferAction(raw: unknown): Promise<QuickPayResult<{ id: string; duplicate: boolean; amountPaise: number }>> {
   try {
     const parsed = transferSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, error: "That transfer could not be read. Reload the page and try again." };
-    const { requestId, date, time, ...input } = parsed.data;
+    const { requestId, entryId, date, time, ...input } = parsed.data;
     const checked = validateTransfer(input);
     if (!checked.ok) {
       const [first] = Object.values(checked.errors);
@@ -363,6 +383,17 @@ export async function saveTransferAction(raw: unknown): Promise<QuickPayResult<{
       if (occurredAt.getTime() > Date.now() + 5 * 60_000) return { ok: false, error: "The date and time cannot be in the future." };
     }
     const { user, db } = await context();
+    if (entryId) {
+      await updateTransfer(db, user.id, entryId, checked.value, occurredAt);
+      // A transfer is not saved to any My Savings category, and has no shopping record, payment or Unbilled row any more.
+      await syncSavings(db, user.id, entryId, null);
+      revalidatePath("/shopping", "layout");
+      revalidatePath("/credit-cards", "layout");
+      revalidatePath("/debt", "layout");
+      revalidatePath("/credit-history", "layout");
+      refresh();
+      return { ok: true, id: entryId, duplicate: false, amountPaise: checked.value.amountPaise };
+    }
     const saved = await createTransfer(db, user.id, requestId, checked.value, occurredAt);
     refresh();
     return { ok: true, id: saved.id, duplicate: saved.duplicate, amountPaise: checked.value.amountPaise };
@@ -583,6 +614,8 @@ export async function saveSettingsAction(raw: unknown): Promise<QuickPayResult<{
     const { user, db } = await context();
     const settings = await saveSettingsSection(db, user.id, section, checked.data, parsed.data.scope ?? "quick-entry");
     refresh();
+    // General (theme, logo, clock format, footer) and the category names of every page are read by the whole app.
+    if (section === "general" || section in LIFE_SCHEMAS) revalidatePath("/", "layout");
     return { ok: true, settings };
   } catch (error) {
     return failure(error, "save settings");
@@ -596,6 +629,7 @@ export async function resetSettingsAction(raw: unknown): Promise<QuickPayResult<
     const { user, db } = await context();
     const settings = await resetSettingsSection(db, user.id, parsed.data.section, parsed.data.scope ?? "quick-entry");
     refresh();
+    if (parsed.data.section === "general" || parsed.data.section in LIFE_SCHEMAS) revalidatePath("/", "layout");
     return { ok: true, settings };
   } catch (error) {
     return failure(error, "reset settings");

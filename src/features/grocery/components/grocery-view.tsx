@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { ChevronLeft, ChevronRight, Copy, CopyPlus, Loader2, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -173,7 +174,7 @@ export function GroceryView({ month, today, initialItems, settings, places, acti
           <Input aria-label="Search grocery items" placeholder="Search items, notes, places" value={query} onChange={(e) => setQuery(e.target.value)} className="h-9 pl-8 text-base sm:text-sm" />
         </div>
         {f.status ? (
-          <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectClass}>
+          <SearchSelect aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectClass}>
             <option value="">All statuses</option>
             <option value="kind:pending">Still to buy</option>
             <option value="kind:purchased">Purchased</option>
@@ -184,10 +185,10 @@ export function GroceryView({ month, today, initialItems, settings, places, acti
                   </option>
                 ))
               : null}
-          </select>
+          </SearchSelect>
         ) : null}
         {f.place ? (
-          <select aria-label="Filter by place of purchase" value={placeFilter} onChange={(e) => setPlaceFilter(e.target.value)} className={selectClass}>
+          <SearchSelect aria-label="Filter by place of purchase" value={placeFilter} onChange={(e) => setPlaceFilter(e.target.value)} className={selectClass}>
             <option value="">All places</option>
             {allPlaces.map((p) => (
               <option key={p} value={p}>
@@ -195,7 +196,7 @@ export function GroceryView({ month, today, initialItems, settings, places, acti
               </option>
             ))}
             <option value="__none">No place</option>
-          </select>
+          </SearchSelect>
         ) : null}
         <ChoiceControl label="Sort by" choices={(Object.keys(SORTS) as Sort[]).map((k) => ({ value: k, label: `Sort: ${SORTS[k]}` }))} value={sort} onChange={setSort} />
         <ChoiceControl label="Group by" choices={(Object.keys(GROUPS) as Group[]).map((k) => ({ value: k, label: k === "none" ? "No groups" : GROUPS[k] }))} value={group} onChange={setGroup} />
@@ -206,7 +207,7 @@ export function GroceryView({ month, today, initialItems, settings, places, acti
         <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 p-2 shadow-sm backdrop-blur" role="toolbar" aria-label="Selected items">
           <span className="px-1 text-sm font-medium">{chosen.length} selected</span>
           {f.status ? (
-            <select aria-label="Set the status of the selected items" value="" disabled={busy} onChange={(e) => e.target.value && void setStatus(chosen, e.target.value)} className={selectClass}>
+            <SearchSelect aria-label="Set the status of the selected items" value="" disabled={busy} onChange={(e) => e.target.value && void setStatus(chosen, e.target.value)} className={selectClass}>
               <option value="">Set status…</option>
               {settings.statuses
                 .filter((s) => s.enabled && (settings.statusControl === "dropdown" || s.kind !== "excluded"))
@@ -215,7 +216,7 @@ export function GroceryView({ month, today, initialItems, settings, places, acti
                     {s.name}
                   </option>
                 ))}
-            </select>
+            </SearchSelect>
           ) : null}
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void duplicate(chosen)}>
             <CopyPlus /> Duplicate
@@ -477,7 +478,7 @@ function CopyFromMonthDialog({ open, onOpenChange, month, settings, actions, onI
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Copy items to {monthName(month)}</DialogTitle>
           <DialogDescription>Choose a month and the items to copy. Copies start as {settings.statuses.find((s) => s.id === settings.defaultStatusId)?.name ?? "pending"}.</DialogDescription>

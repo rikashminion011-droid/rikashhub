@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, EyeOff, Pencil, Plus, Trash2, X } from "lucide-react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChoiceControl } from "@/components/shared/choice-control";
@@ -21,6 +21,7 @@ import { shiftMonth } from "@/lib/date-range";
 import { formatINR, paiseToDecimalString, parseAmountInput } from "@/lib/finance/money";
 import { cn } from "@/lib/utils";
 import type { ProfilesData } from "../actions";
+import { FoodProfileSwitcher } from "./profile-switcher";
 import { DEFAULT_CONFIG, monthSummary, type FoodProfile, type ProfileConfig, type ProfileEntry } from "../model";
 
 type Act = (raw: unknown) => Promise<LifeResult<{ data: ProfilesData }>>;
@@ -33,11 +34,20 @@ export interface ProfileActions {
   amount: Act;
 }
 
-export function ProfilesView({ today, initialMonth, initialProfileId, initial, actions }: { today: string; initialMonth: string; initialProfileId: string | null; initial: ProfilesData; actions: ProfileActions }) {
+/**
+ * A food profile inside Monthly Food Tracking (chosen with the profile dropdown): its month of meals, its own meal slots and
+ * totals. On a phone each day is a card; on a wide screen a table. "+ New profile" opens the form for a new one.
+ */
+export function ProfilesView({ today, initialMonth, initialProfileId, initial, actions, startNew = false, builtInName }: { today: string; initialMonth: string; initialProfileId: string | null; initial: ProfilesData; actions: ProfileActions; startNew?: boolean; builtInName?: string }) {
+  const router = useRouter();
   const [data, setData] = useState(initial);
-  const [profileId, setProfileId] = useState(initialProfileId);
+  const [profileId, setProfileIdState] = useState(initialProfileId);
+  const setProfileId = (id: string | null) => {
+    setProfileIdState(id);
+    router.replace(id ? `/food?profile=${id}` : "/food", { scroll: false });
+  };
   const [month, setMonth] = useState(initialMonth);
-  const [editing, setEditing] = useState<FoodProfile | "new" | null>(null);
+  const [editing, setEditing] = useState<FoodProfile | "new" | null>(startNew ? "new" : null);
   const [deleting, setDeleting] = useState<FoodProfile | null>(null);
   const [entry, setEntry] = useState<ProfileEntry | null>(null);
   const loaded = useRef(`${initialProfileId}|${initialMonth}`);
@@ -70,26 +80,19 @@ export function ProfilesView({ today, initialMonth, initialProfileId, initial, a
   return (
     <>
       <PageHeader
-        title="Food Profiles"
+        title="Monthly Food Tracking"
+        description={profile ? `${profile.name}: its own meals and totals.${profile.config.subscription.enabled ? " Paid by subscription." : ""}` : undefined}
         actions={
-          <Button onClick={() => setEditing("new")}>
-            <Plus /> New profile
-          </Button>
+          <>
+            <FoodProfileSwitcher profiles={visible} current={profileId} builtInName={builtInName} />
+            <Button variant="outline" onClick={() => setEditing("new")}>
+              <Plus /> <span className="hidden sm:inline">New profile</span>
+            </Button>
+          </>
         }
       />
-      <nav aria-label="Food profiles" className="mb-4 flex flex-wrap gap-1.5">
-        <Link href="/food" className="flex h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-muted">
-          Monthly Food Tracking
-        </Link>
-        {visible.map((p) => (
-          <button key={p.id} type="button" aria-pressed={p.id === profileId} onClick={() => setProfileId(p.id)} className={cn("h-9 rounded-lg border px-3 text-sm font-medium", p.id === profileId ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted", p.hidden && "opacity-60")}>
-            {p.name}
-            {p.config.subscription.enabled ? " · subscription" : ""}
-          </button>
-        ))}
-      </nav>
       {!profile ? (
-        <Empty>{data.profiles.length === 0 ? "No profiles yet. Make one for a hotel, office food or a tiffin subscription, with its own meals and prices." : "Choose a profile above."}</Empty>
+        <Empty>{data.profiles.length === 0 ? "No other profiles yet. Make one (Outside Food, a hotel, office food) with its own meals and prices." : "Choose a profile above."}</Empty>
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-1.5">
@@ -118,7 +121,42 @@ export function ProfilesView({ today, initialMonth, initialProfileId, initial, a
               <Stat label="Total" value={formatINR(summary.totalPaise)} hint={summary.perMealPaise !== null ? `${formatINR(summary.perMealPaise)} a meal` : undefined} />
             </div>
           ) : null}
-          <div className="overflow-x-auto rounded-2xl border bg-card">
+          {/* Phones: one card a day, its meals as buttons that wrap, so nothing scrolls sideways. */}
+          <ul className="space-y-2 md:hidden">
+            {days.map((d) => {
+              const list = data.entries.filter((e) => e.date === d);
+              return (
+                <li key={d} className={cn("rounded-xl border bg-card p-2.5", d === today && "border-primary/60")}>
+                  <div className="mb-1.5 flex items-center justify-between text-sm">
+                    <span className="font-semibold tabular-nums">
+                      {+d.slice(8, 10)} <span className="text-xs font-normal text-muted-foreground">{WEEKDAY_SHORT[weekdayOf(d)]}</span>
+                    </span>
+                    <span className="tabular-nums">{list.length ? formatINR(list.reduce((s, e) => s + e.amountPaise, 0)) : ""}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {meals.map((m) => {
+                      const e = list.find((x) => x.mealId === m.id);
+                      return (
+                        <span key={m.id} className="inline-flex items-center">
+                          <button type="button" disabled={d > today} aria-pressed={!!e} aria-label={`${m.name} on ${d}`} onClick={() => void run(actions.toggle, { date: d, mealId: m.id })} className={cn("h-9 rounded-lg border px-2.5 text-xs font-medium tabular-nums disabled:opacity-30", e ? "border-transparent text-white" : "hover:bg-muted")} style={e ? { backgroundColor: m.color } : undefined}>
+                            {m.name}
+                            {e ? ` · ${e.covered ? "sub" : formatINR(e.amountPaise)}` : ""}
+                          </button>
+                          {e ? (
+                            <button type="button" aria-label={`Change ${m.name} on ${d}`} onClick={() => setEntry(e)} className="rounded p-1 text-muted-foreground hover:text-foreground">
+                              <Pencil className="size-3.5" />
+                            </button>
+                          ) : null}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  {list.some((e) => e.notes) ? <p className="mt-1 truncate text-xs text-muted-foreground">{list.map((e) => e.notes).filter(Boolean).join(" · ")}</p> : null}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-2xl border bg-card md:block">
             <table className="w-full text-sm">
               <thead className="border-b">
                 <tr>
@@ -170,7 +208,11 @@ export function ProfilesView({ today, initialMonth, initialProfileId, initial, a
         </>
       )}
       {editing ? (
-        <ProfileDialog key={editing === "new" ? "new" : editing.id} profile={editing === "new" ? null : editing} today={today} onClose={() => setEditing(null)} onSave={async (input) => {
+        <ProfileDialog key={editing === "new" ? "new" : editing.id} profile={editing === "new" ? null : editing} today={today} onClose={() => {
+          setEditing(null);
+          // Closing a new profile that was never saved goes back to Monthly Subscription.
+          if (!profile) router.replace("/food");
+        }} onSave={async (input) => {
           const r = await actions.save({ editId: editing === "new" ? null : editing.id, profile: input, month });
           if (!r.ok) return r.error;
           setData(r.data);
@@ -186,7 +228,7 @@ export function ProfilesView({ today, initialMonth, initialProfileId, initial, a
         if (!err) setEntry(null);
         return err;
       }} /> : null}
-      <ConfirmDialog open={deleting !== null} onOpenChange={(o) => !o && setDeleting(null)} title={`Delete ${deleting?.name ?? "profile"}?`} description="The profile and all its meals are removed. Monthly Food Tracking is not changed." confirmLabel="Delete" onConfirm={async () => {
+      <ConfirmDialog open={deleting !== null} onOpenChange={(o) => !o && setDeleting(null)} title={`Delete ${deleting?.name ?? "profile"}?`} description="The profile and all its meals are removed. Monthly Subscription is not changed." confirmLabel="Delete" onConfirm={async () => {
         const err = await run(actions.remove, { targetId: deleting!.id }, "Profile deleted.");
         if (!err) setProfileId(null);
         return err;
@@ -201,7 +243,7 @@ function AmountDialog({ entry, onClose, onSave }: { entry: ProfileEntry; onClose
   const [error, setError] = useState<string | null>(null);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-xs">
+      <DialogContent className="sm:max-w-sm">
         <form className="space-y-3" onSubmit={async (e) => {
           e.preventDefault();
           const p = parseAmountInput(amount || "0");
@@ -241,7 +283,7 @@ function ProfileDialog({ profile, today, onClose, onSave }: { profile: FoodProfi
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <form className="space-y-4" onSubmit={async (e) => {
           e.preventDefault();
           const meals = config.meals.map((m) => ({ ...m, price: parseAmountInput(prices[m.id] || "0") ?? -1 }));

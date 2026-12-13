@@ -54,10 +54,10 @@ export function PeriodHeader({
 
   return (
     // A card holding the totals; on a wide screen the period control sits inside it, on a phone it sits centred just below.
-    <div className="space-y-3 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:space-y-0 sm:rounded-2xl sm:border sm:bg-muted/30 sm:p-4">
-      <div className="flex items-center gap-4 rounded-2xl border bg-muted/30 px-3 py-3 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0">
-        <span className="hidden size-12 shrink-0 items-center justify-center rounded-full bg-muted sm:flex" aria-hidden>
-          <Wallet className="size-5" />
+    <div className="space-y-1.5 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:space-y-0 sm:rounded-xl sm:border sm:bg-muted/30 sm:px-4 sm:py-2.5">
+      <div className="flex items-center gap-4 rounded-xl border bg-muted/30 px-3 py-1.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0">
+        <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-muted sm:flex" aria-hidden>
+          <Wallet className="size-4" />
         </span>
         {food ? (
           <div>
@@ -67,16 +67,16 @@ export function PeriodHeader({
             </p>
           </div>
         ) : (
-          <dl className="grid flex-1 grid-cols-2 text-center sm:flex sm:flex-none sm:gap-8 sm:text-left">
+          <dl className="grid flex-1 grid-cols-2 text-center sm:flex sm:flex-none sm:gap-6 sm:text-left">
             <div className={stat}>
-              <dt className="text-xs font-semibold text-muted-foreground">Total Debit</dt>
-              <dd className="text-lg font-bold tracking-tight text-red-600 tabular-nums sm:text-2xl" aria-live="polite">
+              <dt className="text-xs font-semibold text-muted-foreground max-sm:text-[11px]">Total Debit</dt>
+              <dd className="text-base font-bold tracking-tight text-red-600 tabular-nums sm:text-xl" aria-live="polite">
                 {money ? formatINR(money.debitPaise) : "…"}
               </dd>
             </div>
             <div className={stat}>
-              <dt className="text-xs font-semibold text-muted-foreground">Total Credit</dt>
-              <dd className="text-lg font-bold tracking-tight text-green-600 tabular-nums sm:text-2xl" aria-live="polite">
+              <dt className="text-xs font-semibold text-muted-foreground max-sm:text-[11px]">Total Credit</dt>
+              <dd className="text-base font-bold tracking-tight text-green-600 tabular-nums sm:text-xl" aria-live="polite">
                 {money ? formatINR(money.creditPaise) : "…"}
               </dd>
             </div>

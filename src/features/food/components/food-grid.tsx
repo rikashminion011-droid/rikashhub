@@ -24,7 +24,7 @@ import { MAX_NOTES_LENGTH, MEALS, MEAL_LABEL, NIL_NOTES, type Meal } from "../pr
  * Date | Tiffin | Lunch | Dinner | Total. Each meal shows what was had with its amount under it. A meal that was not eaten
  * shows a bold Nil. Each entry can be edited or deleted from its three-dot menu. Only the date is shown, not the time.
  */
-export function FoodGrid({ days, totalPaise, actions }: { days: GridDay[]; totalPaise: number; actions: FoodGridActions }) {
+export function FoodGrid({ days, totalPaise, actions, nilLabel = "Nil" }: { days: GridDay[]; totalPaise: number; actions: FoodGridActions; /** Your word for a meal not eaten (Settings › Food). */ nilLabel?: string }) {
   const router = useRouter();
   const [editing, setEditing] = useState<GridEntry | null>(null);
   const [deleting, setDeleting] = useState<GridEntry | null>(null);
@@ -37,8 +37,8 @@ export function FoodGrid({ days, totalPaise, actions }: { days: GridDay[]; total
   const options = useMemo(() => {
     const out = { TIFFIN: new Set<string>(), LUNCH: new Set<string>(), DINNER: new Set<string>() } as Record<Meal, Set<string>>;
     for (const d of days) for (const m of MEALS) for (const e of d.cells[m]) out[m].add(e.notes);
-    return Object.fromEntries(MEALS.map((m) => [m, [...out[m]].sort((a, b) => a.localeCompare(b)).map((v) => ({ value: v, label: v }))])) as Record<Meal, { value: string; label: string }[]>;
-  }, [days]);
+    return Object.fromEntries(MEALS.map((m) => [m, [...out[m]].sort((a, b) => a.localeCompare(b)).map((v) => ({ value: v, label: v === "Nil" ? nilLabel : v }))])) as Record<Meal, { value: string; label: string }[]>;
+  }, [days, nilLabel]);
 
   const shownDays = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -47,10 +47,10 @@ export function FoodGrid({ days, totalPaise, actions }: { days: GridDay[]; total
       if (range.to && d.date > range.to) return false;
       for (const m of MEALS) if (picked[m].length > 0 && !d.cells[m].some((e) => picked[m].includes(e.notes))) return false;
       if (!needle) return true;
-      const text = [formatLongDate(d.date), d.date, ...MEALS.flatMap((m) => d.cells[m].map((e) => e.notes))].join(" ").toLowerCase();
+      const text = [formatLongDate(d.date), d.date, ...MEALS.flatMap((m) => d.cells[m].map((e) => (e.nil ? nilLabel : e.notes)))].join(" ").toLowerCase();
       return text.includes(needle);
     });
-  }, [days, q, range, picked]);
+  }, [days, q, range, picked, nilLabel]);
   const shownTotal = shownDays.reduce((s, d) => s + d.totalPaise, 0);
   const narrowed = q.trim() !== "" || range.from !== "" || range.to !== "" || MEALS.some((m) => picked[m].length > 0);
 
@@ -85,7 +85,38 @@ export function FoodGrid({ days, totalPaise, actions }: { days: GridDay[]; total
           </>
         ) : null}
       </div>
-      <div className="overflow-x-auto rounded-xl border bg-card">
+      {/* Phones: one card a day with its Tiffin, Lunch and Dinner and the day's total, instead of the wide table. */}
+      <div className="space-y-3 md:hidden">
+        {shownDays.length === 0 ? <p className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">Nothing matches the search and filters.</p> : null}
+        <ul className="space-y-3" aria-label="Meals by day">
+          {shownDays.map((day) => (
+            <li key={day.date} className="overflow-hidden rounded-xl border bg-card">
+              <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
+                <p className="font-medium">{formatLongDate(day.date)}</p>
+                <p className="font-semibold tabular-nums" aria-label={`Total for the day ${formatRupeesPlain(day.totalPaise)}`}>
+                  {formatRupeesPlain(day.totalPaise)}
+                </p>
+              </div>
+              <dl className="divide-y">
+                {MEALS.map((meal) => (
+                  <div key={meal} className="grid grid-cols-[4.5rem_1fr] gap-2 px-3 py-2 text-sm">
+                    <dt className="pt-0.5 text-xs font-medium text-muted-foreground">{MEAL_LABEL[meal]}</dt>
+                    <dd className="min-w-0">
+                      <MealEntries entries={day.cells[meal]} nilLabel={nilLabel} onEdit={setEditing} onDelete={setDeleting} inline />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-center justify-between rounded-xl border bg-muted/30 px-3 py-2.5 font-semibold">
+          <span>Total</span>
+          <span className="tabular-nums">{formatRupeesPlain(narrowed ? shownTotal : totalPaise)}</span>
+        </div>
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
         <table className="w-full min-w-[44rem] text-sm">
           <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
             <tr>
@@ -117,33 +148,7 @@ export function FoodGrid({ days, totalPaise, actions }: { days: GridDay[]; total
                 <td className="px-3 py-2.5 font-medium whitespace-nowrap">{formatLongDate(day.date)}</td>
                 {MEALS.map((meal) => (
                   <td key={meal} className="px-3 py-2">
-                    {day.cells[meal].length === 0 ? (
-                      <span className="text-muted-foreground">—</span>
-                    ) : (
-                      <ul className="space-y-1.5">
-                        {day.cells[meal].map((entry) => (
-                          <li key={entry.id} className="flex items-start justify-between gap-1">
-                            <div className="min-w-0">
-                              <p className={cn("break-words", entry.nil && "text-base font-extrabold text-black")}>{entry.notes}</p>
-                              {entry.nil ? null : <p className="text-xs text-muted-foreground tabular-nums">{formatRupeesPlain(entry.amountPaise)}</p>}
-                            </div>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${entry.notes}`} className="-my-1 size-7 shrink-0 text-muted-foreground" />}>
-                                <MoreVertical />
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-36">
-                                <DropdownMenuItem onClick={() => setEditing(entry)}>
-                                  <Pencil /> Edit
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => setDeleting(entry)} className="text-destructive focus:text-destructive">
-                                  <Trash2 /> Delete
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                    <MealEntries entries={day.cells[meal]} nilLabel={nilLabel} onEdit={setEditing} onDelete={setDeleting} />
                   </td>
                 ))}
                 <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums">{formatRupeesPlain(day.totalPaise)}</td>
@@ -161,7 +166,7 @@ export function FoodGrid({ days, totalPaise, actions }: { days: GridDay[]; total
         </table>
       </div>
 
-      <EditDialog entry={editing} onClose={() => setEditing(null)} updateEntry={actions.updateEntry} onSaved={() => router.refresh()} />
+      <EditDialog entry={editing} nilLabel={nilLabel} onClose={() => setEditing(null)} updateEntry={actions.updateEntry} onSaved={() => router.refresh()} />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -181,15 +186,49 @@ export function FoodGrid({ days, totalPaise, actions }: { days: GridDay[]; total
   );
 }
 
-function EditDialog({ entry, onClose, updateEntry, onSaved }: { entry: GridEntry | null; onClose: () => void; updateEntry: FoodGridActions["updateEntry"]; onSaved: () => void }) {
+/** One meal's entries: what was had with its amount, a bold Nil for a meal not eaten, and an Edit / Delete menu on each. */
+function MealEntries({ entries, nilLabel, onEdit, onDelete, inline }: { entries: GridEntry[]; nilLabel: string; onEdit: (e: GridEntry) => void; onDelete: (e: GridEntry) => void; inline?: boolean }) {
+  if (entries.length === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <ul className={inline ? "space-y-1" : "space-y-1.5"}>
+      {entries.map((entry) => (
+        <li key={entry.id} className="flex items-start justify-between gap-1">
+          <div className={cn("min-w-0", inline && "flex flex-1 items-baseline justify-between gap-2")}>
+            <p className={cn("break-words", entry.nil && "text-base font-extrabold text-foreground")} title={entry.auto ? "Nil by default (Settings › Food)" : undefined}>
+              {entry.nil ? nilLabel : entry.notes}
+            </p>
+            {entry.nil ? null : <p className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatRupeesPlain(entry.amountPaise)}</p>}
+          </div>
+          {entry.auto ? null : (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${entry.nil ? nilLabel : entry.notes}`} className="-my-1 size-7 shrink-0 text-muted-foreground" />}>
+              <MoreVertical />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-36">
+              <DropdownMenuItem onClick={() => onEdit(entry)}>
+                <Pencil /> Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onDelete(entry)} className="text-destructive focus:text-destructive">
+                <Trash2 /> Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function EditDialog({ entry, nilLabel, onClose, updateEntry, onSaved }: { entry: GridEntry | null; nilLabel: string; onClose: () => void; updateEntry: FoodGridActions["updateEntry"]; onSaved: () => void }) {
   return (
     <Dialog open={entry !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">{entry ? <EditBody key={entry.id} entry={entry} onClose={onClose} updateEntry={updateEntry} onSaved={onSaved} /> : null}</DialogContent>
+      <DialogContent className="sm:max-w-md">{entry ? <EditBody key={entry.id} entry={entry} nilLabel={nilLabel} onClose={onClose} updateEntry={updateEntry} onSaved={onSaved} /> : null}</DialogContent>
     </Dialog>
   );
 }
 
-function EditBody({ entry, onClose, updateEntry, onSaved }: { entry: GridEntry; onClose: () => void; updateEntry: FoodGridActions["updateEntry"]; onSaved: () => void }) {
+function EditBody({ entry, nilLabel, onClose, updateEntry, onSaved }: { entry: GridEntry; nilLabel: string; onClose: () => void; updateEntry: FoodGridActions["updateEntry"]; onSaved: () => void }) {
   const [meal, setMeal] = useState<Meal>(entry.meal);
   const [nil, setNil] = useState(entry.nil);
   const [notes, setNotes] = useState(entry.nil ? "" : entry.notes);
@@ -231,13 +270,13 @@ function EditBody({ entry, onClose, updateEntry, onSaved }: { entry: GridEntry; 
           <ChoiceControl label="Meal" choices={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))} value={meal} onChange={(m) => setMeal(m)} />
         </div>
         <label className="flex h-10 cursor-pointer items-center gap-2 text-sm font-semibold">
-          <Checkbox checked={nil} onCheckedChange={(next) => setNil(next === true)} aria-label="Nil: no meal was eaten" />
-          Nil
+          <Checkbox checked={nil} onCheckedChange={(next) => setNil(next === true)} aria-label={`${nilLabel}: no meal was eaten`} />
+          {nilLabel}
         </label>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="fe-notes">Notes</Label>
-        <Input id="fe-notes" maxLength={MAX_NOTES_LENGTH} disabled={nil} value={nil ? NIL_NOTES : notes} onChange={(e) => setNotes(e.target.value)} className="h-10 text-base sm:text-sm" />
+        <Input id="fe-notes" maxLength={MAX_NOTES_LENGTH} disabled={nil} value={nil ? nilLabel : notes} onChange={(e) => setNotes(e.target.value)} className="h-10 text-base sm:text-sm" />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="fe-amount">Amount (leave empty to use your prices)</Label>

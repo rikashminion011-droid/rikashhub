@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { SortableList } from "@/components/shared/sortable-list";
@@ -98,14 +99,14 @@ export function GrocerySettingsSection({ settings, actions, onSaved }: { setting
         </form>
         <label className="flex items-center gap-2 text-sm">
           Default unit
-          <select value={draft.defaultUnitId ?? ""} onChange={(e) => setDraft({ ...draft, defaultUnitId: e.target.value || null })} className={selectClass}>
+          <SearchSelect value={draft.defaultUnitId ?? ""} onChange={(e) => setDraft({ ...draft, defaultUnitId: e.target.value || null })} className={selectClass}>
             <option value="">None</option>
             {draft.units.filter((u) => u.enabled).map((u) => (
               <option key={u.id} value={u.id}>
                 {u.name}
               </option>
             ))}
-          </select>
+          </SearchSelect>
         </label>
       </div>
 
@@ -122,13 +123,13 @@ export function GrocerySettingsSection({ settings, actions, onSaved }: { setting
                   <Checkbox aria-label={`${s.name} is offered`} checked={s.enabled} onCheckedChange={(v) => setDraft({ ...draft, statuses: draft.statuses.map((x) => (x.id === s.id ? { ...x, enabled: v === true } : x)) })} />
                   <input type="color" aria-label={`Colour of ${s.name}`} value={s.color} onChange={(e) => setDraft({ ...draft, statuses: draft.statuses.map((x) => (x.id === s.id ? { ...x, color: e.target.value } : x)) })} className="size-8 cursor-pointer rounded border-0 bg-transparent" />
                   <Input aria-label={`Name of the status ${s.name}`} value={s.name} onChange={(e) => setDraft({ ...draft, statuses: draft.statuses.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)) })} className="h-8 w-44 text-base sm:text-sm" />
-                  <select aria-label={`How ${s.name} counts`} value={s.kind} onChange={(e) => setDraft({ ...draft, statuses: draft.statuses.map((x) => (x.id === s.id ? { ...x, kind: e.target.value as (typeof STATUS_KINDS)[number] } : x)) })} className={selectClass}>
+                  <SearchSelect aria-label={`How ${s.name} counts`} value={s.kind} onChange={(e) => setDraft({ ...draft, statuses: draft.statuses.map((x) => (x.id === s.id ? { ...x, kind: e.target.value as (typeof STATUS_KINDS)[number] } : x)) })} className={selectClass}>
                     {STATUS_KINDS.map((k) => (
                       <option key={k} value={k}>
                         {STATUS_KIND_LABEL[k]}
                       </option>
                     ))}
-                  </select>
+                  </SearchSelect>
                   {!savedStatusIds.has(s.id) ? (
                     <Button type="button" size="icon-sm" variant="ghost" aria-label={`Remove ${s.name}`} onClick={() => setDraft({ ...draft, statuses: draft.statuses.filter((x) => x.id !== s.id) })}>
                       <X />
@@ -155,13 +156,13 @@ export function GrocerySettingsSection({ settings, actions, onSaved }: { setting
         ) : null}
         <label className="flex items-center gap-2 text-sm">
           Default status
-          <select value={draft.defaultStatusId} onChange={(e) => setDraft({ ...draft, defaultStatusId: e.target.value })} className={selectClass}>
+          <SearchSelect value={draft.defaultStatusId} onChange={(e) => setDraft({ ...draft, defaultStatusId: e.target.value })} className={selectClass}>
             {draft.statuses.filter((s) => s.enabled && (draft.statusControl === "dropdown" || s.kind !== "purchased")).map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>
             ))}
-          </select>
+          </SearchSelect>
         </label>
       </div>
 

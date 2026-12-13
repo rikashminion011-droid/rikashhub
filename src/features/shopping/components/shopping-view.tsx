@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -92,7 +93,7 @@ export function ShoppingView({
         <label htmlFor="platform" className="sr-only">
           Shopping platform
         </label>
-        <select
+        <SearchSelect
           id="platform"
           value={active?.id ?? ""}
           onChange={(e) => (e.target.value === "__new" ? setAdding(true) : go({ platform: e.target.value }))}
@@ -105,7 +106,7 @@ export function ShoppingView({
             </option>
           ))}
           <option value="__new">+ New Shopping Platform</option>
-        </select>
+        </SearchSelect>
         {active ? (
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Manage this platform" />}>

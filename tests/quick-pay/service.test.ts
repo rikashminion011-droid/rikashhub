@@ -540,14 +540,27 @@ describe("self transfer", () => {
     await expect(createTransfer(db, ME.id, rid(), { ...input, toId: bank(theirs, "HDFC") })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("deleting a transfer puts both balances back, and it cannot be opened or edited like a payment", async () => {
+  it("deleting a transfer puts both balances back, and only the Edit pop-up opens it", async () => {
     const o = await options();
     const from = bank(o, "GPay → Canara");
     const to = bank(o, "HDFC");
     const [a, b] = [await currentOf(from), await currentOf(to)];
     const saved = await createTransfer(db, ME.id, rid(), { fromId: from, toId: to, amountPaise: 5000, reason: "" });
     expect(await getEntry(db, ME.id, saved.id)).toBeNull();
-    await expect(updateEntry(db, ME.id, saved.id, entry({ accountId: from }))).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await getEntry(db, ME.id, saved.id, { transfers: true })).toMatchObject({ transfer: { fromId: from, toId: to } });
+    await deleteEntry(db, ME.id, saved.id);
+    expect([await currentOf(from), await currentOf(to)]).toEqual([a, b]);
+  });
+
+  it("turns a transfer back into a Debit from Edit, so only the first bank goes down", async () => {
+    const o = await options();
+    const from = bank(o, "GPay → Canara");
+    const to = bank(o, "HDFC");
+    const [a, b] = [await currentOf(from), await currentOf(to)];
+    const saved = await createTransfer(db, ME.id, rid(), { fromId: from, toId: to, amountPaise: 5000, reason: "" });
+    await updateEntry(db, ME.id, saved.id, entry({ accountId: from, amountPaise: 5000 }));
+    expect([await currentOf(from), await currentOf(to)]).toEqual([a - 50, b]);
+    expect((await getEntry(db, ME.id, saved.id))!.transfer ?? null).toBeNull();
     await deleteEntry(db, ME.id, saved.id);
     expect([await currentOf(from), await currentOf(to)]).toEqual([a, b]);
   });

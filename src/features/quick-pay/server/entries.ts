@@ -174,7 +174,8 @@ export async function createEntry(
 /** Changes a saved entry. Its date and time stay as they were unless `occurredAt` is given. Balances of the old and new bank are recalculated. */
 export async function updateEntry(db: PrismaClient, userId: string, id: string, entry: ValidQuickPay, occurredAt?: Date): Promise<void> {
   await db.$transaction(async (tx) => {
-    const existing = await tx.transaction.findFirst({ where: { id, userId, quickPay: true, deletedAt: null, type: { not: "TRANSFER" } } });
+    // A self transfer can be turned back into a Debit or Credit from the Edit pop-up, so it is found here too.
+    const existing = await tx.transaction.findFirst({ where: { id, userId, quickPay: true, deletedAt: null } });
     if (!existing) throw new ExpenseError("That entry no longer exists.", "NOT_FOUND");
 
     await resolveBanks(tx, userId, [entry.accountId]);
@@ -196,8 +197,56 @@ export async function updateEntry(db: PrismaClient, userId: string, id: string, 
     await writeSplits(tx, userId, id, entry.amountPaise, entry.splitKind ? { kind: entry.splitKind, shares: entry.shares } : null);
     await writeCreditLinks(tx, userId, id, entry.type === "DEBIT" ? entry.creditIds : []);
 
-    await recomputeBalances(tx, userId, [existing.accountId ?? existing.toAccountId ?? entry.accountId, entry.accountId]);
+    // Every bank it touched before (both, when it was a self transfer) and the bank it uses now.
+    await recomputeBalances(tx, userId, [existing.accountId, existing.toAccountId, entry.accountId].filter((x): x is string => x !== null));
     await tx.auditLog.create({ data: { userId, action: "quickpay.update", entity: "transaction", entityId: id, after: { type: entry.type, amountPaise: entry.amountPaise, accountId: entry.accountId } } });
+  });
+}
+
+/**
+ * Turns a saved entry into a self transfer, or changes a saved transfer: the money leaves `fromId` and arrives in `toId`.
+ * A transfer is neither a Debit nor a Credit, so what only those have goes: category, splits, credits added, the shopping
+ * record, the Credited By payment and the credit-portal Unbilled row. Every bank it touched before and after is recalculated.
+ */
+export async function updateTransfer(
+  db: PrismaClient,
+  userId: string,
+  id: string,
+  input: { fromId: string; toId: string; amountPaise: number; reason: string },
+  occurredAt?: Date,
+): Promise<void> {
+  if (input.fromId === input.toId) throw new ExpenseError("Choose two different banks.");
+  await db.$transaction(async (tx) => {
+    const existing = await tx.transaction.findFirst({ where: { id, userId, quickPay: true, deletedAt: null } });
+    if (!existing) throw new ExpenseError("That entry no longer exists.", "NOT_FOUND");
+
+    await resolveBanks(tx, userId, [input.fromId, input.toId]);
+    await tx.transactionSplit.deleteMany({ where: { transactionId: id, userId } });
+    await tx.transactionCreditLink.deleteMany({ where: { userId, OR: [{ debitId: id }, { creditId: id }] } });
+    await tx.transaction.update({
+      where: { id },
+      data: {
+        type: "TRANSFER",
+        accountId: input.fromId,
+        toAccountId: input.toId,
+        amount: paiseToDecimalString(input.amountPaise),
+        description: input.reason || null,
+        categoryId: null,
+        notes: null,
+        isSplit: false,
+        splitKind: null,
+        ...(occurredAt ? { occurredAt, date: parseISODate(istDateOf(occurredAt)) } : {}),
+      },
+    });
+    const now = new Date();
+    await tx.shoppingPurchase.updateMany({ where: { userId, transactionId: id, deletedAt: null }, data: { deletedAt: now } });
+    await tx.splitPayment.updateMany({ where: { userId, transactionId: id, deletedAt: null }, data: { deletedAt: now } });
+    await tx.creditPortalEntry.updateMany({ where: { userId, transactionId: id, deletedAt: null }, data: { deletedAt: now, reconciledStatementId: null } });
+
+    await recomputeBalances(tx, userId, [existing.accountId, existing.toAccountId, input.fromId, input.toId].filter((x): x is string => x !== null));
+    await tx.auditLog.create({
+      data: { userId, action: "quickpay.update", entity: "transaction", entityId: id, after: { type: "TRANSFER", amountPaise: input.amountPaise, fromId: input.fromId, toId: input.toId } },
+    });
   });
 }
 
@@ -368,12 +417,32 @@ export async function createBulk(
 
 // ───────────────────────── Reading ─────────────────────────
 
-export async function getEntry(db: PrismaClient, userId: string, id: string): Promise<EntryDetails | null> {
+/** One saved entry. A self transfer is only returned when `transfers` is set (the Edit pop-up can show one; Quick Entry cannot). */
+export async function getEntry(db: PrismaClient, userId: string, id: string, { transfers = false }: { transfers?: boolean } = {}): Promise<EntryDetails | null> {
   const row = await db.transaction.findFirst({
-    where: { id, userId, quickPay: true, deletedAt: null, type: { not: "TRANSFER" } },
+    where: { id, userId, quickPay: true, deletedAt: null, ...(transfers ? {} : { type: { not: "TRANSFER" as const } }) },
     include: { splits: { include: { party: { select: { name: true, nameKey: true } } }, orderBy: { createdAt: "asc" } }, creditLinksAsDebit: { select: { creditId: true } } },
   });
   if (!row || !row.occurredAt) return null;
+  if (row.type === "TRANSFER") {
+    if (!row.accountId || !row.toAccountId) return null;
+    return {
+      id: row.id,
+      type: "DEBIT",
+      amountPaise: paiseOf(row.amount),
+      reason: row.description ?? "",
+      accountId: row.accountId,
+      categoryId: null,
+      splitKind: null,
+      shares: [],
+      creditIds: [],
+      shoppingPlatformId: null,
+      creditedById: null,
+      saveToGoalId: null,
+      transfer: { fromId: row.accountId, toId: row.toAccountId },
+      occurredAt: row.occurredAt.toISOString(),
+    };
+  }
   const shares = sharesOf(row.splits, paiseOf(row.amount));
   return {
     id: row.id,
@@ -387,6 +456,7 @@ export async function getEntry(db: PrismaClient, userId: string, id: string): Pr
     creditIds: row.creditLinksAsDebit.map((l) => l.creditId),
     shoppingPlatformId: await platformOfEntry(db, userId, row.id),
     creditedById: await creditedByOf(db, userId, row.id),
+    saveToGoalId: (await db.savingsGoalEntry.findFirst({ where: { userId, transactionId: row.id, kind: "ASSIGN", deletedAt: null, goal: { deletedAt: null } }, select: { goalId: true } }))?.goalId ?? null,
     others: readOthers(row.notes),
     occurredAt: row.occurredAt.toISOString(),
   };

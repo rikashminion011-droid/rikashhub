@@ -43,14 +43,15 @@ export function LoginForm() {
         <LoginNotice />
       </Suspense>
 
-      <Field id="email" label="Email or Username" error={errors.email?.message} hideLabel>
+      <Field id="email" label="Email or User ID" error={errors.email?.message} hideLabel>
         <AuthInput
           id="email"
-          type="email"
+          type="text"
           icon={Mail}
-          autoComplete="email"
-          inputMode="email"
-          placeholder="Email or Username"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="Email or User ID"
           aria-invalid={!!errors.email}
           aria-describedby={errors.email ? "email-message" : undefined}
           {...register("email")}

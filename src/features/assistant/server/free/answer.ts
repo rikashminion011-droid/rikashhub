@@ -58,8 +58,10 @@ const STARTERS = ["How much did I spend this month?", "Food last month", "How di
 const PERIODS = ["This month", "Last month", "Last 7 days", "This year", "Custom dates"];
 const SLEEP_PERIODS = ["Last night", "Last 7 nights", "This month", "Last month", "Custom dates"];
 const FILE_TYPES = ["Excel", "PDF", "CSV", "Just show it here"];
-const REPORT_KINDS = ["Spending report", "All transactions report", "Food report", "Shopping report", "Sleep report", "Dues and debts report"];
-const TOPIC_NAMES: Record<Topic, string> = { spending: "spending", transactions: "payments", food: "food", shopping: "shopping", dues: "dues and debts", sleep: "sleep", savings: "savings goals", tasks: "tasks" };
+const REPORT_KINDS = ["Spending report", "All transactions report", "Food report", "Shopping report", "Credit cards report", "Sleep report", "Dues and debts report"];
+const TOPIC_NAMES: Record<Topic, string> = { spending: "spending", transactions: "payments", food: "food", shopping: "shopping", cards: "credit cards", dues: "dues and debts", sleep: "sleep", savings: "savings goals", tasks: "tasks" };
+/** Other periods to offer after an answer that used a default one. */
+const OTHER_PERIODS = (topic: Topic) => (topic === "sleep" ? ["Last 7 nights", "This month"] : ["Last month", "This year"]);
 
 const reply = (text: string, choices: string[] = []): FreeReply => ({ reply: text, files: [], choices });
 
@@ -80,6 +82,24 @@ function gather(messages: FreeInput["messages"], today: string): Question {
     q = combine(before, q);
     i -= 2;
   }
+  return followUp(messages, i, q, today);
+}
+
+/**
+ * A short follow-up to an answer keeps what it doesn't change: "and last month?" after a spending answer is spending
+ * last month; "what about food?" after "spending this month" is food this month.
+ */
+function followUp(messages: FreeInput["messages"], i: number, q: Question, today: string): Question {
+  if (i < 2 || messages[i - 1]!.role !== "assistant" || askedBack(messages[i - 1]!.content) || messages[i - 2]!.role !== "user") return q;
+  if (q.greeting || q.thanks || q.help || q.howto) return q;
+  const short = q.raw.split(" ").length <= 6 || /^(and|what about|how about|same for|also|then|ok and|now)\b/.test(q.raw);
+  if (!short) return q;
+  const before = readQuestion(messages[i - 2]!.content, today);
+  if (!before.topic) return q;
+  if (!q.topic && (q.period || q.focus || q.report || q.format || q.type)) {
+    return { ...combine(before, q), report: Boolean(q.report || q.format), format: q.format, inline: q.inline };
+  }
+  if (q.topic && !q.period && before.period) return { ...q, period: before.period };
   return q;
 }
 
@@ -101,7 +121,7 @@ export async function answerFree(input: FreeInput): Promise<FreeReply> {
   if (q.thanks && !q.topic && !q.period && !q.report) return reply("You're welcome! Ask me anything else about your records.", STARTERS.slice(0, 3));
   if ((q.greeting || q.help) && !q.topic && !q.report && !q.howto) {
     return reply(
-      "Hi! I can answer from your own records and help with the app's pages.\n- **Money:** spending, income, categories, banks, biggest expenses, any payment\n- **Food, shopping, dues and debts, sleep, savings goals, tasks**\n- **Reports** as Excel, PDF, CSV, HTML (opens in Word), Markdown, JSON or text\n- **How-to:** ask how to do something, like adding a bulk transaction\nAdd a period like \"this month\" or \"last week\"; if something is missing I'll ask.",
+      "Hi! I can answer from your own records and help with the app's pages.\n- **Money:** spending, income, categories, banks, biggest expenses, any payment\n- **Food, shopping, credit cards, dues and debts, sleep, savings goals, tasks**\n- **Reports** as Excel, PDF, CSV, HTML (opens in Word), Markdown, JSON or text\n- **How-to:** ask how to do something, like adding a bulk transaction\nAdd a period like \"this month\" or \"last week\"; if something is missing I'll ask.",
       STARTERS,
     );
   }
@@ -115,8 +135,8 @@ export async function answerFree(input: FreeInput): Promise<FreeReply> {
   // Category and bank names the user has set up ("petrol", "Canara").
   if (!q.topic || q.topic === "spending" || q.topic === "transactions") {
     const names = await input.names();
-    q.category = findName(names.categories, q.raw);
-    q.bank = q.category ? undefined : findName(names.banks, q.raw);
+    q.category = findName(names.categories, q.raw) ?? findName(names.categories, q.said ?? "");
+    q.bank = q.category ? undefined : (findName(names.banks, q.raw) ?? findName(names.banks, q.said ?? ""));
     const named = (q.category ?? q.bank)?.toLowerCase();
     if (named && q.text && (named.includes(q.text) || q.text.includes(named))) q.text = undefined;
     if ((q.category || q.bank) && !q.topic) q.topic = "spending";
@@ -129,15 +149,22 @@ export async function answerFree(input: FreeInput): Promise<FreeReply> {
     const guide = guideAnswer(q.raw);
     if (guide) return reply(guide);
     return reply(
-      "I'm not sure what you're asking.\nAsk about spending, payments, food, shopping, dues and debts, sleep, savings goals or tasks, with a period like \"this month\", or ask how to do something in the app.",
+      "I'm not sure what you're asking.\nAsk about spending, payments, food, shopping, credit cards, dues and debts, sleep, savings goals or tasks, in English or Tamil, with a period like \"this month\", or ask how to do something in the app.",
       STARTERS,
     );
   }
 
-  // Which period. Dues default to this month, tasks to the coming week; savings goals need none.
+  // Which period. Dues and cards default to this month, tasks to the coming week; savings goals need none. A question
+  // for a figure ("how much did I spend", "evlo selavu") means this month (last night for sleep), and says so.
   let p = q.period;
+  let defaulted = false;
+  const thisMonth = { from: `${today.slice(0, 8)}01`, to: today, name: `this month (${rangeLabel(`${today.slice(0, 8)}01`, today)})`, phrase: "this month" };
+  if (!p && q.asksData && !q.report && !q.customDates && q.topic !== "savings" && q.topic !== "tasks" && q.topic !== "dues" && q.topic !== "cards") {
+    p = q.topic === "sleep" ? { from: today, to: today, name: `last night (${rangeLabel(today, today)})`, phrase: "last night" } : thisMonth;
+    defaulted = true;
+  }
   if (!p) {
-    if (q.topic === "dues") p = { from: `${today.slice(0, 8)}01`, to: today, name: `this month (${rangeLabel(`${today.slice(0, 8)}01`, today)})`, phrase: "this month" };
+    if (q.topic === "dues" || q.topic === "cards") p = thisMonth;
     else if (q.topic === "tasks") p = { from: today, to: addDays(today, 6), name: `today and the next 6 days (${rangeLabel(today, addDays(today, 6))})`, phrase: "next 7 days" };
     else if (q.topic !== "savings") {
       if (q.customDates) return reply("Which dates?\nType them like 1 Nov to 15 Nov, or 2026-11-01 to 2026-11-15.");
@@ -150,6 +177,7 @@ export async function answerFree(input: FreeInput): Promise<FreeReply> {
 
   const period = p ?? { from: today, to: today, name: "", phrase: "" };
   const built = await build(q, L, period, Boolean(q.report && !q.inline));
+  if (defaulted) built.follow = [...new Set([...built.follow, ...OTHER_PERIODS(q.topic).map((x) => `${capital(TOPIC_NAMES[q.topic!])}, ${x.toLowerCase()}`)])].slice(0, 5);
   if (!q.report || q.inline || !q.format) return reply(built.text, built.follow);
 
   const file = await buildReport(built.content, q.format, today);
@@ -168,6 +196,8 @@ async function build(q: Asked, L: Lookups, p: Period, forFile: boolean): Promise
       return food(L, p);
     case "shopping":
       return shopping(L, p);
+    case "cards":
+      return cards(L, p);
     case "dues":
       return dues(q, L, p);
     case "sleep":
@@ -337,7 +367,22 @@ async function dues(q: Asked, L: Lookups, p: Period): Promise<Built> {
     rows: d.debt.people.map((x) => [x.name, x.owes, x.paid, x.remaining]),
   };
   const follow = [`Who owes me, ${p.phrase}`, `Bank balances, ${p.phrase}`, `Excel report of dues, ${p.phrase}`];
-  if (/\b(owe|owes|owed|owing|debts?|lend|lent|borrow)/.test(q.raw)) {
+  // One person by name: "how much does Ravi owe", "Ravi evlo tharanum".
+  const person = d.debt.people
+    .filter((x) => x.name.trim().length >= 3)
+    .sort((a, b) => b.name.length - a.name.length)
+    .find((x) => {
+      const re = new RegExp(`(^|[^a-z0-9])${escape(x.name.trim().toLowerCase())}($|[^a-z0-9])`);
+      return re.test(q.raw) || re.test(q.said ?? "");
+    });
+  if (person) {
+    return {
+      text: `**${person.name}, ${p.name}**\n- Owes: **${inr(person.remaining)}** still to pay\n- Total debt ${inr(person.owes)}, paid back ${inr(person.paid)}\n\nSee every entry on [Debt Management](/debt).`,
+      content,
+      follow: [`Who owes me, ${p.phrase}`, `Excel report of dues, ${p.phrase}`],
+    };
+  }
+  if (/\b(owe|owes|owed|owing|debts?|lend|lent|borrow|who)/.test(q.raw) || (/\bremaining\b/.test(q.raw) && !/\b(due|bills?|pay)\b/.test(q.raw))) {
     const people = d.debt.people.filter((x) => x.remaining !== 0);
     return {
       text: `**Debts, ${p.name}**\nStill owed: **${inr(d.debt.remaining)}** of ${inr(d.debt.total)} (${inr(d.debt.paid)} paid back).${people.length ? `\n\n${table(["Person", "Owes", "Paid", "Remaining"], people.map((x) => [x.name, inr(x.owes), inr(x.paid), inr(x.remaining)]))}` : "\nNobody owes anything right now."}`,
@@ -354,6 +399,29 @@ async function dues(q: Asked, L: Lookups, p: Period): Promise<Built> {
   }
   return {
     text: `**Monthly Due, ${p.name}**\n- My Due: **${inr(d.myDue)}** (food ${inr(d.parts.food)}, HDFC statement ${inr(d.parts.hdfcStatement)}, shopping ${inr(d.parts.shopping)}, other ${inr(d.parts.otherExpenses)})\n- Monthly bills: ${inr(d.monthlyBills)}\n- Debt still owed: ${inr(d.debt.remaining)} of ${inr(d.debt.total)}\n- Bank balances: ${inr(d.bankBalancesTotal)} · My Balance ${inr(d.myBalance)} · New Balance ${inr(d.newBalance)}`,
+    content,
+    follow,
+  };
+}
+
+async function cards(L: Lookups, p: Period): Promise<Built> {
+  const c = await L.creditCards({ from: p.from, to: p.to });
+  const content: ReportContent = {
+    title: `Credit cards, ${rangeLabel(p.from, p.to)}`,
+    summary: [
+      { label: "Statement period", value: rangeLabel(p.from, p.to) },
+      { label: "Unbilled now", value: inr(c.totals.unbilled) },
+      { label: "Statement debits", value: inr(c.totals.statementDebits) },
+      { label: "Statement credits", value: inr(c.totals.statementCredits) },
+    ],
+    columns: ["Card", "Limit (₹)", "Used (₹)", "Available (₹)", "Used %", "Unbilled (₹)", "Statement debits (₹)", "Statement credits (₹)"],
+    rows: c.cards.map((x) => [x.card, x.limit, x.used, x.available, x.usedPercent, x.unbilled, x.statementDebits, x.statementCredits]),
+  };
+  const follow = [`Excel report of credit cards, ${p.phrase}`, "Credit cards last month", "My due this month"];
+  if (c.cards.length === 0) return { text: "No credit cards or pay-later portals are set up yet. Add them on [Credit Portal](/credit-cards).", content, follow: [] };
+  const rows = c.cards.map((x) => [x.card, x.limit === null ? "not set" : `${inr(x.used ?? 0)} of ${inr(x.limit)}${x.usedPercent !== null ? ` (${x.usedPercent}%)` : ""}`, inr(x.unbilled), inr(x.statementDebits)]);
+  return {
+    text: `**Credit cards, ${p.name}**\n- Unbilled now: **${inr(c.totals.unbilled)}**\n- Statement lines in this period: spent ${inr(c.totals.statementDebits)}, paid or refunded ${inr(c.totals.statementCredits)}\n\n${table(["Card", "Used of limit", "Unbilled", "Statement"], rows)}\n\nDetails are on [Credit Portal](/credit-cards).`,
     content,
     follow,
   };
@@ -415,8 +483,8 @@ async function tasks(q: Asked, L: Lookups, p: Period): Promise<Built> {
   }
   if (/\bhabits?\b/.test(q.raw)) {
     return {
-      text: `**Habits**\n${t.habits.length ? table(["Habit", "How often", "Status"], t.habits.map((h) => [h.name, h.frequency, h.status])) : "No habits yet. Add one on [Habits](/habits)."}`,
-      content: { title: "Habits", columns: ["Habit", "How often", "Target", "Status"], rows: t.habits.map((h) => [h.name, h.frequency, h.target, h.status]) },
+      text: `**Challenges**\n${t.habits.length ? table(["Task", "How often", "Status"], t.habits.map((h) => [h.name, h.frequency, h.status])) : "No challenge tasks yet. Add one on [Challenges](/habits)."}`,
+      content: { title: "Challenges", columns: ["Task", "How often", "Target", "Status"], rows: t.habits.map((h) => [h.name, h.frequency, h.target, h.status]) },
       follow: ["Tasks", "Reminders"],
     };
   }
@@ -424,6 +492,6 @@ async function tasks(q: Asked, L: Lookups, p: Period): Promise<Built> {
   return {
     text: `**Tasks, ${p.name}**\n${plural(t.tasks.length, "task")}, ${t.tasks.length - open.length} done.${open.length ? `\n\nStill to do:\n${table(["Date", "Task", "Priority"], open.slice(0, 10).map((x) => [x.date ? rangeLabel(x.date, x.date).replace(/ \d{4}$/, "") : "–", x.title, x.priority]))}` : ""}`,
     content: { title: `Tasks, ${rangeLabel(p.from, p.to)}`, columns: ["Date", "Task", "Priority", "Done", "Due time"], rows: t.tasks.map((x) => [x.date, x.title, x.priority, x.done ? "Yes" : "No", x.dueTime]) },
-    follow: ["Reminders", "Habits", `Excel report of tasks, ${ph}`],
+    follow: ["Reminders", "Challenges", `Excel report of tasks, ${ph}`],
   };
 }

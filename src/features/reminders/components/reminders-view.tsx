@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { AlarmClock, Bell, BellOff, Pencil, Plus, Repeat2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -86,14 +87,14 @@ export function RemindersView({ now: nowIso, settings, initial, actions }: { now
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <ChoiceControl<ReminderView> label="Show" value={view} onChange={setView} choices={REMINDER_VIEWS.map((v) => ({ value: v, label: v === "overdue" && overdue ? `Overdue (${overdue})` : REMINDER_VIEW_LABEL[v] }))} />
-        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className={cn(selectClass, "w-auto")}>
+        <SearchSelect aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className={cn(selectClass, "w-auto")}>
           <option value="">All categories</option>
           {settings.categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
-        </select>
+        </SearchSelect>
         {permission === "denied" ? <span className="text-xs text-muted-foreground">Browser notifications are blocked; reminders still pop up inside the app.</span> : null}
       </div>
       {shown.length === 0 ? (

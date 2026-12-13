@@ -12,6 +12,8 @@ import { getPrisma } from "@/lib/db/prisma";
 import { cn } from "@/lib/utils";
 import { deleteFoodEntryAction, updateFoodEntryAction } from "../actions";
 import { buildGrid, formatRupeesPlain, mealRecords } from "../grid";
+import { arrangeDays, defaultNilMeals, isHiddenDay, type FoodTrackSettings } from "../track";
+import { getSettings } from "@/features/quick-pay/server/prefs";
 import { listFoodEntriesRange } from "../server/service";
 import type { FoodEntriesData } from "../types";
 import { FoodExportMenu } from "./food-export-menu";
@@ -26,7 +28,7 @@ const isMonth = (v: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
  * The page behind both Monthly Food Tracking and Food Rent: the same records in the same table (Date | Tiffin | Lunch | Dinner |
  * Total), so they can never disagree. The current month is shown to begin with; any month or From and To dates can be chosen.
  */
-export async function FoodGridPage({ title, description, params }: { title: string; description: string; params: Record<string, string | string[] | undefined> }) {
+export async function FoodGridPage({ title, description, params, switcher }: { title: string; description: string; params: Record<string, string | string[] | undefined>; /** The profile dropdown, first among the buttons. */ switcher?: React.ReactNode }) {
   const user = await requireUser();
   const today = istDateOf(new Date());
 
@@ -44,10 +46,12 @@ export async function FoodGridPage({ title, description, params }: { title: stri
   const order = one(params.order) === "desc" ? "desc" : "asc";
 
   let data: FoodEntriesData;
+  let track: FoodTrackSettings;
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
     data = await listFoodEntriesRange(db, user.id, from, to);
+    track = (await getSettings(db, user.id)).foodTrack;
   } catch (error) {
     console.error("[food] could not load entries", error);
     return (
@@ -58,10 +62,9 @@ export async function FoodGridPage({ title, description, params }: { title: stri
     );
   }
 
-  const days = buildGrid(data.rows, order);
-  const records = mealRecords(from, to, data.rows);
-  const exportMonthFrom = from.slice(0, 7);
-  const exportMonthTo = to.slice(0, 7);
+  // Settings › Food: empty days, meals Nil by default and hidden days. Paid meals are never hidden, so the total still matches.
+  const days = arrangeDays(buildGrid(data.rows, order), from, to, track, today);
+  const records = mealRecords(from, to, data.rows, { hidden: (d) => isHiddenDay(d, track), autoNil: (d) => defaultNilMeals(d, track.defaultNil), today });
   const bulkMonth = isMonth(one(params.month)) ? one(params.month) : from.slice(0, 7);
   const back = "food";
 
@@ -72,10 +75,11 @@ export async function FoodGridPage({ title, description, params }: { title: stri
         description={description}
         actions={
           <>
+            {switcher}
             <Link href={`/food/bulk?month=${bulkMonth}&back=${back}`} className={cn(buttonVariants({ variant: "outline" }))}>
               <FilePlus2 /> <span className="hidden sm:inline">Add Bulk</span>
             </Link>
-            <FoodExportMenu from={exportMonthFrom} to={exportMonthTo} disabled={data.rows.length === 0} />
+            <FoodExportMenu from={from} to={to} disabled={data.rows.length === 0} />
             <Link href="/food/settings" aria-label="Customize food items and prices" title="Customize" className={cn(buttonVariants({ variant: "outline" }))}>
               <Settings2 /> <span className="hidden sm:inline">Customize</span>
             </Link>
@@ -97,18 +101,18 @@ export async function FoodGridPage({ title, description, params }: { title: stri
           </Card>
           <Card className="gap-1 py-4">
             <CardContent className="space-y-1">
-              <p className="text-xs text-muted-foreground">Meal Records (Sundays left out)</p>
+              <p className="text-xs text-muted-foreground">Meal Records (Sundays and hidden days left out)</p>
               <p className="text-2xl font-semibold tabular-nums" aria-label={`${records.recorded} of ${records.expected} meals recorded`}>
                 {records.recorded}/{records.expected}
               </p>
               <p className="text-xs text-muted-foreground tabular-nums">
-                Expected {records.expected} · Recorded {records.recorded} · Nil {records.nil} · Not recorded {records.missing}
+                Expected {records.expected} · Recorded {records.recorded} · {track.nilLabel} {records.nil} · Not recorded {records.missing}
               </p>
             </CardContent>
           </Card>
         </div>
 
-        <FoodGrid days={days} totalPaise={data.totalPaise} actions={{ updateEntry: updateFoodEntryAction, deleteEntry: deleteFoodEntryAction }} />
+        <FoodGrid days={days} nilLabel={track.nilLabel} totalPaise={data.totalPaise} actions={{ updateEntry: updateFoodEntryAction, deleteEntry: deleteFoodEntryAction }} />
       </div>
     </>
   );

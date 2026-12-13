@@ -45,7 +45,7 @@ describe("navigation layout storage", () => {
 
   it("tidies a layout on the way in and refuses one it cannot read", async () => {
     const saved = await saveNavLayout(db, ME.id, {
-      sections: [{ id: "only", title: "  All   pages ", itemIds: ["/debt", "/ghost", "/calendar", "/planner", "/todo", "/reminders", "/habits"] }],
+      sections: [{ id: "only", title: "  All   pages ", itemIds: ["/debt", "/ghost", "/calendar", "/planner", "/todo", "/reminders", "/notes", "/diary", "/habits", "/savings", "/milestones"] }],
       titles: { "/debt": "  Loans ", "/ghost": "x" },
       hidden: ["/ghost"],
     });

@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { ImageUp, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -10,10 +11,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AddResult } from "@/features/quick-pay/components/inline-add";
+import { CameraButton } from "@/components/shared/camera-capture";
+import { FileDropZone } from "@/components/shared/file-drop-zone";
 import { PeoplePicker } from "@/features/quick-pay/components/people-picker";
 import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
 import { isOthersName } from "@/lib/others";
-import { cn } from "@/lib/utils";
 import type { ShoppingActions } from "../actions";
 import type { PlatformRow, PurchaseRow } from "../server/service";
 
@@ -84,7 +86,7 @@ export function PurchaseDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         {open ? <Body key={editing?.id ?? "new"} editing={editing} platforms={platforms} defaultPlatformId={defaultPlatformId} people={people} onAddPerson={onAddPerson} actions={actions} today={today} now={now} onClose={() => onOpenChange(false)} onSaved={onSaved} /> : null}
       </DialogContent>
     </Dialog>
@@ -173,13 +175,13 @@ function Body({ editing, platforms, defaultPlatformId, people, onAddPerson, acti
 
       <div className="space-y-1.5">
         <Label htmlFor="sp-platform">Shopping platform</Label>
-        <select id="sp-platform" value={draft.platformId} onChange={(e) => setDraft({ ...draft, platformId: e.target.value })} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm">
+        <SearchSelect id="sp-platform" value={draft.platformId} onChange={(e) => setDraft({ ...draft, platformId: e.target.value })} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm">
           {platforms.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
-        </select>
+        </SearchSelect>
         {isOthersName(platforms.find((p) => p.id === draft.platformId)?.name) ? <OthersInput label="Shopping platform" value={draft.platformDetail} onChange={(v) => setDraft({ ...draft, platformDetail: v })} /> : null}
       </div>
 
@@ -192,20 +194,37 @@ function Body({ editing, platforms, defaultPlatformId, people, onAddPerson, acti
       </div>
 
       <div className="space-y-1.5">
-        <Label>2. Upload image</Label>
+        <Label>2. Image (upload or take a photo)</Label>
         <input ref={input} type="file" accept="image/*" className="sr-only" aria-label="Purchase image" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
         {preview ? (
           <div className="space-y-2">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a private, user-uploaded image */}
-            <img src={preview} alt="Purchase" className="max-h-56 w-full rounded-lg border bg-muted/30 object-contain" />
-            <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
-              <ImageUp /> Change image
-            </Button>
+            <FileDropZone accept="image/*" clickable={false} label="Drop an image to replace it" rejectMessage="Choose an image file." onFiles={([f]) => choose(f)} className="overflow-hidden border-transparent">
+              {({ dragging }) => (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a private, user-uploaded image */}
+                  <img src={preview} alt="Purchase" className="max-h-56 w-full rounded-lg border bg-muted/30 object-contain" />
+                  {dragging ? <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-amber-50/85 text-sm font-medium text-amber-900 dark:bg-amber-950/80 dark:text-amber-100">Drop to replace the image</span> : null}
+                </>
+              )}
+            </FileDropZone>
+            <div className="flex flex-wrap gap-2">
+              <CameraButton onPhoto={choose} label="Retake photo" />
+              <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+                <ImageUp /> Change image
+              </Button>
+            </div>
           </div>
         ) : (
-          <button type="button" onClick={() => input.current?.click()} className={cn("flex h-24 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-sm text-muted-foreground hover:bg-muted/40")}>
-            <ImageUp className="size-5" aria-hidden /> Choose an image
-          </button>
+          <div className="space-y-2">
+            <FileDropZone accept="image/*" label="Upload or drop an image" rejectMessage="Choose an image file." onFiles={([f]) => choose(f)} className="flex h-24 w-full flex-col items-center justify-center gap-1 rounded-lg border text-sm text-muted-foreground">
+              {({ dragging }) => (
+                <>
+                  <ImageUp className="size-5" aria-hidden /> {dragging ? "Drop the image here" : "Drag an image here, or click to upload"}
+                </>
+              )}
+            </FileDropZone>
+            <CameraButton onPhoto={choose} className="w-full" label="Take a photo with the camera" />
+          </div>
         )}
       </div>
 

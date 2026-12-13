@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { DayNav } from "@/features/life/components/day-nav";
 import { LabelPicker } from "@/features/life/components/label-picker";
-import { Empty, Field, selectClass, textareaClass } from "@/features/life/components/fields";
+import { Empty, Field, textareaClass } from "@/features/life/components/fields";
 import { datesBetween, formatDay, formatTime, plusDays, weekStart } from "@/features/life/dates";
 import { defaultLabelId, labelOf } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
@@ -211,7 +211,7 @@ function TodoDialog({ open, task, date: defaultDate, settings, onOpenChange, onS
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <form
           className="space-y-3"
           onSubmit={async (e) => {

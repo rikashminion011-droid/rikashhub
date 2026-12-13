@@ -39,7 +39,7 @@ export function SplitDialog({
 }) {
   return (
     <Dialog open={row !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         {row ? <SplitBody key={row.id} row={row} options={options} actions={actions} onClose={onClose} onSave={onSave} /> : null}
       </DialogContent>
     </Dialog>

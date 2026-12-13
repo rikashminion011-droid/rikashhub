@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Loader2, Plus, RotateCcw, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -294,7 +295,7 @@ export function SplitSection({ settings, options, actions, onSaved }: { settings
             <label htmlFor="default-percent" className="text-sm font-semibold">
               Default percentage
             </label>
-            <select
+            <SearchSelect
               id="default-percent"
               value={String(draft.defaultPercent)}
               onChange={(e) => setDraft({ ...draft, defaultPercent: Number(e.target.value) })}
@@ -305,7 +306,7 @@ export function SplitSection({ settings, options, actions, onSaved }: { settings
                   {formatPercent(p)}
                 </option>
               ))}
-            </select>
+            </SearchSelect>
           </div>
         </div>
       ) : (

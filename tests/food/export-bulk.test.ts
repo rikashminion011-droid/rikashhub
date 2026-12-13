@@ -2,8 +2,9 @@ import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { validateFoodBulk, type FoodBulkRowInput } from "@/features/food/bulk";
-import { buildFoodPdf, buildFoodXlsx, contentDisposition, defaultFileName, sanitizeFileName } from "@/features/food/export";
+import { buildFoodPdf, buildFoodXlsx, contentDisposition, defaultFileName, defaultFileNameForRange, describePeriod, sanitizeFileName } from "@/features/food/export";
 import { addFoodItem, createFoodBulk, listFoodEntries } from "@/features/food/server/service";
+import { buildGrid } from "@/features/food/grid";
 import type { FoodEntryRow } from "@/features/food/types";
 import { istInstant } from "@/features/quick-pay/datetime";
 import { startTestDatabase, type TestDatabase } from "../db/test-database";
@@ -12,6 +13,13 @@ describe("file names", () => {
   it("defaults to the months being exported", () => {
     expect(defaultFileName(["2026-06"])).toBe("Monthly Food Tracking 2026-06");
     expect(defaultFileName(["2026-06", "2026-07", "2026-08"])).toBe("Monthly Food Tracking 2026-06 to 2026-08");
+  });
+  it("names a period by its months when it is whole months, and by its days otherwise", () => {
+    expect(defaultFileNameForRange("2026-06-01", "2026-06-30")).toBe("Monthly Food Tracking 2026-06");
+    expect(defaultFileNameForRange("2026-11-01", "2027-01-31")).toBe("Monthly Food Tracking 2026-11 to 2027-01");
+    expect(defaultFileNameForRange("2026-12-01", "2026-12-13")).toBe("Monthly Food Tracking 2026-12-01 to 2026-12-13");
+    expect(describePeriod("2026-06-01", "2026-06-30")).toBe("June 2026");
+    expect(describePeriod("2026-12-01", "2026-12-13")).toContain(" to ");
   });
   it("keeps an ordinary typed name, with any extension removed", () => {
     expect(sanitizeFileName("June food bill")).toBe("June food bill");
@@ -43,34 +51,41 @@ const rows: FoodEntryRow[] = [
   { id: "1", meal: "TIFFIN", notes: "Idli", amountPaise: 4000, occurredAt: istInstant("2026-06-10", "08:15").toISOString() },
   { id: "2", meal: "LUNCH", notes: "Fish Gravy", amountPaise: 6000, occurredAt: istInstant("2026-06-10", "13:05").toISOString() },
   { id: "3", meal: "DINNER", notes: "Dosa", amountPaise: 4000, occurredAt: istInstant("2026-06-11", "20:30").toISOString() },
+  // A meal not eaten that still carries an old amount. The screen counts it as zero, so the report must too.
+  { id: "4", meal: "LUNCH", notes: "Nil", amountPaise: 5000, occurredAt: istInstant("2026-06-11", "13:00").toISOString() },
 ];
-const meta = { months: ["2026-06"], totalPaise: 14000, generatedAt: new Date("2026-06-30T06:00:00Z") };
+const meta = { from: "2026-06-01", to: "2026-06-30", generatedAt: new Date("2026-06-30T06:00:00Z") };
 
 describe("exports", () => {
-  it("writes the Excel file with real date, time, day, amount and running total cells", async () => {
+  it("writes the Excel file in the screen's columns (Date | Tiffin | Lunch | Dinner | Total), one row per day", async () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load((await buildFoodXlsx(rows, meta)) as never);
     const sheet = workbook.getWorksheet("Monthly Food Tracking")!;
-    const header = sheet.getRow(6).values as unknown[];
-    expect(header.slice(1)).toEqual(["Date", "Time", "Day", "Meal", "Food Item", "Amount", "Total Amount"]);
+    expect((sheet.getRow(6).values as unknown[]).slice(1)).toEqual(["Date", "Tiffin", "Lunch", "Dinner", "Total"]);
 
+    const first = sheet.getRow(7);
+    expect([first.getCell(2).value, first.getCell(3).value, first.getCell(4).value, first.getCell(5).value]).toEqual(["Idli ₹40", "Fish Gravy ₹60", "-", 100]);
     const second = sheet.getRow(8);
-    expect(second.getCell(3).value).toBe("Wednesday");
-    expect(second.getCell(4).value).toBe("Lunch");
-    expect(second.getCell(5).value).toBe("Fish Gravy");
-    expect(second.getCell(6).value).toBe(60);
-    expect(second.getCell(7).value).toBe(100); // 40 + 60
-    expect(sheet.getRow(9).getCell(7).value).toBe(140);
-    const total = sheet.getRow(10);
-    expect([total.getCell(1).value, total.getCell(6).value, total.getCell(7).value]).toEqual(["Total", 140, 140]);
+    expect([second.getCell(2).value, second.getCell(3).value, second.getCell(4).value, second.getCell(5).value]).toEqual(["-", "Nil", "Dosa ₹40", 40]);
+    const total = sheet.getRow(9);
+    expect([total.getCell(1).value, total.getCell(5).value]).toEqual(["Total", 140]);
+    expect(sheet.getRow(2).getCell(2).value).toBe("June 2026");
     expect(sheet.getRow(3).getCell(2).value).toBe(140);
+  });
+
+  it("totals the same as the table on screen: the sum of buildGrid's day totals, with Nil as zero", async () => {
+    const screen = buildGrid(rows).reduce((s, d) => s + d.totalPaise, 0);
+    expect(screen).toBe(14000);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await buildFoodXlsx(rows, meta)) as never);
+    expect(workbook.getWorksheet("Monthly Food Tracking")!.getRow(3).getCell(2).value).toBe(screen / 100);
   });
 
   it("writes a PDF, and one with no rows still works", () => {
     const pdf = buildFoodPdf(rows, meta);
     expect(Buffer.from(pdf.bytes.slice(0, 5)).toString()).toBe("%PDF-");
     expect(pdf.pages).toBe(1);
-    expect(buildFoodPdf([], { ...meta, totalPaise: 0 }).pages).toBe(1);
+    expect(buildFoodPdf([], meta).pages).toBe(1);
   });
 });
 

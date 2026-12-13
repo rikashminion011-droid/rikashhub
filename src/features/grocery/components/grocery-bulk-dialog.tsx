@@ -42,7 +42,7 @@ export function GroceryBulkDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-5xl">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[min(96rem,calc(100vw-2rem))]">
         {open ? <Body key={editing?.id ?? "bulk"} month={month} settings={settings} places={places} editing={editing} actions={actions} onItems={onItems} onClose={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>

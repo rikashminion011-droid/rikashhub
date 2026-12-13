@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { SortableList } from "@/components/shared/sortable-list";
@@ -79,42 +80,42 @@ export function CategoryAutomationSection({
                     <span className="min-w-28 flex-1 truncate text-sm font-medium" title={c.name}>
                       {c.name}
                     </span>
-                    <select aria-label={`${c.name}: action`} value={a.action} onChange={(e) => setAction(c.id, { action: e.target.value as CategoryActionKind })} className={selectClass}>
+                    <SearchSelect aria-label={`${c.name}: action`} value={a.action} onChange={(e) => setAction(c.id, { action: e.target.value as CategoryActionKind })} className={selectClass}>
                       {CATEGORY_ACTIONS.map((k) => (
                         <option key={k} value={k}>
                           {CATEGORY_ACTION_LABEL[k]}
                         </option>
                       ))}
-                    </select>
+                    </SearchSelect>
                     {a.action === "SPLIT" ? (
-                      <select aria-label={`${c.name}: split preset`} aria-invalid={!a.presetId} value={a.presetId ?? ""} onChange={(e) => setAction(c.id, { presetId: e.target.value || null })} className={selectClass}>
+                      <SearchSelect aria-label={`${c.name}: split preset`} aria-invalid={!a.presetId} value={a.presetId ?? ""} onChange={(e) => setAction(c.id, { presetId: e.target.value || null })} className={selectClass}>
                         <option value="">{presets.length === 0 ? "Add a preset in Split first" : "Choose a preset…"}</option>
                         {presets.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name}
                           </option>
                         ))}
-                      </select>
+                      </SearchSelect>
                     ) : null}
                     {a.action === "DEBT" ? (
-                      <select aria-label={`${c.name}: person`} aria-invalid={!a.partyId} value={a.partyId ?? ""} onChange={(e) => setAction(c.id, { partyId: e.target.value || null })} className={selectClass}>
+                      <SearchSelect aria-label={`${c.name}: person`} aria-invalid={!a.partyId} value={a.partyId ?? ""} onChange={(e) => setAction(c.id, { partyId: e.target.value || null })} className={selectClass}>
                         <option value="">Choose a person…</option>
                         {options.persons.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name}
                           </option>
                         ))}
-                      </select>
+                      </SearchSelect>
                     ) : null}
                     {a.action === "SHOPPING" ? (
-                      <select aria-label={`${c.name}: shopping portal`} aria-invalid={!a.platformId} value={a.platformId ?? ""} onChange={(e) => setAction(c.id, { platformId: e.target.value || null })} className={selectClass}>
+                      <SearchSelect aria-label={`${c.name}: shopping portal`} aria-invalid={!a.platformId} value={a.platformId ?? ""} onChange={(e) => setAction(c.id, { platformId: e.target.value || null })} className={selectClass}>
                         <option value="">{options.shoppingPlatforms.length === 0 ? "No shopping portals yet" : "Choose a portal…"}</option>
                         {options.shoppingPlatforms.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name}
                           </option>
                         ))}
-                      </select>
+                      </SearchSelect>
                     ) : null}
                   </li>
                 );
@@ -212,14 +213,14 @@ export function SplitPresetFields({ draft, setDraft, persons }: { draft: SplitSe
           <Input aria-label="Preset name" placeholder="Name, e.g. Flatmates" value={name} onChange={(e) => setName(e.target.value)} className="h-9 max-w-xs text-base sm:text-sm" />
           {rows.map((r, i) => (
             <div key={i} className="flex items-center gap-2">
-              <select aria-label={`Person ${i + 1}`} value={r.partyId} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, partyId: e.target.value } : x)))} className={`${selectClass} w-48`}>
+              <SearchSelect aria-label={`Person ${i + 1}`} value={r.partyId} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, partyId: e.target.value } : x)))} className={`${selectClass} w-48`}>
                 <option value="">Choose a person…</option>
                 {ordered.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
               <Input aria-label={`Person ${i + 1}: percentage`} inputMode="decimal" placeholder="%" value={r.percent} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, percent: e.target.value } : x)))} className="h-9 w-20 text-base sm:text-sm" />
               <Button type="button" size="icon-sm" variant="ghost" aria-label={`Remove person ${i + 1}`} disabled={rows.length <= 1} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
                 <Trash2 />
@@ -253,14 +254,14 @@ export function SplitPresetFields({ draft, setDraft, persons }: { draft: SplitSe
         <label htmlFor="default-preset" className="text-sm font-semibold">
           Default members and percentages
         </label>
-        <select id="default-preset" value={draft.defaultPresetId ?? ""} onChange={(e) => setDraft({ ...draft, defaultPresetId: e.target.value || null })} className={`${selectClass} block h-10 w-60`}>
+        <SearchSelect id="default-preset" value={draft.defaultPresetId ?? ""} onChange={(e) => setDraft({ ...draft, defaultPresetId: e.target.value || null })} className={`${selectClass} block h-10 w-60`}>
           <option value="">None (the default person below)</option>
           {draft.presets.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
-        </select>
+        </SearchSelect>
         <p className="text-xs text-muted-foreground">Ticking Split starts with this preset&apos;s people and percentages.</p>
       </div>
 

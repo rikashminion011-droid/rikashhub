@@ -29,11 +29,11 @@ export function RecipientFilter({ people, selected, save }: { people: { id: stri
   const everyone = people.length > 0 && people.every((p) => chosen.includes(p.id));
   const names = people.filter((p) => chosen.includes(p.id)).map((p) => p.name);
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 max-w-full space-y-1">
       <span className="text-xs font-medium text-muted-foreground">Recipients</span>
       <Popover.Root>
-        <Popover.Trigger type="button" aria-label="Choose recipients" className="flex h-10 min-w-48 items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 text-left text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm">
-          <span className="truncate">{names.length === 0 ? "All recipients" : everyone ? "All recipients" : names.join(", ")}</span>
+        <Popover.Trigger type="button" aria-label="Choose recipients" className="flex h-10 w-full max-w-[min(100%,26rem)] min-w-48 items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 text-left text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm">
+          <span className="min-w-0 truncate">{names.length === 0 ? "All recipients" : everyone ? "All recipients" : names.join(", ")}</span>
           <ChevronsUpDown className={pending ? "size-3.5 shrink-0 animate-pulse text-muted-foreground" : "size-3.5 shrink-0 text-muted-foreground"} aria-hidden />
         </Popover.Trigger>
         <Popover.Portal>

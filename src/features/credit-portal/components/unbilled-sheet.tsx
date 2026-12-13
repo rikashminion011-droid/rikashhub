@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -58,7 +59,7 @@ export function UnbilledSheet({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[min(78rem,calc(100vw-2rem))]">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[min(96rem,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>Add Bulk: unbilled transactions</DialogTitle>
           <DialogDescription>One row for each transaction. Press Enter to go to the next row. Nothing is saved until Save All.</DialogDescription>
@@ -144,10 +145,10 @@ function SheetBody({ portalId, people, onAddPerson, saveUnbilledBulk, onSaved, o
             <DatePicker compact ariaLabel={`Row ${i + 1} date`} value={r.date} max={today} onChange={(d) => update(r.key, { date: d })} />
             <TimePicker compact ariaLabel={`Row ${i + 1} time`} value={r.time} onChange={(t) => update(r.key, { time: t })} />
             <Input data-field="reason" aria-label={`Row ${i + 1} reason`} placeholder="Reason" maxLength={200} value={r.reason} onChange={(e) => update(r.key, { reason: e.target.value })} onKeyDown={(e) => onKey(e, i, "reason")} className="h-8 text-base sm:text-sm sm:col-span-2 lg:col-span-1" />
-            <select aria-label={`Row ${i + 1} debit or credit`} value={r.kind} onChange={(e) => update(r.key, { kind: e.target.value as "DEBIT" | "CREDIT" })} className={cn(select, "h-8", r.kind === "CREDIT" ? "text-green-700" : "text-red-700")}>
+            <SearchSelect aria-label={`Row ${i + 1} debit or credit`} value={r.kind} onChange={(e) => update(r.key, { kind: e.target.value as "DEBIT" | "CREDIT" })} className={cn(select, "h-8", r.kind === "CREDIT" ? "text-green-700" : "text-red-700")}>
               <option value="DEBIT">Debit</option>
               <option value="CREDIT">Credit</option>
-            </select>
+            </SearchSelect>
             <Input data-field="amount" inputMode="decimal" aria-label={`Row ${i + 1} amount`} placeholder="0.00" value={r.amount} onChange={(e) => update(r.key, { amount: e.target.value })} onKeyDown={(e) => onKey(e, i, "amount")} className="h-8 text-right text-base tabular-nums sm:text-sm" />
             <PeoplePicker compact ariaLabel={`Row ${i + 1} recipient`} people={people} selected={r.recipientIds} onChange={(ids) => update(r.key, { recipientIds: ids })} onAddPerson={onAddPerson} />
             <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((all) => (all.length > 1 ? all.filter((x) => x.key !== r.key) : [start()]))} className="text-muted-foreground hover:text-destructive">
@@ -201,7 +202,7 @@ export function UnbilledEditDialog({
 }) {
   return (
     <Dialog open={row !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">{row ? <EditBody key={row.id} row={row} onClose={onClose} people={people} onAddPerson={onAddPerson} updateUnbilled={updateUnbilled} onSaved={onSaved} today={today} /> : null}</DialogContent>
+      <DialogContent className="sm:max-w-xl">{row ? <EditBody key={row.id} row={row} onClose={onClose} people={people} onAddPerson={onAddPerson} updateUnbilled={updateUnbilled} onSaved={onSaved} today={today} /> : null}</DialogContent>
     </Dialog>
   );
 }
@@ -242,10 +243,10 @@ function EditBody({ row, onClose, people, onAddPerson, updateUnbilled, onSaved, 
       </div>
       <Input aria-label="Reason" placeholder="Reason" maxLength={200} value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} className="h-10 text-base sm:text-sm" />
       <div className="grid grid-cols-[7rem_1fr] gap-2">
-        <select aria-label="Debit or credit" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as "DEBIT" | "CREDIT" })} className={cn(select, "h-10")}>
+        <SearchSelect aria-label="Debit or credit" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as "DEBIT" | "CREDIT" })} className={cn(select, "h-10")}>
           <option value="DEBIT">Debit</option>
           <option value="CREDIT">Credit</option>
-        </select>
+        </SearchSelect>
         <Input aria-label="Amount" inputMode="decimal" placeholder="0.00" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} className="h-10 text-right text-base tabular-nums sm:text-sm" />
       </div>
       <PeoplePicker ariaLabel="Recipients" people={people} selected={draft.recipientIds} onChange={(ids) => setDraft({ ...draft, recipientIds: ids })} onAddPerson={onAddPerson} />

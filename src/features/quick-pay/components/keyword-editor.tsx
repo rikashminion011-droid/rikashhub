@@ -9,14 +9,14 @@ import type { setKeywordsAction } from "../actions";
 import { MAX_KEYWORD_LENGTH, parseKeywords } from "../keywords";
 import type { CategoryTreeNode } from "../types";
 
-interface Row {
+export interface KeywordRowData {
   id: string;
   name: string;
   keywords: string[];
   sub: boolean;
 }
 
-const rowsOf = (tree: readonly CategoryTreeNode[]): Row[] =>
+const rowsOf = (tree: readonly CategoryTreeNode[]): KeywordRowData[] =>
   tree.flatMap((m) => [{ id: m.id, name: m.name, keywords: m.keywords, sub: false }, ...m.subs.map((s) => ({ id: s.id, name: s.name, keywords: s.keywords, sub: true }))]);
 
 /**
@@ -46,7 +46,8 @@ export function KeywordEditor({ tree, setKeywords, onTree, initialVisible, mainO
   );
 }
 
-function KeywordRow({ row, setKeywords, onTree }: { row: Row; setKeywords: typeof setKeywordsAction; onTree: (tree: CategoryTreeNode[]) => void }) {
+/** One category's reason words. `bare` leaves out the name and the list item around it (for the combined category list). */
+export function KeywordRow({ row, setKeywords, onTree, bare = false }: { row: KeywordRowData; setKeywords: typeof setKeywordsAction; onTree: (tree: CategoryTreeNode[]) => void; bare?: boolean }) {
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -81,9 +82,10 @@ function KeywordRow({ row, setKeywords, onTree }: { row: Row; setKeywords: typeo
     await commit(row.keywords.map((k) => (k === old ? replacement : k)).filter((k, i, all) => all.indexOf(k) === i));
   }
 
+  const Wrapper = bare ? "div" : "li";
   return (
-    <li className={cn("space-y-2 px-3 py-3", row.sub && "bg-muted/20 pl-8")}>
-      <p className={cn("text-sm", row.sub ? "text-muted-foreground" : "font-semibold")}>{row.name}</p>
+    <Wrapper className={cn("space-y-2", !bare && "px-3 py-3", row.sub && "bg-muted/20 pl-8")}>
+      {bare ? null : <p className={cn("text-sm", row.sub ? "text-muted-foreground" : "font-semibold")}>{row.name}</p>}
       <div className="flex flex-wrap items-center gap-1.5">
         {row.keywords.map((k) =>
           editing === k ? (
@@ -129,7 +131,7 @@ function KeywordRow({ row, setKeywords, onTree }: { row: Row; setKeywords: typeo
           }}
           className="flex items-center gap-1.5"
         >
-          <Input aria-label={`Add keywords to ${row.name}`} placeholder="Add words, e.g. dosa, idli" value={text} onChange={(e) => setText(e.target.value)} className="h-8 w-44 text-base sm:text-sm" />
+          <Input aria-label={`Add keywords to ${row.name}`} placeholder="Add reasons, e.g. dosa, idli" value={text} onChange={(e) => setText(e.target.value)} className="h-8 w-44 text-base sm:text-sm" />
           <Button type="submit" size="sm" variant="outline" disabled={saving || text.trim() === ""}>
             {saving ? <Loader2 className="animate-spin" /> : <Plus />} Add
           </Button>
@@ -140,6 +142,6 @@ function KeywordRow({ row, setKeywords, onTree }: { row: Row; setKeywords: typeo
           {error}
         </p>
       ) : null}
-    </li>
+    </Wrapper>
   );
 }

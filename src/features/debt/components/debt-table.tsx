@@ -180,7 +180,7 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
       </ul>
 
       <Dialog open={openId !== null} onOpenChange={(open) => !open && setOpenId(null)}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[min(48rem,calc(100vw-2rem))]">
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[min(96rem,calc(100vw-2rem))]">
           {openId ? <HistoryBody key={openId} partyId={openId} actions={actions} range={range} /> : null}
         </DialogContent>
       </Dialog>
@@ -427,8 +427,8 @@ export function DebtItems({ items, flat = false }: { items: DebtItem[]; flat?: b
           ) : null}
         </div>
       ) : null}
-      <div className={flat ? "overflow-x-auto" : "max-h-80 overflow-auto rounded-xl border"}>
-        <table className="w-full min-w-[44rem] text-sm">
+      <div className={flat ? "table-wrap-cards overflow-x-auto" : "max-h-80 overflow-auto rounded-xl border max-md:max-h-none max-md:overflow-visible max-md:border-0"}>
+        <table className="table-cards keep-head w-full min-w-[44rem] text-sm">
           <thead className={cn("text-xs text-muted-foreground", flat ? "border-b" : "sticky top-0 bg-muted")}>
             <tr>
               <th scope="col" className="px-3 py-2 text-left font-medium">
@@ -469,8 +469,8 @@ export function DebtItems({ items, flat = false }: { items: DebtItem[]; flat?: b
               return (
                 <tr key={i.id} className={payment ? "bg-green-50/60" : undefined}>
                   <td className="px-3 py-2 whitespace-nowrap">{when.format(new Date(i.occurredAt))}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{SOURCE_LABEL[i.source]}</td>
-                  <td className="max-w-52 px-3 py-2 break-words">
+                  <td className="px-3 py-2 whitespace-nowrap" data-label="Type">{SOURCE_LABEL[i.source]}</td>
+                  <td className="max-w-52 px-3 py-2 break-words max-md:max-w-none" data-label="Reason">
                     {i.href ? (
                       <Link href={i.href} className="underline-offset-4 hover:underline">
                         {i.reason || "Open"}
@@ -480,10 +480,10 @@ export function DebtItems({ items, flat = false }: { items: DebtItem[]; flat?: b
                     )}
                     {i.source === "MANUAL" ? <DeleteManualDebt id={i.id.replace("manual:", "")} /> : null}
                   </td>
-                  <td className="px-3 py-2">{i.category || <span className="text-muted-foreground">—</span>}</td>
-                  <td className="px-3 py-2">{i.related || <span className="text-muted-foreground">—</span>}</td>
-                  <td className={cn("px-3 py-2 text-right font-medium tabular-nums", i.amountPaise < 0 && "text-success")}>{payment ? "" : formatINR(i.amountPaise)}</td>
-                  {showPaid ? <td className="px-3 py-2 text-right font-medium text-success tabular-nums">{payment ? formatINR(i.amountPaise) : ""}</td> : null}
+                  <td className="px-3 py-2" data-label="Category">{i.category || <span className="text-muted-foreground">—</span>}</td>
+                  <td className="px-3 py-2" data-label="Portal / platform">{i.related || <span className="text-muted-foreground">—</span>}</td>
+                  <td className={cn("px-3 py-2 text-right font-medium tabular-nums", i.amountPaise < 0 && "text-success")} data-label="Debt">{payment ? "" : formatINR(i.amountPaise)}</td>
+                  {showPaid ? <td className="px-3 py-2 text-right font-medium text-success tabular-nums" data-label="Paid / Credited">{payment ? formatINR(i.amountPaise) : ""}</td> : null}
                 </tr>
               );
             })}
@@ -494,8 +494,8 @@ export function DebtItems({ items, flat = false }: { items: DebtItem[]; flat?: b
                 <td className="px-3 py-2.5" colSpan={5}>
                   Total{narrowed ? " (shown)" : ""}
                 </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{formatINR(owed)}</td>
-                {showPaid ? <td className="px-3 py-2.5 text-right text-success tabular-nums">{formatINR(paid)}</td> : null}
+                <td className="px-3 py-2.5 text-right tabular-nums" data-label="Debt">{formatINR(owed)}</td>
+                {showPaid ? <td className="px-3 py-2.5 text-right text-success tabular-nums" data-label="Paid / Credited">{formatINR(paid)}</td> : null}
               </tr>
             </tfoot>
           ) : null}

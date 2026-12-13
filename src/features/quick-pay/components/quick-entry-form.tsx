@@ -27,8 +27,11 @@ export function QuickEntryForm({
   initialOptions,
   initialEntry,
   actions,
+  onSaved,
 }: {
   initialOptions: QuickPayOptions;
+  /** Set when the form is in a pop-up (Add on Transaction History): called once a new entry is saved, to close it. */
+  onSaved?: () => void;
   /** Set when the page was opened to edit one saved entry (?entry=…). */
   initialEntry: EntryDetails | null;
   actions: QuickPayActions & QuickAddActions;
@@ -165,13 +168,15 @@ export function QuickEntryForm({
     } else {
       toast.success(result.duplicate ? "That entry was already saved." : `${form.type === "CREDIT" ? "Credit" : "Debit"} of ${formatINR(result.amountPaise)} saved.`, {
         description: "It now appears in Transaction History.",
-        action: { label: "View", onClick: () => router.push("/quick-pay/transactions") },
+        // In the pop-up on Transaction History the entry is already in view behind it.
+        action: onSaved ? undefined : { label: "View", onClick: () => router.push("/quick-pay/transactions") },
       });
       setFormState(emptyState(options.settings, options));
       setRequestId(newRequestId());
       setEntryDate(today);
       setCredits(null);
       router.refresh(); // today's summary and recent entries
+      onSaved?.();
     }
   }
 
@@ -196,7 +201,7 @@ export function QuickEntryForm({
 
   // No title and no box: plain fields on the page. Only an entry opened for editing gets a small heading.
   return (
-    <div className="space-y-3 max-sm:space-y-2">
+    <div className="space-y-2.5 max-sm:space-y-1.5">
       {current ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
@@ -214,7 +219,7 @@ export function QuickEntryForm({
           onSubmit={onSubmit}
           noValidate
           method="post"
-          className="space-y-3 max-sm:space-y-2"
+          className="space-y-2.5 max-sm:space-y-1.5"
           // When the keyboard opens, the box being typed in is brought into view instead of hiding under it.
           onFocusCapture={(e) => {
             const el = e.target as HTMLElement;
@@ -223,7 +228,7 @@ export function QuickEntryForm({
         >
           <EntryFields
             // The date shares the top line with Debit (−), Credit (+) and Self Transfer. Its calendar has a Today shortcut.
-            headerLeft={current ? undefined : <DatePicker hideIcon ariaLabel="Choose the date of this entry" value={entryDate} max={today} onChange={(d) => setEntryDate(d || today)} className="h-10 w-full" />}
+            headerLeft={current ? undefined : <DatePicker hideIcon ariaLabel="Choose the date of this entry" value={entryDate} max={today} onChange={(d) => setEntryDate(d || today)} className="h-9 w-full max-sm:h-8" />}
             form={form}
             setForm={setForm}
             errors={errors}
@@ -247,23 +252,23 @@ export function QuickEntryForm({
 
           {/* On a phone the Save button stays in reach at the bottom while the fields scroll. */}
           <div className="flex flex-wrap gap-2 max-sm:sticky max-sm:bottom-0 max-sm:z-20 max-sm:-mx-1 max-sm:bg-background/95 max-sm:px-1 max-sm:py-1.5 max-sm:backdrop-blur">
-            <Button type="submit" size="lg" className="h-11 flex-1 rounded-xl text-base max-sm:h-10" disabled={saving}>
+            <Button type="submit" className="h-10 flex-1 rounded-lg text-sm font-semibold max-sm:h-9" disabled={saving}>
               {saving ? <Loader2 className="animate-spin" /> : <Check />}
               {saving ? "Saving…" : current ? "Update Entry" : "Save Entry"}
             </Button>
             {current ? (
-              <Button type="button" variant="outline" size="lg" className="h-11 rounded-xl text-destructive" onClick={() => setConfirmDelete(true)} disabled={saving}>
+              <Button type="button" variant="outline" className="h-10 rounded-lg text-destructive max-sm:h-9" onClick={() => setConfirmDelete(true)} disabled={saving}>
                 <Trash2 /> Delete
               </Button>
             ) : null}
           </div>
 
-          <nav aria-label="Related pages" className="grid grid-cols-2 divide-x rounded-xl border bg-card text-sm">
-            <Link href="/quick-pay/settings" className="flex min-h-12 items-center justify-center gap-2 px-3 py-2 text-center font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground max-sm:min-h-9 max-sm:py-1 max-sm:text-xs">
-              <Settings2 className="size-4 shrink-0" aria-hidden /> Settings
+          <nav aria-label="Related pages" className="grid grid-cols-2 divide-x rounded-lg border bg-card text-sm">
+            <Link href="/quick-pay/settings" className="flex min-h-10 items-center justify-center gap-1.5 px-3 py-1.5 text-center font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground max-sm:min-h-8 max-sm:py-1 max-sm:text-xs">
+              <Settings2 className="size-3.5 shrink-0" aria-hidden /> Settings
             </Link>
-            <Link href="/quick-pay/transactions" className="flex min-h-12 items-center justify-center gap-2 px-3 py-2 text-center font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground max-sm:min-h-9 max-sm:py-1 max-sm:text-xs">
-              <Receipt className="size-4 shrink-0" aria-hidden /> Transaction History
+            <Link href="/quick-pay/transactions" className="flex min-h-10 items-center justify-center gap-1.5 px-3 py-1.5 text-center font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground max-sm:min-h-8 max-sm:py-1 max-sm:text-xs">
+              <Receipt className="size-3.5 shrink-0" aria-hidden /> Transaction History
             </Link>
           </nav>
         </form>

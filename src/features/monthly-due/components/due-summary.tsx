@@ -320,8 +320,8 @@ function MonthRows({ rows, isOn, onToggle }: { rows: { id: string; name: string;
 function Items({ items }: { items: DueItem[] }) {
   if (items.length === 0) return <p className="text-sm text-muted-foreground">Nothing in this period.</p>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[30rem] text-sm">
+    <div className="table-wrap-cards overflow-x-auto">
+      <table className="table-cards w-full min-w-[30rem] text-sm">
         <thead className="text-xs text-muted-foreground">
           <tr className="border-b">
             <th scope="col" className="py-2 pr-3 text-left font-medium">Date and time</th>
@@ -334,7 +334,7 @@ function Items({ items }: { items: DueItem[] }) {
           {items.map((i) => (
             <tr key={i.id}>
               <td className="py-1.5 pr-3 whitespace-nowrap">{when(i.occurredAt)}</td>
-              <td className="px-3 py-1.5">
+              <td className="px-3 py-1.5" data-label="Reason">
                 {i.href ? (
                   <Link href={i.href} className="underline-offset-4 hover:underline">
                     {i.reason || "Open"}
@@ -343,8 +343,8 @@ function Items({ items }: { items: DueItem[] }) {
                   i.reason || "—"
                 )}
               </td>
-              <td className="px-3 py-1.5">{i.related || "—"}</td>
-              <td className="py-1.5 pl-3 text-right tabular-nums">{formatINR(i.amountPaise)}</td>
+              <td className="px-3 py-1.5" data-label="Portal / platform">{i.related || "—"}</td>
+              <td className="py-1.5 pl-3 text-right tabular-nums" data-label="Amount">{formatINR(i.amountPaise)}</td>
             </tr>
           ))}
         </tbody>

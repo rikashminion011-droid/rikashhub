@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { TOOL_BUTTON, TOOL_LABEL } from "./tool-button";
 
 /** Characters a file name may not hold become "-"; ".pdf" or ".xlsx" typed at the end is dropped (it is added again). */
 const cleanName = (name: string) =>
@@ -19,7 +20,7 @@ const cleanName = (name: string) =>
  * Export Report: asks for a file name, lists the filters that are applied, and downloads exactly those transactions (every
  * page of them, not only the page on screen) as a PDF or an Excel file. The filters are printed in the file's heading.
  */
-export function ExportReportDialog({ query, filters, count, defaultName, basePath = "/quick-pay/transactions/export" }: { query: string; filters: string[]; count: number; defaultName: string; /** The export address the files come from. */ basePath?: string }) {
+export function ExportReportDialog({ query, filters, count, defaultName, basePath = "/quick-pay/transactions/export", labelled = false }: { query: string; filters: string[]; count: number; defaultName: string; /** The export address the files come from. */ basePath?: string; /** The compact toolbar button with its name beside the icon (Transaction History). */ labelled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(defaultName);
   const file = cleanName(name);
@@ -34,10 +35,11 @@ export function ExportReportDialog({ query, filters, count, defaultName, basePat
         if (next) setName(defaultName);
       }}
     >
-      <DialogTrigger render={<button type="button" title="Export Report" aria-label="Export Report" className="flex size-10 items-center justify-center rounded-lg border border-input bg-background text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
-        <ExternalLink className="size-5" aria-hidden />
+      <DialogTrigger render={<button type="button" title="Export Report" aria-label="Export Report" className={labelled ? TOOL_BUTTON : "flex size-10 items-center justify-center rounded-lg border border-input bg-background text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"} />}>
+        <ExternalLink className={labelled ? undefined : "size-5"} aria-hidden />
+        {labelled ? <span className={TOOL_LABEL}>Report</span> : null}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Transaction History Report</DialogTitle>
           <DialogDescription>

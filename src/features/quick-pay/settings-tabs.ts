@@ -1,5 +1,6 @@
 /** The modules Settings is organised by; each page belongs to one. */
 export const SETTINGS_MODULES = [
+  { id: "app", label: "App" },
   { id: "money", label: "Money" },
   { id: "food", label: "Food" },
   { id: "planner", label: "Planner" },
@@ -9,6 +10,8 @@ export type SettingsModule = (typeof SETTINGS_MODULES)[number]["id"];
 
 /** The pages Settings can configure, and the sections of Quick Entry's settings. Kept out of the client component so server code (the page) can read them. */
 export const SETTINGS_PAGES = [
+  { id: "general", label: "General", module: "app" },
+  { id: "category-names", label: "Category names", module: "app" },
   { id: "quick-entry", label: "Quick Entry", module: "money" },
   { id: "gpay", label: "Transaction History", module: "money" },
   { id: "dashboard", label: "Dashboard", module: "money" },
@@ -24,7 +27,7 @@ export const SETTINGS_PAGES = [
   { id: "planner", label: "Daily Planner", module: "planner" },
   { id: "todo", label: "To-Do List", module: "planner" },
   { id: "reminders", label: "Reminders", module: "planner" },
-  { id: "habits", label: "Habits", module: "health" },
+  { id: "habits", label: "Challenges", module: "health" },
   { id: "sleep", label: "Sleep Tracker", module: "health" },
 ] as const satisfies readonly { id: string; label: string; module: SettingsModule }[];
 export type SettingsPage = (typeof SETTINGS_PAGES)[number]["id"];

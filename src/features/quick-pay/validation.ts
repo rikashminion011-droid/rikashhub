@@ -33,6 +33,8 @@ export interface QuickPayInput {
   shoppingPlatformId?: string | null;
   /** For a Credit: the person who gave the money. Left out or null means Others. */
   creditedById?: string | null;
+  /** For a Credit: the My Savings goal it goes to (Save to), or null. */
+  saveToGoalId?: string | null;
   /** What was typed beside an Others choice (category, bank, credited by). */
   others?: OthersDetail;
 }

@@ -32,7 +32,7 @@ const DEFAULT_TITLE = new Map(ALL_NAV_ITEMS.map((i) => [i.href, i.title]));
 
 export const defaultTitleOf = (id: string) => DEFAULT_TITLE.get(id) ?? id;
 
-export const LAYOUT_VERSION = 2;
+export const LAYOUT_VERSION = 3;
 
 /** The built-in headings: what each page is for, so related pages sit together. */
 export const DEFAULT_LAYOUT: NavLayout = {
@@ -42,9 +42,9 @@ export const DEFAULT_LAYOUT: NavLayout = {
     { id: "cards", title: "Cards & Bills", itemIds: ["/credit-cards", "/monthly-due", "/debt"] },
     { id: "shopping", title: "Shopping", itemIds: ["/shopping", "/shopping-cart", "/grocery"] },
     { id: "savings", title: "Savings & Goals", itemIds: ["/savings", "/milestones"] },
-    { id: "food", title: "Food", itemIds: ["/food", "/food-profiles", "/calories"] },
+    { id: "food", title: "Food", itemIds: ["/food", "/calories"] },
     { id: "health", title: "Health", itemIds: ["/sleep", "/habits"] },
-    { id: "planner", title: "Planner", itemIds: ["/planner", "/todo", "/reminders"] },
+    { id: "planner", title: "Planner", itemIds: ["/planner", "/todo", "/reminders", "/notes", "/diary"] },
     { id: "account", title: "Account", itemIds: ["/user", "/quick-pay/settings"] },
   ],
   titles: {},
@@ -58,7 +58,7 @@ const FIRST_SECTION_IDS = new Set(["main", "quick-pay", "food", "planner", "acco
 /** Which built-in section a page belongs to, for putting a page that is missing from a saved layout back. */
 const HOME_SECTION = new Map(DEFAULT_LAYOUT.sections.flatMap((s) => s.itemIds.map((id) => [id, s.id] as const)));
 /** Headings added after layouts were first saved: a saved layout without one gets it (with its pages), above Account. */
-const ADDED_LATER = new Set(["planner"]);
+const ADDED_LATER = new Set(["planner", "savings"]);
 
 export const layoutSchema = z.object({
   sections: z
@@ -82,7 +82,7 @@ export function normalizeLayout(input: unknown): NavLayout {
   let raw = parsed.data;
   // A layout saved before the grouped headings, still with only the first headings: the pages move into the new headings;
   // renamed pages and hidden pages stay as they were.
-  if ((raw.version ?? 1) < LAYOUT_VERSION && raw.sections.length > 0 && raw.sections.every((s) => FIRST_SECTION_IDS.has(s.id))) {
+  if ((raw.version ?? 1) < 2 && raw.sections.length > 0 && raw.sections.every((s) => FIRST_SECTION_IDS.has(s.id))) {
     raw = { ...raw, sections: structuredClone(DEFAULT_LAYOUT.sections) };
   }
 
@@ -120,6 +120,8 @@ export function normalizeLayout(input: unknown): NavLayout {
   }
 
   let hidden = [...new Set(raw.hidden.filter((id) => KNOWN.has(id)))];
+  // Version 3 brought the new My Savings page: a layout saved before it shows My Savings again, even if it was hidden then.
+  if ((raw.version ?? 1) < 3) hidden = hidden.filter((id) => id !== "/savings");
   if (KNOWN.size > 0 && hidden.length >= KNOWN.size) hidden = hidden.slice(1); // something must stay visible
   return { sections, titles, hidden, version: LAYOUT_VERSION };
 }

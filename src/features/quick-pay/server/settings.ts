@@ -177,16 +177,18 @@ export async function getFrequentReasons(db: PrismaClient, userId: string, limit
 }
 
 export async function getQuickPayOptions(db: PrismaClient, userId: string, scope: SettingsScope = "quick-entry"): Promise<QuickPayOptions> {
-  const [banks, categories, creditCategories, people, shoppingPlatforms] = await Promise.all([
+  const [banks, categories, creditCategories, people, shoppingPlatforms, savingsGoals] = await Promise.all([
     getBankTree(db, userId),
     getCategoryTree(db, userId, "DEBIT"),
     getCategoryTree(db, userId, "CREDIT"),
     db.expenseParty.findMany({ where: { userId, deletedAt: null }, orderBy: { createdAt: "asc" } }),
     listPlatforms(db, userId),
+    // The savings categories that are turned on (archived ones are off), for Save to.
+    db.savingsGoal.findMany({ where: { userId, deletedAt: null, status: { not: "ARCHIVED" } }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, name: true } }),
   ]);
   const persons: PersonOption[] = people.map((p) => ({ id: p.id, name: p.name }));
   const [settings, keywords, frequentReasons] = await Promise.all([getSettings(db, userId, scope), getKeywordEntries(db, userId), getFrequentReasons(db, userId)]);
   // A Debit and a Credit share one list of categories, so both lists hold all of them.
   const shared = sharedCategories(categoryOptionsFrom(categories), categoryOptionsFrom(creditCategories));
-  return { banks: bankOptionsFrom(banks), categories: shared, creditCategories: shared, persons, shoppingPlatforms, frequentReasons, settings, keywords };
+  return { banks: bankOptionsFrom(banks), categories: shared, creditCategories: shared, persons, shoppingPlatforms, savingsGoals, frequentReasons, settings, keywords };
 }

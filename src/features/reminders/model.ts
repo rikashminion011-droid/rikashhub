@@ -10,9 +10,9 @@ import { plusDays } from "@/features/life/dates";
  * next time when marked done.
  */
 
-export const REPEATS = ["NONE", "DAILY", "WEEKLY", "MONTHLY"] as const;
+export const REPEATS = ["NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 export type Repeat = (typeof REPEATS)[number];
-export const REPEAT_LABEL: Record<Repeat, string> = { NONE: "Does not repeat", DAILY: "Every day", WEEKLY: "Every week", MONTHLY: "Every month" };
+export const REPEAT_LABEL: Record<Repeat, string> = { NONE: "Does not repeat", DAILY: "Every day", WEEKLY: "Every week", MONTHLY: "Every month", YEARLY: "Every year" };
 
 export const REMINDER_VIEWS = ["today", "upcoming", "overdue", "completed", "all"] as const;
 export type ReminderView = (typeof REMINDER_VIEWS)[number];
@@ -80,7 +80,7 @@ export function nextDue(dueAt: Date, repeat: Repeat, now: Date): Date | null {
   const day = istDateOf(dueAt);
   let date = istDateOf(dueAt);
   for (let i = 1; i < 2000; i++) {
-    date = repeat === "DAILY" ? plusDays(date, 1) : repeat === "WEEKLY" ? plusDays(date, 7) : addMonthsClamped(day, i);
+    date = repeat === "DAILY" ? plusDays(date, 1) : repeat === "WEEKLY" ? plusDays(date, 7) : addMonthsClamped(day, repeat === "YEARLY" ? i * 12 : i);
     const at = istInstant(date, time);
     if (at.getTime() > now.getTime()) return at;
   }

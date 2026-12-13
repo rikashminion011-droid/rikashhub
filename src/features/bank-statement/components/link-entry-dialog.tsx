@@ -48,7 +48,7 @@ export function suggestReason(details: string): string {
 export function LinkEntryDialog({ row, options: initialOptions, actions, onClose, onLinked }: { row: LinkRow | null; options: QuickPayOptions; actions: LinkActions; onClose: () => void; onLinked: () => void }) {
   return (
     <Dialog open={row !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:rounded-b-none sm:max-w-xl">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:rounded-b-none sm:max-w-2xl">
         {row ? <Body key={row.id} row={row} options={initialOptions} actions={actions} onClose={onClose} onLinked={onLinked} /> : null}
       </DialogContent>
     </Dialog>

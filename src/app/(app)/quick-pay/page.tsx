@@ -1,3 +1,4 @@
+import { listFoodProfilesAction, recordProfileMealAction } from "@/features/food-profiles/actions";
 import type { Metadata } from "next";
 import { DatabaseUnavailable } from "@/components/shared/database-unavailable";
 import { ensureUserSetup } from "@/features/expenses/server/service";
@@ -16,9 +17,6 @@ import {
 import { getFoodPricingAction, getFoodTotalAction,
   getRecentFoodAction, saveFoodEntryAction } from "@/features/food/actions";
 import { EntryModeSwitch } from "@/features/food/components/entry-mode-switch";
-import { addCartItemAction, updateCartItemAction } from "@/features/shopping-cart/actions";
-import { CartPanel } from "@/features/shopping-cart/components/cart-panel";
-import { listCartCategories, listCartItems, type CartCategory, type CartItem } from "@/features/shopping-cart/server/service";
 import { SleepShortcuts } from "@/features/sleep/components/sleep-shortcuts";
 import { loadTracking, type SleepTrackData } from "@/features/sleep/server/tracking";
 import { sleepEventAction } from "@/features/sleep/tracking-actions";
@@ -44,16 +42,12 @@ export default async function QuickPayPage({ searchParams }: PageProps<"/quick-p
 
   let options: QuickPayOptions;
   let entry: EntryDetails | null = null;
-  let cartItems: CartItem[] = [];
   let sleepData: SleepTrackData = { events: [], checkins: [] };
-  let cartCategories: CartCategory[] = [];
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
     [options, entry] = await Promise.all([getQuickPayOptions(db, user.id), entryId ? getEntry(db, user.id, entryId) : Promise.resolve(null)]);
     sleepData = await loadTracking(db, user.id, 3).catch(() => sleepData);
-    // The cart is a side panel: if it cannot be read, Quick Entry still opens.
-    [cartItems, cartCategories] = await Promise.all([listCartItems(db, user.id, { month: today.slice(0, 7), categoryId: null }), listCartCategories(db, user.id)]).catch(() => [[], []] as [CartItem[], CartCategory[]]);
   } catch (error) {
     console.error("[quick-pay] could not load from the database", error);
     return <DatabaseUnavailable />;
@@ -65,10 +59,10 @@ export default async function QuickPayPage({ searchParams }: PageProps<"/quick-p
     <EntryModeSwitch
       today={today}
       sleep={<SleepShortcuts settings={options.settings.sleepTrack} initial={sleepData} record={sleepEventAction} />}
-      cart={<CartPanel items={cartItems} categories={cartCategories} currentMonth={today.slice(0, 7)} actions={{ add: addCartItemAction, update: updateCartItemAction }} />}
       getTotals={getPeriodTotalsAction}
-      foodActions={{ getPricing: getFoodPricingAction, saveEntry: saveFoodEntryAction, getTotal: getFoodTotalAction, getRecent: getRecentFoodAction }}
+      foodActions={{ getPricing: getFoodPricingAction, saveEntry: saveFoodEntryAction, getTotal: getFoodTotalAction, getRecent: getRecentFoodAction, listProfiles: listFoodProfilesAction, recordProfileMeal: recordProfileMealAction }}
       foodNotesSwitch={options.settings.switch.foodNotes}
+      foodNames={{ builtInName: options.settings.foodTrack.builtInName, nilLabel: options.settings.foodTrack.nilLabel }}
       transactions={
         <TransactionsPanel
           today={today}

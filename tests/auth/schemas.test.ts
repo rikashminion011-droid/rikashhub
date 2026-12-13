@@ -36,10 +36,9 @@ describe("loginSchema", () => {
     expect(loginSchema.safeParse({ email: "a@b.co", password: "short", remember: false }).success).toBe(true);
   });
 
-  it("rejects a bad email and an empty password", () => {
-    expect(messages(loginSchema.safeParse({ email: "nope", password: "x", remember: false }))).toContain(
-      "Enter a valid email address",
-    );
+  it("takes an email or a User ID, and rejects an empty one and an empty password", () => {
+    expect(loginSchema.safeParse({ email: "Priya_R", password: "x", remember: false }).data?.email).toBe("priya_r");
+    expect(messages(loginSchema.safeParse({ email: " ", password: "x", remember: false }))).toContain("Enter your email or User ID");
     expect(messages(loginSchema.safeParse({ email: "a@b.co", password: "", remember: false }))).toContain(
       "Enter your password",
     );

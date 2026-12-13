@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { dashboardSchema } from "@/features/dashboard/model";
+import { foodTrackSchema } from "@/features/food/track";
+import { generalSchema } from "@/features/general/model";
 import { grocerySchema } from "@/features/grocery/model";
 import { LIFE_SCHEMAS } from "@/features/life/settings-registry";
 import { DEFAULT_PERCENT_OPTIONS } from "./split";
@@ -258,7 +261,7 @@ export const dueTicksSchema = z.object({
 });
 export type DueTicks = z.infer<typeof dueTicksSchema>;
 
-export const settingsSchema = z.object({ fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, categories: categoriesSchema, grocery: grocerySchema, ...LIFE_SCHEMAS });
+export const settingsSchema = z.object({ fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS });
 
 export type FieldsSettings = z.infer<typeof fieldsSchema>;
 export type SplitSettings = z.infer<typeof splitSchema>;
@@ -269,7 +272,7 @@ export type DebtSettings = z.infer<typeof debtSchema>;
 export type QuickPaySettingsData = z.infer<typeof settingsSchema>;
 export type SettingsSection = keyof QuickPaySettingsData;
 
-export const SECTION_SCHEMAS = { fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, categories: categoriesSchema, grocery: grocerySchema, ...LIFE_SCHEMAS } as const;
+export const SECTION_SCHEMAS = { fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS } as const;
 export const SETTINGS_SECTIONS = Object.keys(SECTION_SCHEMAS) as [SettingsSection, ...SettingsSection[]];
 
 export const DEFAULT_SETTINGS: QuickPaySettingsData = {
@@ -312,6 +315,9 @@ export const DEFAULT_SETTINGS: QuickPaySettingsData = {
   dueTicks: dueTicksSchema.parse({}),
   categories: { order: [], actions: [] },
   grocery: grocerySchema.parse({}),
+  general: generalSchema.parse({}),
+  dashboard: dashboardSchema.parse({}),
+  foodTrack: foodTrackSchema.parse({}),
   ...(Object.fromEntries(Object.entries(LIFE_SCHEMAS).map(([k, schema]) => [k, schema.parse({})])) as { [K in keyof typeof LIFE_SCHEMAS]: z.infer<(typeof LIFE_SCHEMAS)[K]> }),
 };
 

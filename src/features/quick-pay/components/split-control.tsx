@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { CycleButton } from "./cycle-button";
 import { PeoplePicker } from "./people-picker";
 import { PersonChips } from "./person-chips";
@@ -184,7 +185,7 @@ export function ShareFields({
   return (
     <>
       {showPercent ? (
-      <select
+      <SearchSelect
         aria-label={`${name}: split percentage`}
         value={inList ? String(percent) : CUSTOM}
         onChange={(e) => {
@@ -198,7 +199,7 @@ export function ShareFields({
           </option>
         ))}
         <option value={CUSTOM}>{percent !== null && !inList && Number.isFinite(percent) ? formatPercent(percent) : "Custom"}</option>
-      </select>
+      </SearchSelect>
       ) : null}
       {showAmount ? (
       <div className={cn("relative shrink-0", compact ? "w-[5.25rem]" : "w-24")}>

@@ -30,7 +30,7 @@ export function SelfTransferDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="overflow-visible sm:max-w-xl">
+      <DialogContent className="overflow-visible sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ArrowLeftRight className="size-4" aria-hidden /> Self Transfer

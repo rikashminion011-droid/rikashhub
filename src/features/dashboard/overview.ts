@@ -17,6 +17,8 @@ export interface OverviewRow {
   categoryId: string | null;
   category: string | null;
   bank: string | null;
+  /** The Reason typed for the payment. */
+  reason?: string | null;
   title: string;
 }
 
@@ -51,6 +53,8 @@ export interface MoneyOverview {
   weekdays: { label: string; paise: number }[];
   biggestDay: { day: string; paise: number } | null;
   top: { id: string; title: string; category: string | null; day: string; paise: number }[];
+  /** The period's payments out, for the spending chart. */
+  spent: { day: string; paise: number; categoryId: string | null; category: string | null; reason: string | null; bank: string | null }[];
 }
 
 const DAY_MS = 86_400_000;
@@ -152,6 +156,7 @@ export function buildOverview(rows: readonly OverviewRow[], range: { from: strin
     months,
     weekdays,
     biggestDay: biggest ? { day: biggest[0], paise: biggest[1] } : null,
+    spent: spent.map((r) => ({ day: r.day, paise: r.paise, categoryId: r.categoryId, category: r.category, reason: r.reason?.trim() || null, bank: r.bank })),
     top: [...spent].sort((a, b) => b.paise - a.paise).slice(0, 5).map((r) => ({ id: r.id, title: r.title, category: r.category, day: r.day, paise: r.paise })),
   };
 }
@@ -196,6 +201,7 @@ export async function loadOverview(db: PrismaClient, userId: string, range: { fr
         categoryId: r.categoryId,
         category: r.category?.name ?? null,
         bank: bankOf(r.type === "INCOME" ? r.toAccount : r.account),
+        reason: r.description,
         title: r.description?.trim() || r.details?.trim() || r.category?.name || "Payment",
       })),
     range,

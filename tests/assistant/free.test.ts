@@ -52,6 +52,35 @@ describe("reading the question", () => {
   });
 });
 
+describe("reading casual questions", () => {
+  const r = (t: string) => readQuestion(t, TODAY);
+  it("reads Tamil, Tanglish and voice-typed English in Tamil letters", () => {
+    expect(r("இந்த மந்தோட டெப்த் மேனேஜ்மெண்ட் எவ்வளோ இருக்குது")).toMatchObject({ topic: "dues", period: { from: "2026-12-01", to: "2026-12-09" } });
+    expect(r("intha maasam evlo selavu")).toMatchObject({ topic: "spending", asksData: true, period: { from: "2026-12-01" } });
+    expect(r("pona maasam saapadu evlo")).toMatchObject({ topic: "food", period: { from: "2026-11-01", to: "2026-11-30" } });
+    expect(r("nethu thookam epdi")).toMatchObject({ topic: "sleep", period: { from: "2026-12-08" } });
+    expect(r("இந்த மாசம் கடன் எவ்வளவு")).toMatchObject({ topic: "dues" });
+    expect(r("யார் யாரு எனக்கு எவ்வளவு தரணும்").raw).toContain("owe");
+  });
+  it("reads other ways of saying the same thing, and small spelling mistakes", () => {
+    expect(r("what's the depth management this month")).toMatchObject({ topic: "dues" });
+    expect(r("what's the depth management this month").howto).toBeFalsy();
+    expect(r("total expence last month")).toMatchObject({ topic: "spending", period: { from: "2026-11-01" } });
+    expect(r("show my transction history")).toMatchObject({ topic: "transactions" });
+    expect(r("pending loans")).toMatchObject({ topic: "dues" });
+    expect(r("how much money do I have")).toMatchObject({ topic: "dues" });
+    expect(r("credit card bill this month")).toMatchObject({ topic: "cards" });
+    expect(r("unbilled amount")).toMatchObject({ topic: "cards" });
+    expect(r("what did I spend the most on")).toMatchObject({ topic: "spending", focus: "categories" });
+    expect(r("good morning").raw).toBe("good morning");
+    expect(r("send money to ravi").raw).toContain("send");
+  });
+  it("still treats page questions as how-to", () => {
+    expect(r("what is debt management").asksHow).toBe(true);
+    expect(r("how do I add a debt").howto).toBe(true);
+  });
+});
+
 // ───────────── Whole conversations, against a test database ─────────────
 
 const ME = { id: "66666666-6666-4666-8666-666666666661", email: "me-free@example.com", name: "Me" };
@@ -144,6 +173,37 @@ describe("the free assistant", () => {
     expect(hi!.choices.length).toBeGreaterThan(2);
     const [lost] = await chat("purple elephants");
     expect(lost!.reply).toContain("not sure");
+  });
+
+  it("answers a figure question with no period for this month, and offers other periods", async () => {
+    const [r] = await chat("evlo selavu panniruken?");
+    expect(r!.reply).toContain("**Spending, this month (1 Dec – 9 Dec 2026)**");
+    expect(r!.choices).toContain("Spending, last month");
+  });
+
+  it("keeps the topic for a short follow-up", async () => {
+    const [, again] = await chat("How much did I spend this month?", "and last month?");
+    expect(again!.reply).toContain("last month (1 Nov – 30 Nov 2026)");
+    const [, food] = await chat("spending this month", "what about food?");
+    expect(food!.reply).toContain("food");
+    expect(food!.reply).toContain("this month");
+  });
+
+  it("answers debt questions however they are worded", async () => {
+    const [a] = await chat("இந்த மந்தோட டெப்த் மேனேஜ்மெண்ட் எவ்வளோ இருக்குது");
+    expect(a!.reply).toContain("**Debts, this month");
+    const [b] = await chat("who has to give me money");
+    expect(b!.reply).toContain("**Debts,");
+  });
+
+  it("explains a page when asked what it is", async () => {
+    const [r] = await chat("what is debt management");
+    expect(r!.reply).toContain("(/debt)");
+  });
+
+  it("answers credit card questions", async () => {
+    const [r] = await chat("credit card unbilled evlo");
+    expect(r!.reply).toMatch(/Credit cards|No credit cards/);
   });
 
   it("starts afresh when a new question is about something else", async () => {

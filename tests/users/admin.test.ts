@@ -40,10 +40,11 @@ describe("roles and suspension", () => {
     expect(await getAccess(db, OWNER.id)).toEqual({ role: "ADMIN", status: "ACTIVE" });
     expect(await getAccess(db, NEW.id)).toEqual({ role: "USER", status: "ACTIVE" });
   });
-  it("lets only the admin list and manage users, never their own account", async () => {
+  it("lets only the admin list and manage users, and never leaves the app without an admin", async () => {
     await expect(listUsers(db, NEW.id)).rejects.toThrow(/Only an admin/);
     await expect(setStatus(db, NEW.id, OWNER.id, "SUSPENDED")).rejects.toThrow(/Only an admin/);
-    await expect(setRole(db, OWNER.id, OWNER.id, "USER")).rejects.toThrow(/own account/);
+    await expect(setRole(db, OWNER.id, OWNER.id, "USER")).rejects.toThrow(/only admin/);
+    await expect(setStatus(db, OWNER.id, OWNER.id, "SUSPENDED")).rejects.toThrow(/only admin/);
     const users = await listUsers(db, OWNER.id);
     expect(users.map((u) => [u.email, u.role, u.status])).toEqual([
       ["owner@example.com", "ADMIN", "ACTIVE"],

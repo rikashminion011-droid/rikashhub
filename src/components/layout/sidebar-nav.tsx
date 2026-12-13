@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { PanelLeftClose, Pencil } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/shared/logo";
@@ -39,28 +39,56 @@ function NavLink({ id, title, pathname, onNavigate }: { id: string; title: strin
  * The logo with a pencil beside it (opens Customize), and the pages under their headings as the user arranged them: names,
  * order and hidden pages. Used in the desktop sidebar and the mobile drawer.
  */
-export function SidebarContent({ layout, onNavigate, onCustomize }: { layout: NavLayout; onNavigate?: () => void; onCustomize: () => void }) {
+export function SidebarContent({
+  layout,
+  blocked = [],
+  onNavigate,
+  onCustomize,
+  onClose,
+  logo,
+}: {
+  /** A logo chosen in Settings > General. */
+  logo?: string;
+  layout: NavLayout;
+  blocked?: readonly string[];
+  onNavigate?: () => void;
+  onCustomize: () => void;
+  /** Hides the navigator (a button beside the pencil). Left out where there is nothing to hide. */
+  onClose?: () => void;
+}) {
   const pathname = usePathname();
-  const sections = visibleSections(layout);
+  // Pages outside this user's plan are left out, on top of the ones they hid themselves.
+  const sections = visibleSections(blocked.length ? { ...layout, hidden: [...layout.hidden, ...blocked] } : layout);
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 pr-3 pl-5">
-        <Link href="/quick-pay" onClick={onNavigate} aria-label="Rikash Hub home">
-          <Logo />
+      <div className="flex h-14 shrink-0 items-center gap-2 pr-3 pl-5">
+        <Link href="/" onClick={onNavigate} aria-label="Rikash Hub home">
+          <Logo src={logo || undefined} />
         </Link>
         <button
           type="button"
           onClick={onCustomize}
           aria-label="Customize side navigator"
           title="Customize"
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <Pencil className="size-4" aria-hidden />
         </button>
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Hide navigation"
+            title="Hide navigation"
+            className="-ml-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <PanelLeftClose className="size-4" aria-hidden />
+          </button>
+        ) : null}
       </div>
 
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
+      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {sections.map((section, index) => (
           <div key={section.id} className={index > 0 ? "mt-5" : undefined}>
             {section.title ? <p className="mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">{section.title}</p> : null}

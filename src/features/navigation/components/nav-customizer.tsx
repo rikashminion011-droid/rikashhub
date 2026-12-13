@@ -1,28 +1,21 @@
 "use client";
 
-import { Eye, EyeOff, GripVertical, Loader2, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Eye, EyeOff, GripVertical, Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { ALL_NAV_ITEMS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 import type { NavActions } from "../actions";
 import {
   DEFAULT_LAYOUT,
-  MAX_SECTIONS,
-  MAX_TITLE_LENGTH,
-  addSection,
   defaultTitleOf,
-  deleteSection,
   isHidden,
   moveItem,
   moveItemTo,
   moveSection,
   moveSectionTo,
-  renameItem,
-  renameSection,
   sameLayout,
   setHidden,
   type ItemDrop,
@@ -36,9 +29,9 @@ type Drag = { kind: "item" | "section"; id: string };
 type Hint = ItemDrop | null;
 
 /**
- * Customize the side navigator: rename pages, add or rename headings, hide pages, and drag pages and headings by their
- * handle to reorder them (pages can be dragged into another heading). Changes are only kept when you press Save, and then
- * apply everywhere straight away.
+ * Customize the side navigator: show or hide pages, and drag pages and headings by their handle to reorder them (pages can be
+ * dragged into another heading). Names and headings stay as they are. Changes are only kept when you press Save, and then apply
+ * everywhere straight away.
  */
 export function NavCustomizer({
   open,
@@ -56,7 +49,7 @@ export function NavCustomizer({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-4xl">
         {/* Mounted only while open, so it always starts from what is saved. */}
         {open ? <Editor layout={layout} actions={actions} onSaved={onSaved} onClose={() => onOpenChange(false)} /> : null}
       </DialogContent>
@@ -236,7 +229,7 @@ function Editor({ layout, actions, onSaved, onClose }: { layout: NavLayout; acti
       <DialogHeader>
         <DialogTitle>Customize side navigator</DialogTitle>
         <DialogDescription>
-          Drag the handle to reorder pages and headings (drag a page into another heading to move it there). Rename pages, add headings, and hide what you do not use. Hidden pages stay available by their address, and you can show them again here.
+          Tap the eye to show or hide a page, and drag the handle to reorder pages and headings (drag a page into another heading to move it there). Hidden pages stay available by their address, and you can show them again here.
         </DialogDescription>
       </DialogHeader>
 
@@ -257,25 +250,7 @@ function Editor({ layout, actions, onSaved, onClose }: { layout: NavLayout; acti
               {/* Heading row */}
               <div data-nav-header={section.id} className={cn("flex items-center gap-1.5 rounded-t-xl border-b bg-muted/40 p-2", intoSection === "start" && "ring-2 ring-amber-400 ring-inset")}>
                 <Handle {...handleProps("section", section.id, `Move heading ${sectionName}`)} />
-                <Input
-                  aria-label="Heading"
-                  placeholder="No heading"
-                  value={section.title}
-                  maxLength={MAX_TITLE_LENGTH}
-                  onChange={(e) => change(renameSection(draft, section.id, e.target.value))}
-                  className="h-9 min-w-0 flex-1 text-base font-semibold sm:text-sm"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="text-muted-foreground hover:text-destructive disabled:opacity-30"
-                  aria-label={`Delete heading ${sectionName} (its pages are kept)`}
-                  disabled={draft.sections.length <= 1}
-                  onClick={() => change(deleteSection(draft, section.id))}
-                >
-                  <Trash2 />
-                </Button>
+                <p className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">{section.title || <span className="text-muted-foreground">No heading</span>}</p>
               </div>
 
               {/* Pages under it */}
@@ -307,14 +282,7 @@ function Editor({ layout, actions, onSaved, onClose }: { layout: NavLayout; acti
                           {hidden ? <EyeOff /> : <Eye />}
                         </Button>
                         {Icon ? <Icon className={cn("size-4 shrink-0", hidden && "opacity-40")} aria-hidden /> : null}
-                        <Input
-                          aria-label={`Name of ${defaultTitleOf(id)}`}
-                          placeholder={defaultTitleOf(id)}
-                          value={draft.titles[id] ?? ""}
-                          maxLength={MAX_TITLE_LENGTH}
-                          onChange={(e) => change(renameItem(draft, id, e.target.value))}
-                          className={cn("h-9 min-w-0 flex-1 text-base sm:text-sm", hidden && "opacity-60")}
-                        />
+                        <span className={cn("min-w-0 flex-1 truncate text-sm", hidden && "text-muted-foreground line-through decoration-muted-foreground/40")}>{name}</span>
                       </li>
                     );
                   })}
@@ -326,9 +294,6 @@ function Editor({ layout, actions, onSaved, onClose }: { layout: NavLayout; acti
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" disabled={draft.sections.length >= MAX_SECTIONS} onClick={() => change(addSection(draft, `s-${crypto.randomUUID()}`, "New heading"))}>
-          <Plus /> Add heading
-        </Button>
         <Button type="button" variant="ghost" onClick={() => change(structuredClone(DEFAULT_LAYOUT))} disabled={sameLayout(draft, DEFAULT_LAYOUT)}>
           <RotateCcw /> Reset to default
         </Button>

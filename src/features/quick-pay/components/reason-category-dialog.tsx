@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ export function ReasonCategoryDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">{open ? <Body reason={reason} categories={categories} currentId={currentId} onAssign={onAssign} onClose={() => onOpenChange(false)} /> : null}</DialogContent>
+      <DialogContent className="sm:max-w-md">{open ? <Body reason={reason} categories={categories} currentId={currentId} onAssign={onAssign} onClose={() => onOpenChange(false)} /> : null}</DialogContent>
     </Dialog>
   );
 }
@@ -66,7 +67,7 @@ function Body({ reason, categories, currentId, onAssign, onClose }: { reason: st
       </DialogHeader>
       <div className="space-y-1.5">
         <Label htmlFor="rc-existing">Existing category</Label>
-        <select
+        <SearchSelect
           id="rc-existing"
           value={categoryId}
           disabled={fresh.trim() !== ""}
@@ -79,7 +80,7 @@ function Body({ reason, categories, currentId, onAssign, onClose }: { reason: st
               {c.name}
             </option>
           ))}
-        </select>
+        </SearchSelect>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="rc-new">Or a new category</Label>

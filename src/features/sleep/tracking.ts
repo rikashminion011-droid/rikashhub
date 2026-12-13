@@ -11,9 +11,9 @@ export const ACTION_KINDS = ["bed", "asleep", "awake", "wake", "up", "note"] as 
 export type ActionKind = (typeof ACTION_KINDS)[number];
 export const ACTION_KIND_LABEL: Record<ActionKind, string> = { bed: "Went to bed", asleep: "Fell asleep", awake: "Woke in the night", wake: "Final wake-up", up: "Got out of bed", note: "Just a note (no effect)" };
 
-export const INTERACTIONS = ["tap", "double", "hold"] as const;
+export const INTERACTIONS = ["drag", "tap", "double", "hold"] as const;
 export type Interaction = (typeof INTERACTIONS)[number];
-export const INTERACTION_LABEL: Record<Interaction, string> = { tap: "Single tap", double: "Double tap", hold: "Press and hold" };
+export const INTERACTION_LABEL: Record<Interaction, string> = { drag: "Slide to the right", tap: "Single tap", double: "Double tap", hold: "Press and hold" };
 
 const actionSchema = z.object({
   id: z.string().min(1).max(40),
@@ -43,7 +43,7 @@ export const sleepTrackSchema = z.object({
     .refine((l) => new Set(l.map((a) => a.id)).size === l.length, "Each action needs its own id.")
     .default(() => DEFAULT_ACTIONS.map((a) => ({ ...a }))),
   /** How an action button must be pressed, so a pocket tap cannot record one. */
-  interaction: z.enum(INTERACTIONS).default("double"),
+  interaction: z.enum(INTERACTIONS).default("drag"),
   targetHours: z.number().min(3).max(14).default(8),
   checkin: z.boolean().default(true),
   /** A night without an out-of-bed press ends this many hours after the final wake-up. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { CreditCard, Loader2, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -44,7 +45,7 @@ export function PortalHeader({ portals, active, actions }: { portals: PortalRow[
           <label htmlFor="portal" className="sr-only">
             Portal
           </label>
-          <select
+          <SearchSelect
             id="portal"
             value={active?.id ?? ""}
             onChange={(e) => (e.target.value === "__new" ? setAdding(true) : choose(e.target.value))}
@@ -56,7 +57,7 @@ export function PortalHeader({ portals, active, actions }: { portals: PortalRow[
               </option>
             ))}
             <option value="__new">+ Add New Portal</option>
-          </select>
+          </SearchSelect>
           {active ? (
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Manage this portal" />}>
@@ -142,7 +143,7 @@ function NameDialog({ open, onOpenChange, title, description, initial, label, on
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <form
           noValidate
           onSubmit={(e) => {
@@ -222,7 +223,7 @@ function CardInfoDialog({ open, onOpenChange, portal, setCardInfo, onSaved }: { 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <form
           noValidate
           onSubmit={(e) => {

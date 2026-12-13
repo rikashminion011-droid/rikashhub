@@ -39,13 +39,15 @@ function AddLink({ href, children }: { href: string; children: React.ReactNode }
   );
 }
 
-const labelClass = "text-xs font-semibold text-muted-foreground";
+const labelClass = "text-xs font-semibold text-muted-foreground max-sm:text-[11px]";
+/** The box height used by every field here: a little lower on a phone so the form is not clumsy. */
+const boxClass = "h-9 max-sm:h-8";
 
 /** One tick box in the Explore more list. */
 /** Keeps the people chosen above and folds the options away. (Nothing is lost: Save Entry saves the whole entry.) */
 function SaveChoice({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50">
+    <button type="button" onClick={onClick} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm max-sm:text-xs font-semibold text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50">
       Save
     </button>
   );
@@ -53,7 +55,7 @@ function SaveChoice({ onClick }: { onClick: () => void }) {
 
 function OptionRow({ checked, disabled = false, label, onChange }: { checked: boolean; disabled?: boolean; label: string; onChange: (on: boolean) => void }) {
   return (
-    <label className={cn("flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-semibold", disabled && "cursor-not-allowed opacity-50")}>
+    <label className={cn("flex min-h-8 cursor-pointer items-center gap-2 text-sm font-semibold max-sm:text-[13px]", disabled && "cursor-not-allowed opacity-50")}>
       <Checkbox checked={checked} disabled={disabled} aria-label={label} onCheckedChange={(next) => onChange(next === true)} />
       {label}
     </label>
@@ -128,7 +130,7 @@ export function EntryFields({
   const [reasonFocus, setReasonFocus] = useState(false);
   const [reasonDialog, setReasonDialog] = useState(false);
   // Explore more starts open when the entry already uses one of its options (for example when editing).
-  const [moreOpen, setMoreOpen] = useState(() => form.splitKind !== null || form.shoppingPlatformId !== null || form.creditedById !== null);
+  const [moreOpen, setMoreOpen] = useState(() => form.splitKind !== null || form.shoppingPlatformId !== null || form.creditedById !== null || !!form.saveToGoalId);
   const [creditsOpen, setCreditsOpen] = useState(false);
   // When a Split or Debt appears (for example Office picks its Debt), the options open so it can be seen.
   const [seenKind, setSeenKind] = useState(form.splitKind);
@@ -171,9 +173,9 @@ export function EntryFields({
   };
 
   return (
-    <div className="space-y-3 max-sm:space-y-2">
+    <div className="space-y-2.5 max-sm:space-y-1.5">
       {/* The date (from the page), Debit −, Credit + and Self Transfer on one line */}
-      <div className="flex items-center gap-2" role="group" aria-label="Date, Debit or Credit, Self Transfer">
+      <div className="flex items-center gap-1.5" role="group" aria-label="Date, Debit or Credit, Self Transfer">
         {headerLeft ? <div className="min-w-0 flex-1">{headerLeft}</div> : null}
         <div inert={lock?.type} className={lock?.type ? "opacity-60" : undefined}>
         <TypeToggle
@@ -195,15 +197,15 @@ export function EntryFields({
       </div>
 
       {/* Amount */}
-      <div id={id("field-amount")} className="scroll-mt-24 space-y-1">
+      <div id={id("field-amount")} className="scroll-mt-24 space-y-1 max-sm:space-y-0.5">
         <label htmlFor={id("amount")} className={labelClass}>
           {labels.amount}
         </label>
         <div
-          className="flex min-w-0 overflow-hidden rounded-xl border border-primary/40 bg-white focus-within:ring-3 focus-within:ring-primary/25 aria-[invalid=true]:border-destructive"
+          className="flex min-w-0 overflow-hidden rounded-lg border border-primary/40 bg-white focus-within:ring-3 focus-within:ring-primary/25 aria-[invalid=true]:border-destructive"
           aria-invalid={!!errors.amount}
         >
-          <span aria-hidden className="flex w-9 items-center justify-center bg-muted text-base text-primary">
+          <span aria-hidden className="flex w-8 items-center justify-center bg-muted text-sm text-primary">
             ₹
           </span>
           <Input
@@ -220,7 +222,7 @@ export function EntryFields({
               setForm((f) => ({ ...f, amount: value }));
               clearError("amount");
             }}
-            className="h-10 min-w-0 rounded-none border-0 bg-transparent px-2 text-lg font-semibold tabular-nums shadow-none focus-visible:ring-0"
+            className="h-9 min-w-0 rounded-none border-0 bg-transparent px-2 text-base font-semibold max-sm:h-8 tabular-nums shadow-none focus-visible:ring-0"
           />
         </div>
         {errors.amount ? (
@@ -232,7 +234,7 @@ export function EntryFields({
 
       {/* Reason (its Category tick sits in the box) and Category on one line */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 space-y-1 max-sm:space-y-0.5">
           <label htmlFor={id("reason")} className={labelClass}>
             {labels.reason}
           </label>
@@ -247,12 +249,12 @@ export function EntryFields({
               onBlur={() => setReasonFocus(false)}
               onChange={(e) => {
                 const value = e.target.value;
-                setForm((f) => withCategoryAction(withReason(f, value, keywordsFor(options, f.type)), options));
+                setForm((f) => withCategoryAction(withReason(f, value, keywordsFor(options, f.type)), options, f.categoryId));
               }}
-              className={cn("h-10 text-base sm:text-sm", onAssignReason && "pr-9")}
+              className={cn(boxClass, "text-base sm:text-sm", onAssignReason && "pr-8")}
             />
             {onAssignReason ? (
-              <span className="absolute top-1/2 right-2.5 -translate-y-1/2" title="Choose which category this reason belongs to">
+              <span className="absolute top-1/2 right-2 -translate-y-1/2" title="Choose which category this reason belongs to">
                 <Checkbox checked={reasonDialog} disabled={form.reason.trim() === ""} onCheckedChange={(next) => setReasonDialog(next === true)} aria-label="Put this reason under a category" />
               </span>
             ) : null}
@@ -265,7 +267,7 @@ export function EntryFields({
                       // Pressing a suggestion must not blur the box first, or the list would vanish before the tap lands.
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
-                        setForm((f) => withCategoryAction(withReason(f, r, keywordsFor(options, f.type)), options));
+                        setForm((f) => withCategoryAction(withReason(f, r, keywordsFor(options, f.type)), options, f.categoryId));
                         setReasonFocus(false);
                       }}
                       className="flex min-h-10 w-full items-center rounded-md px-2.5 py-1.5 text-left text-base hover:bg-accent hover:text-accent-foreground sm:min-h-8 sm:text-sm"
@@ -278,19 +280,20 @@ export function EntryFields({
             ) : null}
           </div>
         </div>
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 space-y-1 max-sm:space-y-0.5">
           <label htmlFor={id("category")} className={labelClass}>
             {labels.category}
             {form.categoryAuto ? <span className="ml-1 font-normal text-primary">· auto</span> : null}
           </label>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <div className="min-w-0 flex-1">
               <CascadingSelect
                 id={id("category")}
+                triggerClassName={boxClass}
                 ariaLabel={labels.category}
                 groups={categoryGroups}
                 value={form.categoryId}
-                onChange={(v) => setForm((f) => withCategoryAction(withCategory(f, v), options))}
+                onChange={(v) => setForm((f) => withCategoryAction(withCategory(f, v), options, f.categoryId))}
                 placeholder="Optional"
                 searchPlaceholder="Search categories…"
                 emptyText="No category found. Add one below."
@@ -301,7 +304,7 @@ export function EntryFields({
                     placeholder="Add a category…"
                     onAdd={async (name) => {
                       const result = await onAddCategory(name, form.type);
-                      if (result.ok) setForm((f) => withCategoryAction(withCategory(f, result.id), options));
+                      if (result.ok) setForm((f) => withCategoryAction(withCategory(f, result.id), options, f.categoryId));
                       return result;
                     }}
                   />
@@ -312,23 +315,24 @@ export function EntryFields({
               <CycleButton
                 label="Switch to the next category"
                 disabled={categoryList.filter((c) => !c.isSub).length < 2}
-                onClick={() => setForm((f) => withCategoryAction(withCategory(f, nextSwitch(switches.category, categoryList.filter((c) => !c.isSub).map((c) => c.id), f.categoryId)), options))}
+                onClick={() => setForm((f) => withCategoryAction(withCategory(f, nextSwitch(switches.category, categoryList.filter((c) => !c.isSub).map((c) => c.id), f.categoryId)), options, f.categoryId))}
               />
             ) : null}
           </div>
           {categoryIsOthers ? <OthersInput label={labels.category} value={form.others?.category ?? ""} onChange={(v) => setForm((f) => ({ ...f, others: { ...f.others, category: v } }))} /> : null}
-          <RecentChips field="category" options={flattenGroups(categoryGroups)} selected={form.categoryId} onPick={(v) => setForm((f) => withCategoryAction(withCategory(f, v), options))} />
+          <RecentChips field="category" options={flattenGroups(categoryGroups)} selected={form.categoryId} onPick={(v) => setForm((f) => withCategoryAction(withCategory(f, v), options, f.categoryId))} />
         </div>
       </div>
 
       {/* Through, under Category */}
-      <div id={id("field-bank")} inert={lock?.bank} className={cn("scroll-mt-24 space-y-1", lock?.bank && "opacity-60")}>
+      <div id={id("field-bank")} inert={lock?.bank} className={cn("scroll-mt-24 space-y-1 max-sm:space-y-0.5", lock?.bank && "opacity-60")}>
         <label htmlFor={id("bank")} className={labelClass}>
           {labels.bank}
         </label>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <CascadingSelect
             id={id("bank")}
+            triggerClassName={boxClass}
             ariaLabel={labels.bank}
             groups={bankGroups}
             value={form.accountId}
@@ -383,13 +387,13 @@ export function EntryFields({
           aria-expanded={moreOpen}
           aria-controls={id("more")}
           onClick={() => setMoreOpen((open) => !open)}
-          className="flex h-9 items-center gap-1.5 rounded-lg text-sm font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex h-8 items-center gap-1 rounded-lg text-sm font-semibold text-primary max-sm:h-7 max-sm:text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <ChevronDown className={cn("size-4 transition-transform", moreOpen && "rotate-180")} aria-hidden />
+          <ChevronDown className={cn("size-3.5 transition-transform", moreOpen && "rotate-180")} aria-hidden />
           Explore more
         </button>
         {moreOpen ? (
-          <div id={id("more")} className="mt-1 space-y-1 rounded-xl border bg-card/70 p-3">
+          <div id={id("more")} className="mt-1 space-y-1 rounded-lg border bg-card/70 p-2.5 max-sm:p-2">
             {/* A Credit says who gave the money: Others, or one of your people. It counts as a payment by that person in Debt Management. */}
             {!isDebit ? (
               <div className="space-y-2 pb-1">
@@ -406,6 +410,19 @@ export function EntryFields({
                 {!form.creditedById ? <OthersInput label="Credited by" placeholder="Others – who? e.g. Local Vegetable Shop" value={form.others?.creditedBy ?? ""} onChange={(v) => setForm((f) => ({ ...f, others: { ...f.others, creditedBy: v } }))} className="max-w-sm" /> : null}
                 <SaveChoice onClick={() => setMoreOpen(false)} />
               </div>
+            ) : null}
+            {/* Save to: a Credit (adds) or a Debit (takes away) given to one of My Savings' categories counts for that one only. */}
+            {(options.savingsGoals?.length ?? 0) > 0 ? (
+              <>
+                <OptionRow label="Save to" checked={!!form.saveToGoalId} onChange={(on) => setForm((f) => ({ ...f, saveToGoalId: on ? (f.saveToGoalId ?? options.savingsGoals![0]!.id) : null }))} />
+                {form.saveToGoalId ? (
+                  <div className="space-y-2 pb-2 pl-7">
+                    <PersonChips ariaLabel="Save to savings" single people={options.savingsGoals!} selected={[form.saveToGoalId]} onChange={(ids) => setForm((f) => ({ ...f, saveToGoalId: ids[0] ?? f.saveToGoalId }))} />
+                    <p className="text-xs text-muted-foreground">{isDebit ? "This debit is taken off this saving on My Savings (and no other)." : "This credit is added to this saving on My Savings (and no other)."}</p>
+                    <SaveChoice onClick={() => setMoreOpen(false)} />
+                  </div>
+                ) : null}
+              </>
             ) : null}
             <OptionRow label={labels.split} checked={form.splitKind === "SPLIT"} disabled={form.splitKind === "DEBT"} onChange={(on) => setKind("SPLIT", on)} />
             {form.splitKind === "SPLIT" ? (
@@ -504,7 +521,7 @@ export function EntryFields({
           onAssign={async (input) => {
             const done = await onAssignReason(form.reason.trim(), form.type, input);
             if (!done.ok) return done.error;
-            setForm((f) => withCategoryAction(withCategory(f, done.categoryId), options));
+            setForm((f) => withCategoryAction(withCategory(f, done.categoryId), options, f.categoryId));
             return null;
           }}
         />

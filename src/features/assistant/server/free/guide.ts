@@ -68,7 +68,7 @@ const HOWTOS: HowTo[] = [
   },
   {
     keys: /\bhabits?\b/,
-    answer: "**Habits**\n- Open [Habits](/habits) to add a daily or weekly habit and tick it off on the grid.\n- Use the ◀ ▶ arrows to see earlier weeks; streaks and completion rates are worked out for you.",
+    answer: "**Challenges**\n- Open [Challenges](/habits) and press Add Challenge: pick the number of days (7, 21, 30, 100…) and any weekdays to leave out.\n- Add tasks with New Task and tick them (or write a note) day by day; each task and challenge gets a streak score out of 100.",
   },
   {
     keys: /\b(side ?menu|side navigator|sidebar|menu)\b/,

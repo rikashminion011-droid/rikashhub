@@ -81,7 +81,34 @@ export function ItemsEditor({
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-xl border bg-card">
+      {/* Phones: one card per row. */}
+      <ol className="space-y-2 md:hidden">
+        {lines.map((l, i) => {
+          const total = rowTotal(l);
+          const running = runs[i] ?? 0;
+          const touched = Boolean(l.name.trim() || l.quantity.trim() || l.rate.trim());
+          return (
+            <li key={l.key} className="space-y-2 rounded-xl border bg-card p-2.5">
+              <div className="flex items-center gap-2">
+                <span className="w-5 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
+                <Input aria-label={`Item ${i + 1}`} placeholder="Item" maxLength={200} value={l.name} onChange={(e) => update(l.key, { name: e.target.value })} className="h-9 text-base" />
+              </div>
+              <div className="grid grid-cols-3 gap-2 pl-7">
+                <Input aria-label={`Quantity ${i + 1}`} placeholder="Qty" inputMode="decimal" value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} className="h-9 text-right text-base tabular-nums" />
+                <Input aria-label={`Rate ${i + 1}`} placeholder="Rate" inputMode="decimal" value={l.rate} onChange={(e) => update(l.key, { rate: e.target.value })} className="h-9 text-right text-base tabular-nums" />
+                <div className="flex flex-col items-end justify-center text-right tabular-nums">
+                  <span className="text-sm font-medium">{touched ? formatINR(total) : "—"}</span>
+                  {touched ? <span className={cn("text-[10px]", running > totalPaise ? "text-destructive" : "text-muted-foreground")}>{formatINR(running)}</span> : null}
+                </div>
+              </div>
+              <div className="pl-7">
+                <PeoplePicker compact ariaLabel={`Recipients of row ${i + 1}`} people={people} selected={l.recipientIds} onChange={(ids) => update(l.key, { recipientIds: ids })} onAddPerson={onAddPerson} />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
         <table className="w-full min-w-[40rem] text-sm">
           <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
             <tr>

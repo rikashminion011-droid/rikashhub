@@ -23,7 +23,8 @@ export function TypeToggle({
   size = "md",
   className,
 }: {
-  value: EntryType;
+  /** Null when neither is chosen (the Edit pop-up while Self Transfer is on). */
+  value: EntryType | null;
   onChange: (type: EntryType) => void;
   onDebitHistory?: () => void;
   /** A credit is attached to this debit. */
@@ -41,7 +42,7 @@ export function TypeToggle({
   };
   useEffect(() => stop, []);
 
-  const box = size === "sm" ? "size-8 rounded-lg" : "size-10 rounded-xl";
+  const box = size === "sm" ? "size-8 rounded-lg" : "size-9 rounded-lg max-sm:size-8";
   const base = cn("relative flex shrink-0 items-center justify-center border transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 [-webkit-touch-callout:none]", box);
 
   return (
@@ -79,7 +80,7 @@ export function TypeToggle({
         }}
         className={cn(base, value === "DEBIT" ? "border-red-500 bg-red-500 text-white shadow-sm" : "border-red-200 bg-red-50 text-red-600 hover:bg-red-100")}
       >
-        <Minus className={size === "sm" ? "size-4" : "size-5"} strokeWidth={2.6} aria-hidden />
+        <Minus className="size-4" strokeWidth={2.6} aria-hidden />
         {historyOn ? <span aria-hidden className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-white bg-amber-400" /> : null}
       </button>
       <button
@@ -91,27 +92,29 @@ export function TypeToggle({
         onClick={() => onChange("CREDIT")}
         className={cn(base, value === "CREDIT" ? "border-green-500 bg-green-500 text-white shadow-sm" : "border-green-200 bg-green-50 text-green-600 hover:bg-green-100")}
       >
-        <Plus className={size === "sm" ? "size-4" : "size-5"} strokeWidth={2.6} aria-hidden />
+        <Plus className="size-4" strokeWidth={2.6} aria-hidden />
       </button>
     </div>
   );
 }
 
 /** Self Transfer: the curved-arrows icon on a light yellow button (self transfers are yellow everywhere). */
-export function SelfTransferButton({ onClick, size = "md", className }: { onClick: () => void; size?: "md" | "sm"; className?: string }) {
+export function SelfTransferButton({ onClick, size = "md", className, active }: { onClick: () => void; size?: "md" | "sm"; className?: string; /** Shown as chosen (the Edit pop-up, where it is a third choice beside − and +). */ active?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label="Self Transfer"
+      {...(active !== undefined ? { "aria-pressed": active } : {})}
       title="Self Transfer: move money between your own banks"
       className={cn(
-        "flex shrink-0 items-center justify-center border border-yellow-300 bg-yellow-50 text-yellow-700 transition-colors outline-none hover:bg-yellow-100 focus-visible:ring-3 focus-visible:ring-ring/50",
-        size === "sm" ? "size-8 rounded-lg" : "size-10 rounded-xl",
+        "flex shrink-0 items-center justify-center border transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        active ? "border-yellow-500 bg-yellow-400 text-yellow-950 shadow-sm" : "border-yellow-300 bg-yellow-50 text-yellow-700 hover:bg-yellow-100",
+        size === "sm" ? "size-8 rounded-lg" : "size-9 rounded-lg max-sm:size-8",
         className,
       )}
     >
-      <SwapArrowsIcon className={size === "sm" ? "size-4" : "size-5"} />
+      <SwapArrowsIcon className="size-4" />
     </button>
   );
 }

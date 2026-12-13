@@ -129,7 +129,7 @@ export function TransactionsPanel({ today, options, actions }: { today: string; 
                   </p>
                 ) : null}
                 <div className="mt-2 flex justify-end gap-2">
-                  {row.transfer ? null : (
+                  {row.transfer && !actions.saveTransfer ? null : (
                     <Button type="button" variant="outline" size="sm" className="rounded-full px-4" onClick={() => setEditing(row.id)}>
                       Edit
                     </Button>

@@ -1,5 +1,7 @@
 import { shiftDate } from "./date-format";
+import { categoryActionFor, categoryDebtPerson, leavesCategoryDebt, peopleShares, presetShares } from "./entry-state";
 import { matchCategory, type KeywordEntry } from "./keywords";
+import type { QuickPayOptions } from "./types";
 import type { BulkRowInput } from "./validation";
 
 /**
@@ -159,6 +161,30 @@ export function rowWithReason<T extends BulkRow>(row: T, reason: string, keyword
 export function rowWithAmounts<T extends BulkRow>(row: T, changes: Partial<Pick<BulkRowInput, "debit" | "credit">>): T {
   const next = { ...row, ...changes };
   return isCreditRow(next) && !isCreditRow(row) ? { ...next, shares: [], splitKind: null } : next;
+}
+
+/**
+ * The Split or Debt a row gets when its category changes from `from` to `to`, as Settings > Categories says: a Split preset,
+ * or a Debt on a person (with nothing set, Office puts the Debt on the person called Office). The Debt the old category put
+ * on stops when the new one does not put it on. Any other Split or Debt on the row is yours and stays. Returns only what changes.
+ */
+export function rowCategorySharing(
+  row: Pick<BulkRowInput, "debit" | "credit" | "shares" | "splitKind">,
+  from: string | null,
+  to: string | null,
+  options: Pick<QuickPayOptions, "categories" | "persons" | "settings">,
+): Partial<Pick<BulkRowInput, "splitKind" | "shares">> {
+  const stops = leavesCategoryDebt(row, from, to, options);
+  if (!stops && (row.splitKind || row.shares.length > 0)) return {};
+  const cleared: Partial<Pick<BulkRowInput, "splitKind" | "shares">> = stops ? { splitKind: null, shares: [] } : {};
+  const action = categoryActionFor(options.settings, to);
+  if (action?.action === "SPLIT") {
+    const shares = presetShares(options.settings, action.presetId, options.persons);
+    return shares.length > 0 ? { splitKind: "SPLIT", shares: shares.map(({ partyId, method, value }) => ({ partyId, method, value })) } : cleared;
+  }
+  const person = categoryDebtPerson(to, options);
+  if (!person || isCreditRow(row)) return cleared;
+  return { splitKind: "DEBT", shares: peopleShares([], [person], "DEBT", options.settings) };
 }
 
 /** How many rows of a sheet have something typed in them. Reads rows loosely, so a damaged saved draft cannot break it. */

@@ -58,6 +58,9 @@ const newId = () =>
     : `${Date.now()}-${Math.random()}`;
 
 /** Keeps the button fully inside the window. */
+/** On a phone the page footer sits at the bottom, so the button keeps above it. */
+const footerSpace = () => (window.innerWidth < 768 && document.querySelector("[data-footer-nav]") ? 80 : 0);
+
 function clamp(pos: BotPosition): BotPosition {
   if (typeof window === "undefined") return pos;
   return {
@@ -66,7 +69,7 @@ function clamp(pos: BotPosition): BotPosition {
       window.innerWidth - BUTTON - EDGE,
     ),
     bottom: Math.min(
-      Math.max(EDGE, pos.bottom),
+      Math.max(EDGE + footerSpace(), pos.bottom),
       window.innerHeight - BUTTON - EDGE,
     ),
   };
@@ -76,7 +79,7 @@ function clamp(pos: BotPosition): BotPosition {
  * The floating assistant: a round bot button that can be dragged anywhere (it stays where it is left), and a tap opens the
  * chat beside it. Shown or hidden from "Assistant" in the side menu.
  */
-export function AssistantWidget() {
+export function AssistantWidget({ defaultShown = false }: { /** Settings > General: whether the button shows on a device that has not chosen yet. */ defaultShown?: boolean }) {
   const { shown, open, pos, setShown, setOpen, setPos } = useAssistantPlace();
   const [ready, setReady] = useState(false);
   const drag = useRef<{
@@ -90,10 +93,16 @@ export function AssistantWidget() {
 
   // Read the saved place and conversation once the page has loaded.
   useEffect(() => {
+    // A device that never chose follows Settings > General (Assistant off unless turned on there).
+    const chose = typeof window !== "undefined" && window.localStorage.getItem("rikash-assistant") !== null;
     void Promise.all([
       useAssistantPlace.persist.rehydrate(),
       useAssistantChat.persist.rehydrate(),
-    ]).then(() => setReady(true));
+    ]).then(() => {
+      if (!chose) useAssistantPlace.getState().setShown(defaultShown);
+      setReady(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, when the page opens
   }, []);
 
   // A smaller window (a phone turned, a window resized) never leaves the button outside it.

@@ -2,8 +2,9 @@
 
 import { z } from "zod";
 import { parseOr, runLife, type LifeResult } from "@/features/life/server";
-import { GOAL_STATUSES, goalInputSchema } from "./model";
-import { addGoalEntry, createGoal, deleteGoal, deleteGoalEntry, loadSavings, markTransaction, reorderGoals, setGoalStatus, updateGoal, type SavingsData } from "./server/service";
+import { istDateOf } from "@/features/quick-pay/datetime";
+import { GOAL_STATUSES, categoryGoalSchema, goalInputSchema, type CategoryGoalSetting } from "./model";
+import { addGoalEntry, createGoal, deleteGoal, deleteGoalEntry, loadCategoryGoals, loadSavings, markTransaction, reorderGoals, setGoalStatus, syncCategoryGoals, updateGoal, type SavingsData } from "./server/service";
 
 const PATHS = ["/savings", "/calendar"];
 const id = z.uuid();
@@ -64,5 +65,19 @@ export async function markGoalTxAction(raw: unknown): Promise<LifeResult<{ data:
     const v = parseOr(z.object({ goalId: id, transactionId: id, mark: z.enum(["ASSIGN", "EXCLUDE", "RESET"]) }), raw);
     await markTransaction(ctx.db, ctx.user.id, v.goalId, v.transactionId, v.mark);
     return done(ctx);
+  });
+}
+
+/** Settings: each category's goal (target, date, bank account), and the bank accounts to choose from. */
+export async function categoryGoalsAction(): Promise<LifeResult<{ goals: Record<string, CategoryGoalSetting>; accounts: { id: string; name: string }[] }>> {
+  return runLife("savings category goals", [], async (ctx) => loadCategoryGoals(ctx.db, ctx.user.id));
+}
+
+/** Settings saved: every category gets its goal, in the list's order. */
+export async function syncCategoryGoalsAction(raw: unknown): Promise<LifeResult> {
+  return runLife("savings category sync", ["/savings", "/calendar", "/quick-pay"], async (ctx) => {
+    const { categories } = parseOr(z.object({ categories: z.array(categoryGoalSchema).max(100) }), raw, "Check the amounts, dates and bank accounts.");
+    await syncCategoryGoals(ctx.db, ctx.user.id, categories, istDateOf(new Date()));
+    return {};
   });
 }

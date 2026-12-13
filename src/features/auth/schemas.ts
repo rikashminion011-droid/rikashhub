@@ -11,7 +11,8 @@ export const newPassword = z
   .regex(/\d/, "Include at least one number");
 
 export const loginSchema = z.object({
-  email,
+  /** An email, or the User ID an admin gave the account. */
+  email: z.string().trim().toLowerCase().min(3, "Enter your email or User ID").max(254),
   // No strength rules here: only check it is present. Strength is enforced when it is created.
   password: z.string().min(1, "Enter your password").max(72, "Password is too long"),
   /** Ticked: stay signed in across browser restarts. Unticked: sign out when the browser closes. */

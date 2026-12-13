@@ -6,7 +6,7 @@ import { plusDays } from "@/features/life/dates";
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { startTestDatabase, type TestDatabase } from "../db/test-database";
 
-const habit = (over: Partial<HabitRow> = {}): HabitRow => ({ id: "h", name: "Read", categoryId: null, description: null, startDate: "2026-11-01", endDate: null, frequency: "DAILY", weekdays: [], target: 1, reminderTime: null, status: "ACTIVE", ...over });
+const habit = (over: Partial<HabitRow> = {}): HabitRow => ({ id: "h", name: "Read", categoryId: null, description: null, startDate: "2026-11-01", endDate: null, frequency: "DAILY", weekdays: [], target: 1, reminderTime: null, status: "ACTIVE", challengeId: null, ...over });
 const counts = (keys: string[], n = 1) => new Map(keys.map((k) => [k, n]));
 
 describe("habit rules", () => {
@@ -51,7 +51,7 @@ afterAll(async () => {
 describe("habits service", () => {
   it("ticks periods, gives a reminder, and refuses future days", async () => {
     const today = istDateOf(new Date());
-    const { id } = await createHabit(db, A.id, { name: "Walk", categoryId: null, description: null, startDate: plusDays(today, -10), endDate: null, frequency: "DAILY", weekdays: [], target: 1, reminderTime: "07:00" });
+    const { id } = await createHabit(db, A.id, { name: "Walk", categoryId: null, description: null, startDate: plusDays(today, -10), endDate: null, frequency: "DAILY", weekdays: [], target: 1, reminderTime: "07:00", challengeId: null });
     expect(await db.userReminder.count({ where: { sourceType: "habit", sourceId: id, deletedAt: null, repeat: "DAILY" } })).toBe(1);
     await setHabitCount(db, A.id, id, today, 1);
     await setHabitCount(db, A.id, id, plusDays(today, -1), 1);

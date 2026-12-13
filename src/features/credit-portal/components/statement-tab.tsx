@@ -3,9 +3,10 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, Loader2, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CascadingSelect } from "@/components/shared/cascading-select";
+import { FileDropZone } from "@/components/shared/file-drop-zone";
 import { OthersInput } from "@/components/shared/others-input";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -132,8 +133,8 @@ export function StatementTab({
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">No statement lines in this period. Use Import to add the bank statement.</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card xl:overflow-visible">
-          <table className="w-full min-w-[64rem] table-fixed text-sm xl:min-w-0">
+        <div className="table-wrap-cards overflow-x-auto rounded-xl border bg-card xl:overflow-visible">
+          <table className="table-cards w-full min-w-[64rem] table-fixed text-sm xl:min-w-0">
             <colgroup>
               <col style={{ width: "13%" }} />
               <col style={{ width: "20%" }} />
@@ -179,7 +180,7 @@ export function StatementTab({
                 const credit = r.creditPaise > 0;
                 return (
                   <tr key={r.id} className="align-top hover:bg-muted/30">
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    <td className="px-3 py-2 whitespace-nowrap max-md:gap-2">
                       <p className="font-medium">{t.date}</p>
                       <p className="text-xs text-muted-foreground">{t.time}</p>
                     </td>
@@ -187,21 +188,21 @@ export function StatementTab({
                       {r.details}
                       {r.settledUnbilled ? <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Settled unbilled</span> : null}
                     </td>
-                    <td className="px-3 py-1.5">
+                    <td className="px-3 py-1.5" data-label="Reason" data-stack>
                       <Input aria-label={`Reason for ${r.details}`} placeholder="Reason" maxLength={200} defaultValue={r.reason} onBlur={(e) => e.target.value.trim() !== r.reason && void save(r, { reason: e.target.value })} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} className="h-8 w-full min-w-0 text-base sm:text-sm" />
                     </td>
-                    <td className="px-3 py-2.5 text-right font-medium text-red-600 tabular-nums">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
-                    <td className="px-3 py-2.5 text-right font-medium text-green-600 tabular-nums">{credit ? formatINR(r.creditPaise) : ""}</td>
-                    <td className="px-3 py-1.5">
+                    <td className="px-3 py-2.5 text-right font-medium text-red-600 tabular-nums" data-label="Debit">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
+                    <td className="px-3 py-2.5 text-right font-medium text-green-600 tabular-nums" data-label="Credit">{credit ? formatINR(r.creditPaise) : ""}</td>
+                    <td className="px-3 py-1.5" data-label="Recipients" data-stack>
                       <RecipientEditor ariaLabel={`Recipients of ${r.details}`} people={people} value={r.recipientIds} onSave={(ids) => save(r, { recipientIds: ids })} onAddPerson={onAddPerson} />
                     </td>
-                    <td className="px-3 py-1.5">
+                    <td className="px-3 py-1.5" data-label="Category" data-stack>
                       <div className="w-full min-w-0">
                         <CascadingSelect compact clearable ariaLabel={`Category of ${r.details}`} groups={credit ? creditGroups : debitGroups} value={r.categoryId} onChange={(v) => void save(r, { categoryId: v })} placeholder="Category" searchPlaceholder="Search categories…" />
                         {isOthersName(categoryName(r.categoryId)) ? <OthersInputOnBlur key={`${r.id}-${r.categoryDetail}`} label={`Category of ${r.details}`} initial={r.categoryDetail} onSave={(v) => void save(r, { categoryDetail: v })} /> : null}
                       </div>
                     </td>
-                    <td className="px-2 py-1.5 text-right">
+                    <td className="px-2 py-1.5 text-right" data-actions>
                       <Button type="button" variant="ghost" size="icon-sm" aria-label={`Delete ${r.details}`} onClick={() => setDeleting(r)} className="text-muted-foreground hover:text-destructive">
                         <Trash2 />
                       </Button>
@@ -244,7 +245,7 @@ function ImportDialog({ portalId, portalName, actions, onDone }: { portalId: str
       <DialogTrigger render={<Button variant="outline" />}>
         <Upload /> Import
       </DialogTrigger>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[min(56rem,calc(100vw-2rem))]">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[min(96rem,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>Import {portalName} statement</DialogTitle>
           <DialogDescription>Upload the credit card statement PDF from the bank. You see what it holds before anything is saved. Fill in the reason, recipients and category afterwards in the table.</DialogDescription>
@@ -261,7 +262,6 @@ function ImportBody({ portalId, actions, onClose, onDone }: { portalId: string; 
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ imported: number; duplicates: number; settled: number } | null>(null);
-  const input = useRef<HTMLInputElement>(null);
 
   const saved = useMemo(() => new Set(preview?.savedKeys ?? []), [preview]);
   const fresh = preview ? preview.lines.filter((l) => !saved.has(l.key)) : [];
@@ -332,10 +332,22 @@ function ImportBody({ portalId, actions, onClose, onDone }: { portalId: string; 
     <div className="space-y-4">
       {!preview ? (
         <div className="space-y-3">
-          <input ref={input} type="file" accept="application/pdf,.pdf" className="sr-only" aria-label="Statement PDF" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />
-          <Button type="button" onClick={() => input.current?.click()} disabled={uploading}>
-            {uploading ? <Loader2 className="animate-spin" /> : <Upload />} {uploading ? "Reading…" : "Choose the PDF"}
-          </Button>
+          <FileDropZone
+            accept="application/pdf,.pdf"
+            disabled={uploading}
+            label="Choose or drop the statement PDF"
+            rejectMessage="Choose the card statement PDF."
+            onFiles={([f]) => void upload(f)}
+            className="flex flex-col items-center gap-2 px-4 py-8 text-center"
+          >
+            {({ dragging }) => (
+              <>
+                {uploading ? <Loader2 className="size-6 animate-spin text-muted-foreground" aria-hidden /> : <Upload className="size-6 text-muted-foreground" aria-hidden />}
+                <p className="text-sm font-medium">{uploading ? "Reading…" : dragging ? "Drop to upload" : "Drag the statement PDF here"}</p>
+                <span className={buttonVariants({ variant: "outline", size: "sm" })}>Choose the PDF</span>
+              </>
+            )}
+          </FileDropZone>
         </div>
       ) : (
         <>
@@ -474,8 +486,8 @@ function RecipientTotals({ rows, people, recipientPage }: { rows: StatementRow[]
       ) : null}
       </div>
       {open ? (
-        <div className="overflow-x-auto rounded-xl border bg-card">
-          <table className="w-full min-w-[26rem] text-sm">
+        <div className="table-wrap-cards overflow-x-auto rounded-xl border bg-card">
+          <table className="table-cards w-full min-w-[26rem] text-sm">
             <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2.5 text-left font-medium">Recipient</th>
@@ -500,10 +512,10 @@ function RecipientTotals({ rows, people, recipientPage }: { rows: StatementRow[]
                         {p.name}
                       </Link>
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{p.lines}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-red-600">{p.debit ? formatINR(p.debit) : ""}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-green-600">{p.credit ? formatINR(p.credit) : ""}</td>
-                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatINR(p.debit - p.credit)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" data-label="Lines">{p.lines}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-red-600" data-label="Debit">{p.debit ? formatINR(p.debit) : ""}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-green-600" data-label="Credit">{p.credit ? formatINR(p.credit) : ""}</td>
+                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums" data-label="Net">{formatINR(p.debit - p.credit)}</td>
                   </tr>
                 ))
               )}

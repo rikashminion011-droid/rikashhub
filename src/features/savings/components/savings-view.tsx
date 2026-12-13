@@ -1,24 +1,21 @@
 "use client";
 
-import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, Landmark, Minus, PiggyBank, Plus, Settings2, Sparkles, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ChoiceControl } from "@/components/shared/choice-control";
 import { DatePicker } from "@/components/shared/date-picker";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { formatDay } from "@/features/life/dates";
-import { defaultLabelId, labelOf } from "@/features/life/labels";
-import { Field, Stat, selectClass } from "@/features/life/components/fields";
-import { LabelPicker } from "@/features/life/components/label-picker";
-import { LabelDot } from "@/features/life/components/label-list-editor";
+import { formatDay, monthOf } from "@/features/life/dates";
+import { labelOf } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
-import { formatINR, paiseToDecimalString, parseAmountInput } from "@/lib/finance/money";
+import { formatINR, parseAmountInput } from "@/lib/finance/money";
 import { cn } from "@/lib/utils";
-import { GOAL_STATUSES, GOAL_STATUS_LABEL, goalContributions, goalSummary, type GoalRecord, type GoalStatus, type SavingsSettings } from "../model";
+import { categoryGoal, goalContributions, goalSummary, type Contribution, type GoalRecord, type GoalSummary, type SavingsSettings } from "../model";
 import type { SavingsData } from "../server/service";
 
 type Act = (raw: unknown) => Promise<LifeResult<{ data: SavingsData }>>;
@@ -32,12 +29,82 @@ export interface SavingsActions {
   mark: Act;
 }
 
-type Filter = "active" | "done" | "all";
+const SETTINGS_HREF = "/quick-pay/settings?page=savings";
+const OTHER_COLOR = "#64748b";
+
+/** One bar on the page: a savings category (with its goal, once Settings has saved one) or an older goal without a category. */
+interface Row {
+  key: string;
+  name: string;
+  color: string;
+  goal: GoalRecord | null;
+  summary: GoalSummary;
+  contributions: Contribution[];
+  /** A goal made before categories carried goals: it can be deleted here. */
+  legacy: boolean;
+}
+
+const EMPTY_SUMMARY: GoalSummary = { savedPaise: 0, remainingPaise: 0, percent: 0, daysLeft: null, monthlyNeededPaise: null, reached: false };
+
+/** Whether the person asked for less motion. */
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(q.matches);
+    update();
+    q.addEventListener("change", update);
+    return () => q.removeEventListener("change", update);
+  }, []);
+  return reduced;
+}
+
+/** True one frame after the page is shown, so the bars grow from empty to their amount. */
+function useShown() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return shown;
+}
+
+/** A number that counts up (or down) smoothly to `value`. */
+function useCountUp(value: number, duration = 1100) {
+  const reduced = useReducedMotion();
+  const [shown, setShown] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (reduced) {
+      from.current = value;
+      const id = requestAnimationFrame(() => setShown(value));
+      return () => cancelAnimationFrame(id);
+    }
+    const start = performance.now();
+    const begin = from.current;
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const v = Math.round(begin + (value - begin) * eased);
+      setShown(v);
+      from.current = v;
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value, duration, reduced]);
+  return shown;
+}
+
+const Money = ({ paise, className }: { paise: number; className?: string }) => <span className={cn("tabular-nums", className)}>{formatINR(useCountUp(paise))}</span>;
 
 export function SavingsView({ today, settings, initial, actions }: { today: string; settings: SavingsSettings; initial: SavingsData; actions: SavingsActions }) {
   const [data, setData] = useState(initial);
-  const [filter, setFilter] = useState<Filter>("active");
-  const [editing, setEditing] = useState<GoalRecord | "new" | null>(null);
+  const [money, setMoney] = useState<{ row: Row; kind: "CONTRIBUTION" | "WITHDRAWAL" } | null>(null);
+  const [removing, setRemoving] = useState<Row | null>(null);
+  const [historyFor, setHistoryFor] = useState<string>("all");
+  const shown = useShown();
   const contributions = useMemo(() => goalContributions(data.goals, data.entries, data.txs, settings.rules), [data, settings.rules]);
 
   async function run(act: Act, raw: unknown, ok?: string): Promise<string | null> {
@@ -51,182 +118,309 @@ export function SavingsView({ today, settings, initial, actions }: { today: stri
     return null;
   }
 
-  const shown = data.goals.filter((g) => (filter === "active" ? g.status === "ACTIVE" || g.status === "PAUSED" : filter === "done" ? g.status === "COMPLETED" || (settings.showArchived && g.status === "ARCHIVED") : settings.showArchived || g.status !== "ARCHIVED"));
-  const totals = data.goals
-    .filter((g) => g.status !== "ARCHIVED")
-    .reduce(
-      (t, g) => {
-        const s = goalSummary(g, contributions.get(g.id) ?? [], today);
-        return { saved: t.saved + s.savedPaise, target: t.target + g.targetPaise };
-      },
-      { saved: 0, target: 0 },
-    );
+  const rows = useMemo<Row[]>(() => {
+    const out: Row[] = [];
+    const anchors = new Set<string>();
+    for (const c of settings.categories) {
+      const goal = categoryGoal(data.goals, c.id) ?? null;
+      if (goal) anchors.add(goal.id);
+      if (!c.enabled) continue;
+      const list = goal ? (contributions.get(goal.id) ?? []) : [];
+      out.push({ key: c.id, name: c.name, color: c.color, goal, summary: goal ? goalSummary(goal, list, today) : EMPTY_SUMMARY, contributions: list, legacy: false });
+    }
+    for (const g of data.goals) {
+      if (anchors.has(g.id) || g.status === "ARCHIVED") continue;
+      const category = labelOf(settings.categories, g.categoryId);
+      if (category && !category.enabled) continue;
+      const list = contributions.get(g.id) ?? [];
+      out.push({ key: g.id, name: g.name, color: category?.color ?? OTHER_COLOR, goal: g, summary: goalSummary(g, list, today), contributions: list, legacy: true });
+    }
+    return out;
+  }, [settings.categories, data.goals, contributions, today]);
+
+  const totals = rows.reduce((t, r) => ({ saved: t.saved + r.summary.savedPaise, target: t.target + (r.goal?.targetPaise ?? 0) }), { saved: 0, target: 0 });
+  const thisMonth = monthOf(today);
+  const monthChange = rows.reduce((s, r) => s + r.contributions.filter((c) => monthOf(c.date) === thisMonth).reduce((a, c) => a + c.amountPaise, 0), 0);
+  const overallPercent = totals.target > 0 ? Math.max(0, Math.min(100, (totals.saved / totals.target) * 100)) : 0;
+  const reachedCount = rows.filter((r) => r.summary.reached).length;
+
+  const history = useMemo(
+    () =>
+      rows
+        .filter((r) => historyFor === "all" || r.key === historyFor)
+        .flatMap((r) => r.contributions.map((c) => ({ row: r, c })))
+        .sort((a, b) => (a.c.date === b.c.date ? 0 : a.c.date < b.c.date ? 1 : -1)),
+    [rows, historyFor],
+  );
 
   return (
     <>
       <PageHeader
         title="My Savings"
         actions={
-          <Button onClick={() => setEditing("new")}>
-            <Plus /> New goal
-          </Button>
+          <Link href={SETTINGS_HREF} className={cn(buttonVariants({ variant: "outline" }))}>
+            <Settings2 /> Savings settings
+          </Link>
         }
       />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Stat label="Saved towards goals" value={formatINR(totals.saved)} />
-        <Stat label="Total of targets" value={formatINR(totals.target)} />
-        <Stat label="Still to save" value={formatINR(Math.max(0, totals.target - totals.saved))} />
-      </div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <ChoiceControl<Filter> label="Show goals" value={filter} onChange={setFilter} choices={[{ value: "active", label: "Active" }, { value: "done", label: "Completed" }, { value: "all", label: "All" }]} />
-      </div>
-      {shown.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">{data.goals.length === 0 ? "No goals yet. Add one (Bike, Emergency Fund, Rental Deposit…) and link a bank account to count its money automatically." : "No goals here."}</p>
+
+      {/* Overall: everything saved across the categories. */}
+      <section className="relative mb-5 overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/10 via-card to-emerald-500/10 p-5 shadow-sm animate-in fade-in slide-in-from-bottom-2 duration-500 sm:p-6">
+        <div aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+              <PiggyBank className="size-4" aria-hidden /> Overall saved
+            </p>
+            <p className={cn("mt-1 text-3xl font-bold tracking-tight sm:text-4xl", totals.saved < 0 && "text-destructive")}>
+              <Money paise={totals.saved} />
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              of <span className="font-medium text-foreground tabular-nums">{formatINR(totals.target)}</span> across {rows.length} {rows.length === 1 ? "saving" : "savings"}
+            </p>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-center sm:gap-3">
+            <MiniStat label="Still to save" value={formatINR(Math.max(0, totals.target - totals.saved))} />
+            <MiniStat label="This month" value={`${monthChange > 0 ? "+" : ""}${formatINR(monthChange)}`} tone={monthChange < 0 ? "down" : monthChange > 0 ? "up" : undefined} />
+            <MiniStat label="Goals reached" value={`${reachedCount} / ${rows.filter((r) => (r.goal?.targetPaise ?? 0) > 0).length}`} />
+          </div>
+        </div>
+        {/* One bar made of every category's colour, each as wide as its share of all the targets. */}
+        <div className="relative mt-5">
+          <div className="flex h-4 overflow-hidden rounded-full bg-muted/80" role="progressbar" aria-label="Overall progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(overallPercent)}>
+            {totals.target > 0
+              ? rows.map((r, i) => {
+                  const w = Math.max(0, r.summary.savedPaise) / totals.target;
+                  return <div key={r.key} title={`${r.name}: ${formatINR(r.summary.savedPaise)}`} className="h-full transition-[width] duration-[1400ms] ease-out first:rounded-l-full" style={{ width: shown ? `${Math.min(100, w * 100)}%` : "0%", backgroundColor: r.color, transitionDelay: `${150 + i * 80}ms` }} />;
+                })
+              : null}
+          </div>
+          <p className="mt-1.5 text-right text-xs font-medium text-muted-foreground tabular-nums">{Math.round(overallPercent)}%</p>
+        </div>
+      </section>
+
+      {rows.length === 0 ? (
+        <div className="rounded-2xl border border-dashed p-10 text-center">
+          <PiggyBank className="mx-auto mb-2 size-8 text-muted-foreground" aria-hidden />
+          <p className="text-sm text-muted-foreground">No savings yet. Add your categories (Dental, Food, Education…) with a goal amount, a date and a bank account in Savings settings.</p>
+          <Link href={SETTINGS_HREF} className={cn(buttonVariants({ size: "sm" }), "mt-3")}>
+            Open Savings settings
+          </Link>
+        </div>
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {shown.map((g) => (
-            <GoalCard key={g.id} goal={g} data={data} settings={settings} today={today} contributions={contributions.get(g.id) ?? []} run={run} actions={actions} onEdit={() => setEditing(g)} />
+        <ul className="space-y-3">
+          {rows.map((r, i) => (
+            <SavingBar
+              key={r.key}
+              row={r}
+              index={i}
+              shown={shown}
+              settings={settings}
+              account={data.accounts.find((a) => a.id === r.goal?.accountId)?.name ?? null}
+              historyOpen={historyFor === r.key}
+              onHistory={() => setHistoryFor(historyFor === r.key ? "all" : r.key)}
+              onMoney={(kind) => setMoney({ row: r, kind })}
+              onRemove={() => setRemoving(r)}
+            />
           ))}
         </ul>
       )}
-      <GoalDialog key={editing === "new" ? "new" : (editing?.id ?? "none")} open={editing !== null} goal={editing === "new" ? null : editing} today={today} settings={settings} accounts={data.accounts} onOpenChange={(o) => !o && setEditing(null)} onSave={async (raw) => {
-        const err = await run(actions.save, raw, "Goal saved.");
-        if (!err) setEditing(null);
+
+      {/* History: every time money was added to or taken from a saving. */}
+      {rows.length > 0 ? (
+        <section className="mt-6 rounded-2xl border bg-card p-4 shadow-sm sm:p-5" aria-label="Savings history">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">History</h2>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show the history of">
+              <Chip active={historyFor === "all"} onClick={() => setHistoryFor("all")}>
+                All
+              </Chip>
+              {rows.map((r) => (
+                <Chip key={r.key} active={historyFor === r.key} color={r.color} onClick={() => setHistoryFor(r.key)}>
+                  {r.name}
+                </Chip>
+              ))}
+            </div>
+          </div>
+          {history.length === 0 ? (
+            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Nothing added or taken out yet. Credits into a linked bank account, Save to in Quick Entry, and money you add here all show up here.</p>
+          ) : (
+            <ul className="max-h-[32rem] divide-y overflow-y-auto rounded-xl border">
+              {history.slice(0, 300).map(({ row, c }, i) => (
+                <HistoryRow key={`${row.key}-${c.source}-${c.id}`} row={row} c={c} index={i} run={run} actions={actions} />
+              ))}
+            </ul>
+          )}
+          {history.length > 300 ? <p className="mt-2 text-xs text-muted-foreground">Showing the latest 300 of {history.length}.</p> : null}
+        </section>
+      ) : null}
+
+      <MoneyDialog
+        key={money ? `${money.row.key}-${money.kind}` : "none"}
+        kind={money?.kind ?? null}
+        goalName={money?.row.name ?? ""}
+        today={today}
+        onOpenChange={(o) => !o && setMoney(null)}
+        onSave={async (amount, date, note) => {
+          if (!money?.row.goal) return "Save this category in Savings settings first.";
+          const err = await run(actions.entry, { goalId: money.row.goal.id, kind: money.kind, amount, date, note }, money.kind === "WITHDRAWAL" ? "Withdrawal saved." : "Money added.");
+          if (!err) setMoney(null);
+          return err;
+        }}
+      />
+      <ConfirmDialog open={removing !== null} onOpenChange={(o) => !o && setRemoving(null)} title={`Delete ${removing?.name ?? "this goal"}?`} description="The goal and its manual entries are removed. Your transactions are not changed." confirmLabel="Delete" onConfirm={async () => {
+        const err = removing?.goal ? await run(actions.remove, { goalId: removing.goal.id }, "Goal deleted.") : null;
+        if (!err) setRemoving(null);
         return err;
       }} />
     </>
   );
 }
 
+function MiniStat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
+  return (
+    <div className="rounded-xl border bg-background/70 px-2.5 py-2 backdrop-blur-sm">
+      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className={cn("text-sm font-semibold tabular-nums", tone === "up" && "text-emerald-600 dark:text-emerald-400", tone === "down" && "text-destructive")}>{value}</p>
+    </div>
+  );
+}
 
-function GoalCard({ goal, data, settings, today, contributions, run, actions, onEdit }: { goal: GoalRecord; data: SavingsData; settings: SavingsSettings; today: string; contributions: ReturnType<typeof goalContributions> extends Map<string, infer C> ? C : never; run: (a: Act, raw: unknown, ok?: string) => Promise<string | null>; actions: SavingsActions; onEdit: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [money, setMoney] = useState<"CONTRIBUTION" | "WITHDRAWAL" | null>(null);
-  const [confirm, setConfirm] = useState(false);
-  const s = goalSummary(goal, contributions, today);
-  const category = labelOf(settings.categories, goal.categoryId);
-  const account = data.accounts.find((a) => a.id === goal.accountId);
+function Chip({ active, color, onClick, children }: { active: boolean; color?: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-pressed={active} onClick={onClick} className={cn("flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors", active ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted")}>
+      {color ? <span aria-hidden className="size-2 rounded-full ring-1 ring-background" style={{ backgroundColor: color }} /> : null}
+      {children}
+    </button>
+  );
+}
+
+function SavingBar({ row, index, shown, settings, account, historyOpen, onHistory, onMoney, onRemove }: { row: Row; index: number; shown: boolean; settings: SavingsSettings; account: string | null; historyOpen: boolean; onHistory: () => void; onMoney: (kind: "CONTRIBUTION" | "WITHDRAWAL") => void; onRemove: () => void }) {
+  const { goal, summary: s } = row;
+  const target = goal?.targetPaise ?? 0;
+  const pct = target > 0 ? Math.max(0, Math.min(100, s.percent)) : 0;
   const m = settings.metrics;
-  const excluded = data.entries.filter((e) => e.goalId === goal.id && e.kind === "EXCLUDE");
+  const overdue = goal?.targetDate && s.daysLeft === 0 && !s.reached;
 
   return (
-    <li className={cn("flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-sm", goal.status !== "ACTIVE" && "opacity-80")}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate font-semibold">{goal.name}</p>
-          <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            {category ? (
-              <>
-                <LabelDot color={category.color} /> {category.name}
-              </>
-            ) : null}
-            {account ? <span>· {account.name}{goal.allocationPercent < 100 ? ` (${goal.allocationPercent}%)` : ""}</span> : null}
-          </p>
-        </div>
-        <select aria-label={`Status of ${goal.name}`} value={goal.status} onChange={(e) => void run(actions.status, { goalId: goal.id, status: e.target.value as GoalStatus })} className="h-8 rounded-lg border border-input bg-background px-1.5 text-sm">
-          {GOAL_STATUSES.map((st) => (
-            <option key={st} value={st}>
-              {GOAL_STATUS_LABEL[st]}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div>
-        <div className="h-2.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={Math.min(100, s.percent)} aria-valuemin={0} aria-valuemax={100} aria-label={`${goal.name} progress`}>
-          <div className={cn("h-full rounded-full", s.reached ? "bg-emerald-500" : "bg-primary")} style={{ width: `${Math.min(100, s.percent)}%` }} />
-        </div>
-        <p className="mt-1 flex justify-between text-sm tabular-nums">
-          <span className="font-semibold">{formatINR(s.savedPaise)}</span>
-          <span className="text-muted-foreground">of {formatINR(goal.targetPaise)}</span>
+    <li className="group rounded-2xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md animate-in fade-in slide-in-from-bottom-3 fill-mode-both" style={{ animationDelay: `${index * 70}ms`, animationDuration: "500ms" }}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span aria-hidden className="size-3 shrink-0 rounded-full ring-4" style={{ backgroundColor: row.color, ["--tw-ring-color" as string]: `${row.color}33` }} />
+        <p className="min-w-0 flex-1 truncate font-semibold">{row.name}</p>
+        {s.reached ? (
+          <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 animate-in zoom-in duration-500">
+            <Sparkles className="size-3" aria-hidden /> Goal reached
+          </span>
+        ) : null}
+        <p className="text-sm tabular-nums">
+          <Money paise={s.savedPaise} className={cn("font-semibold", s.savedPaise < 0 && "text-destructive")} />
+          <span className="text-muted-foreground"> / {target > 0 ? formatINR(target) : "no target"}</span>
         </p>
       </div>
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-        {m.remaining ? <Metric k="Remaining" v={formatINR(s.remainingPaise)} /> : null}
-        {m.percent ? <Metric k="Progress" v={`${s.percent}%`} /> : null}
-        {m.monthlyNeeded && s.monthlyNeededPaise !== null ? <Metric k="Needed / month" v={formatINR(s.monthlyNeededPaise)} /> : null}
-        {m.daysLeft && s.daysLeft !== null ? <Metric k="Days left" v={String(s.daysLeft)} /> : null}
-        {m.targetDate && goal.targetDate ? <Metric k="Target date" v={formatDay(goal.targetDate)} /> : null}
-      </dl>
-      <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" onClick={() => setMoney("CONTRIBUTION")}>
-          <Plus /> Add money
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setMoney("WITHDRAWAL")}>
-          Withdraw
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label={`Edit ${goal.name}`} onClick={onEdit}>
-          <Pencil />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label={`Delete ${goal.name}`} onClick={() => setConfirm(true)}>
-          <Trash2 />
-        </Button>
-        <Button size="sm" variant="ghost" className="ml-auto" aria-expanded={open} onClick={() => setOpen(!open)}>
-          History <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
-        </Button>
+
+      {/* The bar: total target, and how much of it is collected. */}
+      <div className="mt-3 flex items-center gap-3">
+        <div className="relative h-3.5 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`${row.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+          <div className="relative h-full overflow-hidden rounded-full transition-[width] duration-[1200ms] ease-[cubic-bezier(.22,1,.36,1)]" style={{ width: shown ? `${pct}%` : "0%", background: `linear-gradient(90deg, ${row.color}b3, ${row.color})`, transitionDelay: `${200 + index * 90}ms` }}>
+            {pct > 0 ? <span aria-hidden className="savings-shimmer absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent" /> : null}
+          </div>
+        </div>
+        {m.percent ? <span className="w-12 shrink-0 text-right text-sm font-semibold tabular-nums">{target > 0 ? `${Math.round(s.percent)}%` : "–"}</span> : null}
       </div>
-      {open ? (
-        <ul className="max-h-72 divide-y overflow-y-auto rounded-xl border text-sm">
-          {contributions.length === 0 ? <li className="p-3 text-muted-foreground">Nothing saved yet.</li> : null}
-          {contributions.map((c) => (
-            <li key={`${c.source}-${c.id}`} className="flex items-center gap-2 px-3 py-1.5">
-              <div className="min-w-0 flex-1">
-                <p className={cn("font-medium tabular-nums", c.amountPaise < 0 && "text-destructive")}>{formatINR(c.amountPaise)}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {formatDay(c.date)} · {c.source === "auto" ? `Automatic${c.fullPaise && c.fullPaise !== c.amountPaise ? ` (share of ${formatINR(c.fullPaise)})` : ""}` : c.source === "assigned" ? "Given to this goal" : c.source === "opening" ? "Saved before" : c.source === "withdrawal" ? "Withdrawal" : "Added by you"}
-                  {c.note && c.source !== "opening" ? ` · ${c.note}` : ""}
-                </p>
-              </div>
-              {c.source === "auto" ? (
-                <>
-                  <Button size="sm" variant="ghost" title="Count the whole amount for this goal only" onClick={() => void run(actions.mark, { goalId: goal.id, transactionId: c.transactionId, mark: "ASSIGN" }, "Given wholly to this goal.")}>
-                    Only here
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => void run(actions.mark, { goalId: goal.id, transactionId: c.transactionId, mark: "EXCLUDE" }, "Left out of this goal.")}>
-                    Leave out
-                  </Button>
-                </>
-              ) : c.source === "assigned" ? (
-                <Button size="sm" variant="ghost" onClick={() => void run(actions.mark, { goalId: goal.id, transactionId: c.transactionId, mark: "RESET" })}>
-                  Undo
-                </Button>
-              ) : c.source !== "opening" ? (
-                <Button size="icon-sm" variant="ghost" aria-label="Delete this entry" onClick={() => void run(actions.removeEntry, { entryId: c.id })}>
-                  <Trash2 />
-                </Button>
-              ) : null}
-            </li>
-          ))}
-          {excluded.map((e) => {
-            const tx = data.txs.find((t) => t.id === e.transactionId);
-            return (
-              <li key={e.id} className="flex items-center gap-2 bg-muted/40 px-3 py-1.5 text-muted-foreground">
-                <p className="min-w-0 flex-1 truncate text-xs">
-                  Left out: {tx ? `${formatINR(tx.amountPaise)} on ${formatDay(tx.date)}${tx.text ? ` · ${tx.text}` : ""}` : "a transaction that was deleted"}
-                </p>
-                <Button size="sm" variant="ghost" onClick={() => void run(actions.mark, { goalId: goal.id, transactionId: e.transactionId, mark: "RESET" })}>
-                  Put back
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {m.remaining && target > 0 ? (
+          <span>
+            Remaining <b className="font-medium text-foreground tabular-nums">{formatINR(s.remainingPaise)}</b>
+          </span>
+        ) : null}
+        {m.targetDate && goal?.targetDate ? (
+          <span className={cn(overdue && "text-destructive")}>
+            Save by <b className="font-medium text-foreground">{formatDay(goal.targetDate)}</b>
+          </span>
+        ) : null}
+        {m.daysLeft && s.daysLeft !== null && !s.reached ? <span className={cn(overdue && "font-medium text-destructive")}>{s.daysLeft === 0 ? "Date reached" : `${s.daysLeft} days left`}</span> : null}
+        {m.monthlyNeeded && s.monthlyNeededPaise !== null && !s.reached && target > 0 ? (
+          <span>
+            Needed / month <b className="font-medium text-foreground tabular-nums">{formatINR(s.monthlyNeededPaise)}</b>
+          </span>
+        ) : null}
+        {account ? (
+          <span className="flex items-center gap-1">
+            <Landmark className="size-3" aria-hidden /> {account}
+          </span>
+        ) : null}
+        {!goal ? (
+          <Link href={SETTINGS_HREF} className="font-medium text-primary underline-offset-4 hover:underline">
+            Set a goal amount and bank account
+          </Link>
+        ) : null}
+      </div>
+
+      {goal ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <Button size="sm" variant="outline" onClick={() => onMoney("CONTRIBUTION")}>
+            <Plus /> Add
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => onMoney("WITHDRAWAL")}>
+            <Minus /> Withdraw
+          </Button>
+          {row.legacy ? (
+            <Button size="icon-sm" variant="ghost" aria-label={`Delete ${row.name}`} onClick={onRemove}>
+              <Trash2 />
+            </Button>
+          ) : null}
+          <Button size="sm" variant="ghost" className="ml-auto" aria-pressed={historyOpen} onClick={onHistory}>
+            {historyOpen ? "All history" : "History"} <ChevronDown className={cn("transition-transform", historyOpen && "rotate-180")} />
+          </Button>
+        </div>
       ) : null}
-      <MoneyDialog kind={money} goalName={goal.name} today={today} onOpenChange={(o) => !o && setMoney(null)} onSave={async (amount, date, note) => {
-        const err = await run(actions.entry, { goalId: goal.id, kind: money, amount, date, note }, money === "WITHDRAWAL" ? "Withdrawal saved." : "Money added.");
-        if (!err) setMoney(null);
-        return err;
-      }} />
-      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={`Delete ${goal.name}?`} description="The goal and its manual entries are removed. Your transactions are not changed." confirmLabel="Delete" onConfirm={() => run(actions.remove, { goalId: goal.id }, "Goal deleted.")} />
     </li>
   );
 }
 
-const Metric = ({ k, v }: { k: string; v: string }) => (
-  <div className="flex justify-between gap-2">
-    <dt className="text-muted-foreground">{k}</dt>
-    <dd className="font-medium tabular-nums">{v}</dd>
-  </div>
-);
+const SOURCE_LABEL: Record<Contribution["source"], string> = { auto: "Bank account", assigned: "Save to", opening: "Saved before", manual: "Added by you", withdrawal: "Withdrawn by you" };
+
+function HistoryRow({ row, c, index, run, actions }: { row: Row; c: Contribution; index: number; run: (a: Act, raw: unknown, ok?: string) => Promise<string | null>; actions: SavingsActions }) {
+  const goalId = row.goal?.id;
+  const up = c.amountPaise >= 0;
+  return (
+    <li className="flex items-center gap-3 px-3 py-2 text-sm animate-in fade-in slide-in-from-left-1 fill-mode-both" style={{ animationDelay: `${Math.min(index, 15) * 30}ms`, animationDuration: "350ms" }}>
+      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", up ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-destructive/10 text-destructive")} aria-hidden>
+        {up ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-2">
+          <span className={cn("font-semibold tabular-nums", up ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>
+            {up ? "+" : "−"}
+            {formatINR(Math.abs(c.amountPaise))}
+          </span>
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: row.color }} /> {row.name}
+          </span>
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {formatDay(c.date)} · {c.source === "auto" ? (up ? "Credited to the bank account" : "Debited from the bank account") : c.source === "assigned" ? (up ? "Saved here from Quick Entry" : "Taken from here in Quick Entry") : SOURCE_LABEL[c.source]}
+          {c.fullPaise && c.fullPaise !== Math.abs(c.amountPaise) ? ` (share of ${formatINR(c.fullPaise)})` : ""}
+          {c.note && c.source !== "opening" ? ` · ${c.note}` : ""}
+        </p>
+      </div>
+      {goalId && c.source === "auto" ? (
+        <Button size="sm" variant="ghost" title="Don't count this for this saving" onClick={() => void run(actions.mark, { goalId, transactionId: c.transactionId, mark: "EXCLUDE" }, "Left out of this saving.")}>
+          Leave out
+        </Button>
+      ) : goalId && c.source === "assigned" ? (
+        <Button size="sm" variant="ghost" title="Take it off this saving" onClick={() => void run(actions.mark, { goalId, transactionId: c.transactionId, mark: "RESET" }, "Taken off this saving.")}>
+          Undo
+        </Button>
+      ) : c.source === "manual" || c.source === "withdrawal" ? (
+        <Button size="icon-sm" variant="ghost" aria-label="Delete this entry" onClick={() => void run(actions.removeEntry, { entryId: c.id }, "Entry deleted.")}>
+          <Trash2 />
+        </Button>
+      ) : null}
+    </li>
+  );
+}
 
 function MoneyDialog({ kind, goalName, today, onOpenChange, onSave }: { kind: "CONTRIBUTION" | "WITHDRAWAL" | null; goalName: string; today: string; onOpenChange: (o: boolean) => void; onSave: (amount: number, date: string, note: string | null) => Promise<string | null> }) {
   const [amount, setAmount] = useState("");
@@ -236,7 +430,7 @@ function MoneyDialog({ kind, goalName, today, onOpenChange, onSave }: { kind: "C
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={kind !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
@@ -251,13 +445,19 @@ function MoneyDialog({ kind, goalName, today, onOpenChange, onSave }: { kind: "C
           }}
         >
           <DialogHeader>
-            <DialogTitle>{kind === "WITHDRAWAL" ? "Withdraw from" : "Add money to"} {goalName}</DialogTitle>
-            <DialogDescription>{kind === "WITHDRAWAL" ? "Money taken out of this goal." : "Money saved for this goal outside the linked account."}</DialogDescription>
+            <DialogTitle>
+              {kind === "WITHDRAWAL" ? "Withdraw from" : "Add money to"} {goalName}
+            </DialogTitle>
+            <DialogDescription>{kind === "WITHDRAWAL" ? "Money taken out of this saving." : "Money saved for this outside the linked bank account."}</DialogDescription>
           </DialogHeader>
           <Input autoFocus inputMode="decimal" aria-label="Amount" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} className="text-base" />
           <DatePicker value={date} onChange={setDate} ariaLabel="Date" />
           <Input aria-label="Note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="text-base sm:text-sm" />
-          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
           <DialogFooter>
             <Button type="submit" disabled={busy}>
               Save
@@ -268,86 +468,3 @@ function MoneyDialog({ kind, goalName, today, onOpenChange, onSave }: { kind: "C
     </Dialog>
   );
 }
-
-function GoalDialog({ open, goal, today, settings, accounts, onOpenChange, onSave }: { open: boolean; goal: GoalRecord | null; today: string; settings: SavingsSettings; accounts: SavingsData["accounts"]; onOpenChange: (o: boolean) => void; onSave: (raw: unknown) => Promise<string | null> }) {
-  const [name, setName] = useState(goal?.name ?? "");
-  const [categoryId, setCategoryId] = useState(goal ? (goal.categoryId ?? "") : defaultLabelId(settings.categories));
-  const [target, setTarget] = useState(goal ? paiseToDecimalString(goal.targetPaise) : "");
-  const [opening, setOpening] = useState(goal && goal.openingPaise ? paiseToDecimalString(goal.openingPaise) : "");
-  const [startDate, setStartDate] = useState(goal?.startDate ?? today);
-  const [targetDate, setTargetDate] = useState(goal?.targetDate ?? "");
-  const [accountId, setAccountId] = useState(goal?.accountId ?? "");
-  const [share, setShare] = useState(String(goal?.allocationPercent ?? 100));
-  const [notes, setNotes] = useState(goal?.notes ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
-        <form
-          className="space-y-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const t = parseAmountInput(target);
-            if (!t || t <= 0) return setError("Enter the target amount.");
-            const o = opening.trim() ? parseAmountInput(opening) : 0;
-            if (o === null) return setError("The amount saved before is not a number.");
-            setBusy(true);
-            const err = await onSave({ goalId: goal?.id ?? null, goal: { name, categoryId: categoryId || null, target: t, opening: o, startDate, targetDate: targetDate || null, accountId: accountId || null, allocationPercent: Number(share) || 0, notes: notes || null } });
-            setBusy(false);
-            setError(err);
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{goal ? "Edit goal" : "New savings goal"}</DialogTitle>
-            <DialogDescription>Link a bank account to count the money that comes into it automatically.</DialogDescription>
-          </DialogHeader>
-          <Field label="Goal name">
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Bike" className="text-base sm:text-sm" />
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Category">
-              <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
-            </Field>
-            <Field label="Target amount">
-              <Input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} className="text-base sm:text-sm" />
-            </Field>
-            <Field label="Start date">
-              <DatePicker value={startDate} onChange={setStartDate} ariaLabel="Start date" />
-            </Field>
-            <Field label="Target date (optional)">
-              <DatePicker value={targetDate} onChange={setTargetDate} ariaLabel="Target date" clearable />
-            </Field>
-            <Field label="Linked bank account">
-              <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className={selectClass}>
-                <option value="">None (manual only)</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Share of that money (%)">
-              <Input inputMode="decimal" value={share} disabled={!accountId} onChange={(e) => setShare(e.target.value)} className="text-base sm:text-sm" />
-            </Field>
-            <Field label="Saved before (optional)">
-              <Input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} className="text-base sm:text-sm" />
-            </Field>
-          </div>
-          <Field label="Notes">
-            <Input value={notes} onChange={(e) => setNotes(e.target.value)} className="text-base sm:text-sm" />
-          </Field>
-          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <DialogFooter>
-            <Button type="submit" disabled={busy}>
-              {goal ? "Save changes" : "Add goal"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-

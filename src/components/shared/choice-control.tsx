@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { ArrowLeftRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -90,7 +91,7 @@ export function ChoiceControl<T extends string>({
 
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
-      <select
+      <SearchSelect
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
@@ -101,7 +102,7 @@ export function ChoiceControl<T extends string>({
             {c.label}
           </option>
         ))}
-      </select>
+      </SearchSelect>
       {showSwitch ? (
         <button
           type="button"

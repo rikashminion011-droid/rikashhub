@@ -14,7 +14,7 @@ export function BankBalancesDialog({ balances }: { balances: { accountId: string
       <DialogTrigger render={<button type="button" title="View Balance" aria-label="View Balance" className="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
         <Wallet className="size-5" aria-hidden /> View Balance
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Bank balances</DialogTitle>
           <DialogDescription>The closing balance on the last row of each bank&apos;s imported statement.</DialogDescription>

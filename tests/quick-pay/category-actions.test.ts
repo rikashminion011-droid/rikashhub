@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { categoriesFor, inOrder, switchBanks, visibleBanks } from "@/features/quick-pay/availability";
-import { emptyState, matchesPreset, sharesLocked, withCategory, withCategoryAction, withKind, withReason, withShareValue } from "@/features/quick-pay/entry-state";
+import { rowCategorySharing } from "@/features/quick-pay/bulk-rows";
+import { emptyState, fromEntry, leavesCategoryDebt, matchesPreset, sharesLocked, withCategory, withCategoryAction, withKind, withReason, withShareValue } from "@/features/quick-pay/entry-state";
+import type { EntryDetails } from "@/features/quick-pay/types";
 import { categoriesSchema, DEFAULT_SETTINGS, parseSettings, splitPresetSchema, type QuickPaySettingsData } from "@/features/quick-pay/settings-model";
 
 const P1 = "11111111-1111-4111-8111-111111111111";
@@ -84,6 +86,81 @@ describe("category actions", () => {
     const credit = { ...emptyState(o.settings), type: "CREDIT" as const };
     expect(withCategoryAction(withCategory(credit, OFFICE), o).splitKind).toBeNull();
     expect(withCategoryAction(withCategory(credit, SHOP), o).shoppingPlatformId).toBeNull();
+  });
+});
+
+describe("the Debt to Office stops when the category is no longer Office", () => {
+  const OFFICE_P = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  // No action set for any category: the older rule, Office puts the Debt on the person called Office.
+  const plain = () => {
+    const o = options(settings({ categories: { order: [], actions: [] } }));
+    return { ...o, persons: [...o.persons, { id: OFFICE_P, name: "Office" }] };
+  };
+  const change = (f: ReturnType<typeof emptyState>, to: string | null, o: ReturnType<typeof plain>) => withCategoryAction(withCategory(f, to), o, f.categoryId);
+
+  it("Quick Entry: Office puts the Debt on Office, another category takes it away", () => {
+    const o = plain();
+    let f = change(emptyState(o.settings), OFFICE, o);
+    expect(f).toMatchObject({ splitKind: "DEBT", shares: [{ partyId: OFFICE_P }] });
+    f = change(f, FOOD, o);
+    expect(f).toMatchObject({ splitKind: null, shares: [] });
+    f = change(change(f, OFFICE, o), null, o);
+    expect(f).toMatchObject({ splitKind: null, shares: [] });
+  });
+
+  it("also when the Debt's share was changed, and when a Reason keyword changes the category", () => {
+    const o = plain();
+    let f = withShareValue(change(emptyState(o.settings), OFFICE, o), OFFICE_P, "PERCENT", "40");
+    expect(change(f, FOOD, o).splitKind).toBeNull();
+    f = { ...change(emptyState(o.settings), OFFICE, o), categoryManual: false, categoryAuto: true };
+    f = withCategoryAction(withReason(f, "team dinner", o.keywords), o, f.categoryId);
+    expect(f).toMatchObject({ categoryId: FOOD, splitKind: null, shares: [] });
+  });
+
+  it("an entry opened to edit (Transaction History) loses its Debt to Office when its category changes", () => {
+    const o = plain();
+    const entry: EntryDetails = {
+      id: "e1", type: "DEBIT", amountPaise: 50000, reason: "cab", accountId: "acc", categoryId: OFFICE, occurredAt: "2026-12-01T10:00:00.000Z",
+      splitKind: "DEBT", shares: [{ partyId: OFFICE_P, name: "Office", percent: 100, sharePaise: 50000 }], creditIds: [], shoppingPlatformId: null, creditedById: null,
+    };
+    const f = fromEntry(entry, o.settings);
+    expect(change(f, FOOD, o)).toMatchObject({ categoryId: FOOD, splitKind: null, shares: [] });
+    // A Debt you put on someone else is yours and stays.
+    const bala = { ...f, shares: [{ ...f.shares[0], partyId: P2 }] };
+    expect(change(bala, FOOD, o)).toMatchObject({ splitKind: "DEBT", shares: [{ partyId: P2 }] });
+  });
+
+  it("a Debit To action set in Settings works the same way", () => {
+    const o = options();
+    let f = change(emptyState(o.settings), OFFICE, o);
+    f = withShareValue(f, P1, "PERCENT", "60");
+    expect(change(f, null, o)).toMatchObject({ splitKind: null, shares: [] });
+  });
+
+  it("only the category's own Debt stops: a Split, or the same person on the new category, stays", () => {
+    const o = plain();
+    expect(leavesCategoryDebt({ splitKind: "SPLIT", shares: [{ partyId: OFFICE_P }] }, OFFICE, FOOD, o)).toBe(false);
+    expect(leavesCategoryDebt({ splitKind: "DEBT", shares: [{ partyId: OFFICE_P }, { partyId: P1 }] }, OFFICE, FOOD, o)).toBe(false);
+    expect(leavesCategoryDebt({ splitKind: "DEBT", shares: [{ partyId: OFFICE_P }] }, OFFICE, OFFICE, o)).toBe(false);
+    const sub = { ...o, categories: [...o.categories, { id: "sub", label: "Office → Cab", mainName: "Office", name: "Cab", isSub: true }] };
+    expect(leavesCategoryDebt({ splitKind: "DEBT", shares: [{ partyId: OFFICE_P }] }, OFFICE, "sub", sub)).toBe(false);
+    expect(leavesCategoryDebt({ splitKind: "DEBT", shares: [{ partyId: OFFICE_P }] }, OFFICE, FOOD, o)).toBe(true);
+  });
+
+  it("Add Bulk and the Transaction History table: the row's Debt to Office comes and goes with the category", () => {
+    const o = plain();
+    const row = { debit: "500", credit: "", shares: [] as { partyId: string; method: "PERCENT"; value: string }[], splitKind: null };
+    const office = rowCategorySharing(row, null, OFFICE, o);
+    expect(office).toMatchObject({ splitKind: "DEBT", shares: [{ partyId: OFFICE_P }] });
+    const onOffice = { ...row, ...office, shares: [...(office.shares ?? [])] };
+    expect(rowCategorySharing(onOffice, OFFICE, FOOD, o)).toEqual({ splitKind: null, shares: [] });
+    expect(rowCategorySharing(onOffice, OFFICE, null, o)).toEqual({ splitKind: null, shares: [] });
+    // Moving straight to a category with its own Split puts that on instead.
+    const withPreset = { ...o, settings: settings({ categories: { order: [], actions: [{ categoryId: FOOD, action: "SPLIT", presetId: "flat", partyId: null, platformId: null }] } }) };
+    expect(rowCategorySharing(onOffice, OFFICE, FOOD, withPreset)).toMatchObject({ splitKind: "SPLIT", shares: [{ partyId: P1 }, { partyId: P2 }] });
+    // A Debt you chose for someone else stays, and a Credit row never gets a Debt.
+    expect(rowCategorySharing({ ...row, splitKind: "DEBT", shares: [{ partyId: P2, method: "PERCENT", value: "100" }] }, OFFICE, FOOD, o)).toEqual({});
+    expect(rowCategorySharing({ ...row, debit: "", credit: "500" }, null, OFFICE, o)).toEqual({});
   });
 });
 

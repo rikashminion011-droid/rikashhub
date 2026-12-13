@@ -1,6 +1,6 @@
 "use client";
 
-import { Moon, Receipt, ShoppingCart, Soup, Wallet } from "lucide-react";
+import { Moon, Receipt, Soup, Wallet } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { FoodActions } from "../actions";
@@ -30,17 +30,15 @@ const subscribeWide = (notify: () => void) => {
 };
 const useIsWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false);
 
-type Panel = "cart" | "transactions" | "payment" | "food" | "sleep";
+type Panel = "transactions" | "payment" | "food" | "sleep";
 
 /** Left to right, as you swipe: Transactions, Payment Entry, Food Entry. Self Transfer is the button beside Amount, not a page. */
-/** Left to right: Shopping Cart, Transactions, Payment Entry, Food Entry. */
 const ORDER: readonly { id: Panel; label: string; icon: ReactNode }[] = [
-  { id: "cart", label: "Shopping Cart", icon: <ShoppingCart className="size-4" aria-hidden /> },
-  { id: "transactions", label: "Transactions", icon: <Receipt className="size-4" aria-hidden /> },
-  { id: "payment", label: "Payment Entry", icon: <Wallet className="size-4" aria-hidden /> },
-  { id: "food", label: "Food Entry", icon: <Soup className="size-4" aria-hidden /> },
+  { id: "transactions", label: "Transactions", icon: <Receipt className="size-4 max-sm:size-3.5" aria-hidden /> },
+  { id: "payment", label: "Payment Entry", icon: <Wallet className="size-4 max-sm:size-3.5" aria-hidden /> },
+  { id: "food", label: "Food Entry", icon: <Soup className="size-4 max-sm:size-3.5" aria-hidden /> },
   // The Sleep Tracker widget is for phones; a wide screen has the Sleep Tracker page.
-  { id: "sleep", label: "Sleep", icon: <Moon className="size-4" aria-hidden /> },
+  { id: "sleep", label: "Sleep", icon: <Moon className="size-4 max-sm:size-3.5" aria-hidden /> },
 ];
 
 /**
@@ -53,22 +51,22 @@ const ORDER: readonly { id: Panel; label: string; icon: ReactNode }[] = [
 export function EntryModeSwitch({
   transactions,
   payment,
-  cart,
   sleep,
   foodActions,
   foodNotesSwitch,
+  foodNames,
   today,
   getTotals,
 }: {
   transactions: ReactNode;
   payment: ReactNode;
-  /** The Shopping Cart panel: a page of its own on a phone, and below Food Entry on a wide screen. */
-  cart: ReactNode;
   /** The Sleep Tracker widget, shown beside Food Entry on a phone only. */
   sleep: ReactNode;
   foodActions: FoodActions;
   /** The switch beside Notes in Food Entry (Customize, Switch). */
   foodNotesSwitch: SwitchSettings;
+  /** Settings › Food: the built-in profile's name and the word for a meal not eaten. */
+  foodNames?: { builtInName: string; nilLabel: string };
   /** Today's date, YYYY-MM-DD in India time. */
   today: string;
   getTotals: typeof getPeriodTotalsAction;
@@ -160,7 +158,7 @@ export function EntryModeSwitch({
       aria-selected={selected}
       onClick={onClick}
       className={cn(
-        "flex h-10 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition-colors max-sm:h-9 max-sm:px-3 max-sm:text-[13px] sm:flex-none sm:px-5",
+        "flex h-10 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition-colors max-sm:h-8 max-sm:gap-1 max-sm:px-2.5 max-sm:text-xs sm:flex-none sm:px-5",
         selected ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground",
       )}
     >
@@ -170,11 +168,10 @@ export function EntryModeSwitch({
   );
 
   const pages: Record<Panel, ReactNode> = {
-    cart: opened.has("cart") ? cart : null,
     sleep: opened.has("sleep") ? sleep : null,
     transactions: opened.has("transactions") ? transactions : null,
     payment,
-    food: opened.has("food") ? <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} today={today} /> : null,
+    food: opened.has("food") ? <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} /> : null,
   };
 
   // A very wide screen: Transactions fill the empty space on the left and Food Entry the space on the right, with Payment Entry
@@ -182,14 +179,14 @@ export function EntryModeSwitch({
   if (wide) {
     return (
       <PeriodContext.Provider value={{ period, today }}>
-        <div className="mx-auto grid w-full max-w-[112rem] grid-cols-[minmax(0,1fr)_minmax(0,48rem)_minmax(0,1fr)] items-start gap-6">
+        <div className="mx-auto grid w-full max-w-[112rem] grid-cols-[minmax(0,1fr)_minmax(0,38rem)_minmax(0,1fr)] items-start gap-x-12">
           <aside aria-label="Transactions" className="min-w-0 space-y-3">
             <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
               <Receipt className="size-4" aria-hidden /> Transactions
             </h2>
             {transactions}
           </aside>
-          <div className="min-w-0 space-y-5">
+          <div className="min-w-0 space-y-4">
             <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={false} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
             {payment}
           </div>
@@ -197,8 +194,7 @@ export function EntryModeSwitch({
             <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
               <Soup className="size-4" aria-hidden /> Food Entry
             </h2>
-            <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} today={today} />
-            {cart}
+            <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} />
           </aside>
         </div>
       </PeriodContext.Provider>
@@ -207,7 +203,7 @@ export function EntryModeSwitch({
 
   return (
     <PeriodContext.Provider value={{ period, today }}>
-    <div className="mx-auto w-full max-w-3xl space-y-5 max-sm:space-y-2">
+    <div className="mx-auto w-full max-w-3xl space-y-5 max-sm:space-y-1.5">
       {/* Totals and the period control, above every tab */}
       <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={active === "food"} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
 
@@ -216,7 +212,7 @@ export function EntryModeSwitch({
         ref={bar}
         role="tablist"
         aria-label="Quick Entry pages"
-        className="flex w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1 [scrollbar-width:none] before:w-[20%] before:shrink-0 after:w-[20%] after:shrink-0 sm:w-fit sm:overflow-visible sm:before:hidden sm:after:hidden [&::-webkit-scrollbar]:hidden"
+        className="flex w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1 max-sm:rounded-lg max-sm:p-0.5 [scrollbar-width:none] before:w-[20%] before:shrink-0 after:w-[20%] after:shrink-0 sm:w-fit sm:overflow-visible sm:before:hidden sm:after:hidden [&::-webkit-scrollbar]:hidden"
       >
         {ORDER.map((p) => (
           <Fragment key={p.id}>{p.id === "sleep" ? <span className="contents lg:hidden">{tab(active === p.id, () => show(p.id), p.label, p.icon, p.id)}</span> : tab(active === p.id, () => show(p.id), p.label, p.icon, p.id)}</Fragment>

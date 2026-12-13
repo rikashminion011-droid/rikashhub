@@ -81,14 +81,14 @@ describe("normalizeLayout", () => {
       hidden: ["/nope", "/debt", "/debt"],
     };
     const out = normalizeLayout(messy);
-    expect(out.sections.map((s) => s.id)).toEqual(["a", "b", "planner"]); // a heading added later comes back with its pages
+    expect(out.sections.map((s) => s.id)).toEqual(["a", "b", "savings", "planner"]); // headings added later come back with their pages
     expect(out.sections[0]).toMatchObject({ title: "Mine" });
     expect(out.sections[0]!.itemIds.slice(0, 2)).toEqual(["/debt", "/quick-pay"]);
     expect([...ids(out)].sort()).toEqual(ALL_NAV_ITEMS.map((i) => i.href).sort()); // every page once
     expect(out.titles).toEqual({ "/debt": "Loans", "/food": "Food" }); // unknown pages and blank names removed; "Food" is a real rename of Monthly Food Tracking
     expect(out.hidden).toEqual(["/debt"]);
     // "/food" was missing from the kept sections, and /food's home ("food") does not exist, so it joins the last one
-    expect(sectionOf(out, "/food")).toBe("b");
+    expect(sectionOf(out, "/food")).toBe("savings"); // the last heading at that point is the re-added Savings & Goals
   });
   it("never leaves every page hidden", () => {
     const out = normalizeLayout({ ...DEFAULT_LAYOUT, hidden: ALL_NAV_ITEMS.map((i) => i.href) });
@@ -201,7 +201,7 @@ describe("headings", () => {
     expect(deleteSection(DEFAULT_LAYOUT, "nope")).toBe(DEFAULT_LAYOUT);
   });
   it("cannot delete the only heading", () => {
-    const one = normalizeLayout({ sections: [{ id: "x", title: "", itemIds: ["/calendar", "/planner", "/todo", "/reminders", "/habits"] }], titles: {}, hidden: [] });
+    const one = normalizeLayout({ sections: [{ id: "x", title: "", itemIds: ["/calendar", "/planner", "/todo", "/reminders", "/notes", "/diary", "/habits", "/savings", "/milestones"] }], titles: {}, hidden: [] });
     expect(one.sections).toHaveLength(1);
     expect(deleteSection(one, "x")).toBe(one);
   });

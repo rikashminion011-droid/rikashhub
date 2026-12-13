@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/shared/search-select";
 import { useState } from "react";
 import { DatePicker } from "@/components/shared/date-picker";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,7 @@ export function ReminderDialog({ open, onOpenChange, reminder, preset, settings,
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
@@ -56,13 +57,13 @@ export function ReminderDialog({ open, onOpenChange, reminder, preset, settings,
               <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
             </Field>
             <Field label="Repeat">
-              <select value={repeat} onChange={(e) => setRepeat(e.target.value as typeof repeat)} className={selectClass}>
+              <SearchSelect value={repeat} onChange={(e) => setRepeat(e.target.value as typeof repeat)} className={selectClass}>
                 {REPEATS.map((r) => (
                   <option key={r} value={r}>
                     {REPEAT_LABEL[r]}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </Field>
           </div>
           <Field label="Description">
