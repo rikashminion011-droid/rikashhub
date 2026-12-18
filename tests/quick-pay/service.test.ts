@@ -10,6 +10,7 @@ import {
   deleteEntry,
   getBalances,
   getEntry,
+  getTxBalances,
   listEntryIds,
   listForExport,
   listRecentCredits,
@@ -256,6 +257,29 @@ describe("balances", () => {
     expect(await currentOf(acc)).toBe(1000);
     await setOpeningBalance(db, ME.id, { accountId: acc, openingPaise: 100000, openingAt: istInstant("2026-06-10", "08:59") });
     expect(await currentOf(acc)).toBe(700);
+  });
+
+  it("gives the overall and bank balance right after each transaction", async () => {
+    const a = await addBank(db, ME.id, { name: "Run A", kind: "BANK" });
+    const b = await addBank(db, ME.id, { name: "Run B", kind: "BANK" });
+    const owed = await addBank(db, ME.id, { name: "Run line", kind: "CREDIT_LINE" });
+    await setOpeningBalance(db, ME.id, { accountId: a, openingPaise: 100000, openingAt: istInstant("2027-01-02", "00:00") });
+    const early = await createEntry(db, ME.id, rid(), entry({ accountId: a, amountPaise: 5000 }), istInstant("2027-01-01", "09:00"));
+    const debit = await createEntry(db, ME.id, rid(), entry({ accountId: a, amountPaise: 30000 }), istInstant("2027-01-03", "09:00"));
+    const credit = await createEntry(db, ME.id, rid(), entry({ accountId: b, type: "CREDIT", amountPaise: 20000 }), istInstant("2027-01-04", "09:00"));
+    const slice = await createEntry(db, ME.id, rid(), entry({ accountId: owed, amountPaise: 7000 }), istInstant("2027-01-05", "09:00"));
+    const move = await createTransfer(db, ME.id, rid(), { fromId: a, toId: b, amountPaise: 10000, reason: "" }, istInstant("2027-01-06", "09:00"));
+    const got = await getTxBalances(db, ME.id, [early, debit, credit, slice, move].map((x) => x.id));
+    const held = (await db.account.findMany({ where: { userId: ME.id, deletedAt: null, kind: "ASSET" } })).reduce((s, x) => s + Math.round(Number(x.currentBalance.toString()) * 100), 0);
+
+    // The newest entry agrees with the balances now; a transfer and a credit line leave the overall balance alone.
+    expect(got[move.id]).toEqual({ overallPaise: held, bankPaise: 60000, toBankPaise: 30000 });
+    expect(got[slice.id]).toEqual({ overallPaise: held, bankPaise: 7000, toBankPaise: null });
+    expect(got[credit.id]).toEqual({ overallPaise: held, bankPaise: 20000, toBankPaise: null });
+    expect(got[debit.id]).toEqual({ overallPaise: held - 20000, bankPaise: 70000, toBankPaise: null });
+    // Before the opening date: what the bank held then.
+    expect(got[early.id]).toEqual({ overallPaise: held + 10000, bankPaise: 100000, toBankPaise: null });
+    expect(await getTxBalances(db, OTHER.id, [move.id])).toEqual({});
   });
 
   it("counts spending entered through the older Expense Entry page too", async () => {

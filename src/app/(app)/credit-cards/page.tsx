@@ -22,8 +22,8 @@ import { listAutopay, type AutopayData } from "@/features/credit-portal/server/a
 import { PortalHeader } from "@/features/credit-portal/components/portal-header";
 import { StatementTab } from "@/features/credit-portal/components/statement-tab";
 import { UnbilledTab } from "@/features/credit-portal/components/unbilled-tab";
-import { hdfcCycle, hdfcUnbilledCycle, isHdfcPortal } from "@/features/credit-portal/model";
-import { listPortals, listStatement, listUnbilled } from "@/features/credit-portal/server/service";
+import { hdfcUnbilledCycle, isHdfcPortal } from "@/features/credit-portal/model";
+import { listPortals, listStatement, listStatementMonths, listUnbilled } from "@/features/credit-portal/server/service";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { istDateOf, monthBounds } from "@/features/quick-pay/datetime";
 import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
@@ -56,7 +56,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
   const rawTo = one(params.to);
   const rawMonth = one(params.month);
   let range: { from: string | null; to: string | null };
-  // Nothing chosen: a month, except for HDFC, which opens on its own 16th to 15th cycle (decided once the portal is known).
+  // Nothing chosen: a month, except for HDFC, whose Unbilled opens on its own 16th to 15th cycle and whose Statement goes by uploaded file (decided once the portal is known).
   const explicit = isDate(rawFrom) || isDate(rawTo) || isMonth(rawMonth) || one(params.all) === "1";
   if (isDate(rawFrom) || isDate(rawTo)) range = { from: isDate(rawFrom) ? rawFrom : null, to: isDate(rawTo) ? rawTo : null };
   else {
@@ -80,12 +80,18 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
     customRange = customDefault(options.settings.dates.creditPortal);
     if (!isDate(rawFrom) && !isDate(rawTo) && (one(params.all) === "1" || (defaultAll && !isMonth(rawMonth)))) range = { from: null, to: null };
     else if (!explicit && customRange) range = customRange;
-    else if (!explicit && active && isHdfcPortal(active.name)) range = tab === "unbilled" ? hdfcUnbilledCycle(today) : hdfcCycle(today);
+    else if (!explicit && active && isHdfcPortal(active.name)) range = hdfcUnbilledCycle(today);
+    // HDFC's Statement is shown by uploaded file (?stmt=2026-11, or all), not by date. It opens on the newest one.
+    const byFile = active !== null && tab === "statement" && isHdfcPortal(active.name);
+    const months = byFile ? await listStatementMonths(db, user.id, active.id) : null;
+    const wanted = one(params.stmt);
+    const stmt = !months ? null : months.includes(wanted) ? wanted : wanted === "all" || (!wanted && defaultAll) ? "all" : (months[0] ?? "all");
+    if (byFile) range = { from: null, to: null };
     const [unbilled, statement] = active
-      ? await Promise.all([tab === "unbilled" ? listUnbilled(db, user.id, active.id, range) : Promise.resolve([]), tab === "statement" ? listStatement(db, user.id, active.id, range) : Promise.resolve(null)])
+      ? await Promise.all([tab === "unbilled" ? listUnbilled(db, user.id, active.id, range) : Promise.resolve([]), tab === "statement" ? listStatement(db, user.id, active.id, range, stmt === "all" ? null : stmt) : Promise.resolve(null)])
       : [[], null];
     const autopay: AutopayData | null = active && tab === "autopay" ? await listAutopay(db, user.id, active.id) : null;
-    data = { portals, options, active, unbilled, statement, autopay };
+    data = { portals, options, active, unbilled, statement, autopay, months, stmt };
   } catch (error) {
     console.error("[credit-portal] could not load", error);
     return (
@@ -96,17 +102,19 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
     );
   }
 
-  const { portals, options, active, unbilled, statement, autopay } = data;
-  const defaultRange = customRange ?? (active && isHdfcPortal(active.name) ? (tab === "unbilled" ? hdfcUnbilledCycle(today) : hdfcCycle(today)) : undefined);
+  const { portals, options, active, unbilled, statement, autopay, months, stmt } = data;
+  const defaultRange = customRange ?? (active && isHdfcPortal(active.name) ? hdfcUnbilledCycle(today) : undefined);
   const q = new URLSearchParams();
   if (active) q.set("portal", active.id);
   if (isDate(rawFrom)) q.set("from", rawFrom);
   if (isDate(rawTo)) q.set("to", rawTo);
   if (!q.has("from") && !q.has("to") && isMonth(rawMonth)) q.set("month", rawMonth);
   if (!q.has("from") && !q.has("to") && !q.has("month") && one(params.all) === "1") q.set("all", "1");
+  if (one(params.stmt)) q.set("stmt", one(params.stmt));
   const tabHref = (key: TabKey) => `/credit-cards?${new URLSearchParams({ ...Object.fromEntries(q), tab: key }).toString()}`;
   const exportHref = (key: "unbilled" | "statement") => {
     const e = new URLSearchParams({ portal: active?.id ?? "", tab: key });
+    if (key === "statement" && stmt && stmt !== "all") e.set("stmt", stmt);
     if (range.from) e.set("from", range.from);
     if (range.to) e.set("to", range.to);
     return `/credit-cards/export?${e.toString()}`;
@@ -155,6 +163,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
                 portalId={active.id}
                 portalName={active.name}
                 rows={statement.rows}
+                statements={months && stmt ? { months, chosen: stmt } : undefined}
                 totals={statement.totals}
                 people={people}
                 categories={options.categories}

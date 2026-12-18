@@ -45,6 +45,8 @@ export function SwipeAction({ action, prominent, onFire }: { action: SleepAction
   return (
     <div
       ref={track}
+      // Quick Entry's pages swipe sideways; dragging this slider must not move the page.
+      data-no-swipe
       className={cn("relative flex h-[60px] items-center overflow-hidden rounded-full border-2 bg-muted/40 select-none", prominent ? "border-current" : "border-transparent")}
       style={{ color: action.color }}
     >

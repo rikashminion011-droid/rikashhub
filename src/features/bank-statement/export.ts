@@ -23,7 +23,7 @@ const whenOf = (r: BsRow) => `${dayText.format(new Date(`${r.date}T00:00:00Z`))}
 
 export async function buildBankXlsx(rows: readonly BsRow[], meta: BsExportMeta): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Rikash Hub";
+  workbook.creator = "My Hub";
   workbook.created = meta.generatedAt;
   const sheet = workbook.addWorksheet("Bank Statement", { views: [{ state: "frozen", ySplit: 6 }] });
   sheet.addRow(["Bank Statement"]).font = { bold: true, size: 14 };

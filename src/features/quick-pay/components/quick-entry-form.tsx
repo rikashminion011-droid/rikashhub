@@ -23,12 +23,23 @@ import { useQuickAdd } from "./use-quick-add";
 const newRequestId = () => crypto.randomUUID();
 
 /** The Quick Entry form: record a debit or credit. Compact, with the same fields as the edit pop-up in Transaction History. */
+/** What a new entry starts with when it is opened from somewhere else (Food Entry: the meal's notes and amount, and its day). */
+export interface EntryPrefill {
+  reason: string;
+  amountPaise: number;
+  /** YYYY-MM-DD; today when left out. */
+  date?: string;
+}
+
 export function QuickEntryForm({
   initialOptions,
   initialEntry,
+  prefill,
   actions,
   onSaved,
 }: {
+  /** A new entry that starts filled in: a Debit with this reason, amount and day. */
+  prefill?: EntryPrefill;
   initialOptions: QuickPayOptions;
   /** Set when the form is in a pop-up (Add on Transaction History): called once a new entry is saved, to close it. */
   onSaved?: () => void;
@@ -37,14 +48,20 @@ export function QuickEntryForm({
   actions: QuickPayActions & QuickAddActions;
 }) {
   const [options, setOptions] = useState(initialOptions);
-  const [form, setFormState] = useState<FormState>(() => (initialEntry ? fromEntry(initialEntry, initialOptions.settings) : emptyState(initialOptions.settings, initialOptions)));
+  const [form, setFormState] = useState<FormState>(() =>
+    initialEntry
+      ? fromEntry(initialEntry, initialOptions.settings)
+      : prefill
+        ? { ...emptyState(initialOptions.settings, initialOptions), type: "DEBIT", reason: prefill.reason, amount: (prefill.amountPaise / 100).toFixed(2).replace(/\.00$/, "") }
+        : emptyState(initialOptions.settings, initialOptions),
+  );
   const [errors, setErrors] = useState<QuickPayErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [requestId, setRequestId] = useState(newRequestId);
   // The day a new entry is for. Today to begin with; the calendar picks any earlier day.
   const [today] = useState(() => istDateOf(new Date()));
-  const [entryDate, setEntryDate] = useState(today);
+  const [entryDate, setEntryDate] = useState(prefill?.date && prefill.date <= today ? prefill.date : today);
 
   // The saved entry being edited (opened with ?entry=…); none means a new entry.
   const [current, setCurrent] = useState<EntryDetails | null>(initialEntry);

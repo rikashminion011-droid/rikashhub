@@ -22,6 +22,28 @@ import { nextSwitch } from "@/features/quick-pay/switching";
 import { BUILT_IN_PROFILE } from "@/features/food-profiles/components/profile-switcher";
 import { isCovered, type FoodProfile } from "@/features/food-profiles/model";
 import type { SwitchSettings } from "@/features/quick-pay/settings-model";
+import type { QuickAddActions, QuickPayActions } from "@/features/quick-pay/actions";
+import type { EntryPrefill } from "@/features/quick-pay/components/quick-entry-form";
+import { PrefilledEntryDialog } from "@/features/quick-pay/components/prefilled-entry-dialog";
+
+type TransactionActions = QuickPayActions & QuickAddActions;
+
+/**
+ * "Add this to the transactions", under Save. When it is ticked, saving the meal opens the Quick Entry pop-up with the food notes as
+ * the Reason and the meal's amount, to choose the rest and save it as a transaction too.
+ */
+function AddToTransactions({ checked, onChange, prefill, actions, onClose }: { checked: boolean; onChange: (on: boolean) => void; prefill: EntryPrefill | null; actions: TransactionActions; onClose: () => void }) {
+  return (
+    <>
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
+        <Checkbox checked={checked} onCheckedChange={(next) => onChange(next === true)} aria-describedby="food-add-tx-hint" />
+        Add this to the transactions
+      </label>
+      {checked ? <p id="food-add-tx-hint" className="-mt-1 text-xs text-muted-foreground">After Save, a transaction opens with these notes and amount.</p> : null}
+      <PrefilledEntryDialog actions={actions} prefill={prefill} title="Add to transactions" onClose={onClose} />
+    </>
+  );
+}
 
 const newRequestId = () => crypto.randomUUID();
 /** The same separators the server uses to split notes into items, kept so the chosen name replaces only that item. */
@@ -34,7 +56,7 @@ const rupees = (paise: number) => (paise / 100).toFixed(2).replace(/\.00$/, "");
  * 12 pm to 5:30 pm Lunch, after that Dinner). The amount is worked out from your Customize list (else the meal's default
  * price) and can be changed by hand; the server works it out again when no amount is typed.
  */
-function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel }: { actions: FoodActions; notesSwitch: SwitchSettings; /** YYYY-MM-DD in India time. */ today: string; nilLabel: string }) {
+function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel, transactionActions }: { actions: FoodActions; notesSwitch: SwitchSettings; /** YYYY-MM-DD in India time. */ today: string; nilLabel: string; transactionActions?: TransactionActions }) {
   const router = useRouter();
   const [pricing, setPricing] = useState<FoodPricing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -53,6 +75,8 @@ function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel }: { actions: 
   const [saving, setSaving] = useState(false);
   // One id per entry being typed: a retried or double-clicked Save can never record it twice.
   const [requestId, setRequestId] = useState(newRequestId);
+  const [addToTx, setAddToTx] = useState(false);
+  const [txPrefill, setTxPrefill] = useState<EntryPrefill | null>(null);
 
   // Loaded when the form first appears; re-loaded each time you come back to this tab so prices changed elsewhere are used.
   useEffect(() => {
@@ -128,6 +152,9 @@ function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel }: { actions: 
       description: `${result.entry.notes} is now in Monthly Food Tracking.`,
       action: { label: "View", onClick: () => router.push("/food") },
     });
+    // A meal that cost something opens the transaction pop-up when "Add this to the transactions" is ticked.
+    if (addToTx && transactionActions && !nil && result.entry.amountPaise > 0) setTxPrefill({ reason: result.entry.notes, amountPaise: result.entry.amountPaise, date });
+    setAddToTx(false);
     setNotes("");
     setNil(false);
     setAmount("");
@@ -257,6 +284,7 @@ function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel }: { actions: 
           </Button>
         </div>
 
+        {transactionActions ? <AddToTransactions checked={addToTx && !nil} onChange={setAddToTx} prefill={txPrefill} actions={transactionActions} onClose={() => setTxPrefill(null)} /> : null}
         {unsure.map((item) => (
           <div key={item.name} className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label={`Which ${item.name}?`}>
             <span className="text-muted-foreground">“{item.name}” fits more than one item. Which one?</span>
@@ -330,7 +358,7 @@ const PROFILE_KEY = "rikash-food-profile";
  * Quick Entry's Food Entry. A profile dropdown at the top: Monthly Subscription (the usual Tiffin, Lunch and Dinner with their
  * prices) or another profile (Outside Food…), which shows that profile's own meal slots. The choice is kept on this device.
  */
-export function FoodEntryForm({ actions, notesSwitch, today, names = { builtInName: BUILT_IN_PROFILE, nilLabel: "Nil" } }: { actions: FoodActions; notesSwitch: SwitchSettings; /** YYYY-MM-DD in India time. */ today: string; names?: { builtInName: string; nilLabel: string } }) {
+export function FoodEntryForm({ actions, notesSwitch, today, names = { builtInName: BUILT_IN_PROFILE, nilLabel: "Nil" }, transactionActions }: { actions: FoodActions; notesSwitch: SwitchSettings; /** YYYY-MM-DD in India time. */ today: string; names?: { builtInName: string; nilLabel: string }; /** Shows "Add this to the transactions". */ transactionActions?: TransactionActions }) {
   const [profiles, setProfiles] = useState<FoodProfile[]>([]);
   const [profileId, setProfileId] = useState<string>("");
   useEffect(() => {
@@ -369,13 +397,13 @@ export function FoodEntryForm({ actions, notesSwitch, today, names = { builtInNa
           </SearchSelect>
         </label>
       ) : null}
-      {profile && actions.recordProfileMeal ? <ProfileMealEntry key={profile.id} profile={profile} record={actions.recordProfileMeal} today={today} /> : <MonthlyFoodEntry actions={actions} notesSwitch={notesSwitch} today={today} nilLabel={names.nilLabel} />}
+      {profile && actions.recordProfileMeal ? <ProfileMealEntry key={profile.id} profile={profile} record={actions.recordProfileMeal} today={today} transactionActions={transactionActions} /> : <MonthlyFoodEntry actions={actions} notesSwitch={notesSwitch} today={today} nilLabel={names.nilLabel} transactionActions={transactionActions} />}
     </div>
   );
 }
 
 /** A meal for another profile: its meal slots, the date, what was eaten and the amount (its price unless typed). */
-function ProfileMealEntry({ profile, record, today }: { profile: FoodProfile; record: NonNullable<FoodActions["recordProfileMeal"]>; today: string }) {
+function ProfileMealEntry({ profile, record, today, transactionActions }: { profile: FoodProfile; record: NonNullable<FoodActions["recordProfileMeal"]>; today: string; transactionActions?: TransactionActions }) {
   const router = useRouter();
   const meals = profile.config.meals.filter((m) => m.enabled);
   const [mealId, setMealId] = useState(meals[0]?.id ?? "");
@@ -384,6 +412,8 @@ function ProfileMealEntry({ profile, record, today }: { profile: FoodProfile; re
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [addToTx, setAddToTx] = useState(false);
+  const [txPrefill, setTxPrefill] = useState<EntryPrefill | null>(null);
   const meal = meals.find((m) => m.id === mealId);
   const covered = meal ? isCovered(profile.config, meal.id, date) : false;
 
@@ -400,6 +430,8 @@ function ProfileMealEntry({ profile, record, today }: { profile: FoodProfile; re
       return void toast.error(r.error);
     }
     toast.success(`Saved ${formatINR(r.amountPaise)} · ${meal.name}`, { description: `In ${profile.name}.`, action: { label: "View", onClick: () => router.push(`/food?profile=${profile.id}`) } });
+    if (addToTx && transactionActions && r.amountPaise > 0) setTxPrefill({ reason: notes.trim() || meal.name, amountPaise: r.amountPaise, date });
+    setAddToTx(false);
     setNotes("");
     setAmount("");
     notifyDataChanged();
@@ -436,6 +468,7 @@ function ProfileMealEntry({ profile, record, today }: { profile: FoodProfile; re
           {saving ? <Loader2 className="animate-spin" /> : null} Save
         </Button>
       </div>
+      {transactionActions ? <AddToTransactions checked={addToTx} onChange={setAddToTx} prefill={txPrefill} actions={transactionActions} onClose={() => setTxPrefill(null)} /> : null}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : <p className="text-xs text-muted-foreground">{covered ? "Covered by the subscription: leave Amount empty unless you paid extra." : "Leave Amount empty to use the meal's price."}</p>}
     </form>
   );

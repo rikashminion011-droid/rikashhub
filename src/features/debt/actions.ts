@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ExpenseError, ensureUserSetup } from "@/features/expenses/server/service";
 import { istInstant } from "@/features/quick-pay/datetime";
-import { parseAmountInput } from "@/lib/finance";
+import { parseAmountInput, parseSignedAmountInput } from "@/lib/finance";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { RateLimiter } from "@/lib/security/rate-limit";
@@ -101,8 +101,9 @@ export async function addDebtEntriesAction(raw: unknown): Promise<DebtResult> {
     const rows: { reason: string; amountPaise: number }[] = [];
     for (const r of parsed.data.rows) {
       if (r.reason.trim() === "" && r.amount.trim() === "") continue;
-      const amountPaise = parseAmountInput(r.amount);
-      if (amountPaise === null || amountPaise <= 0) return { ok: false, error: `Enter the amount for ${r.reason.trim() || "each row"} like 500 or 250.50.` };
+      // A minus amount takes away from the debt.
+      const amountPaise = parseSignedAmountInput(r.amount);
+      if (amountPaise === null || amountPaise === 0) return { ok: false, error: `Enter the amount for ${r.reason.trim() || "each row"} like 500, 250.50 or -500.` };
       rows.push({ reason: r.reason, amountPaise });
     }
     let occurredAt = new Date();

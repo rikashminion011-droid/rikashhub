@@ -73,7 +73,7 @@ export async function getDebtSummary(db: PrismaClient, userId: string, q: DebtQu
   const rows: DebtRow[] = people
     .filter((p) => !skip.has(p.id))
     // Removed people are listed only while they have something on record.
-    .filter((p) => p.deletedAt === null || owed.has(p.id) || shop.has(p.id) || port.has(p.id) || (manual.get(p.id) ?? 0) > 0 || (paid.get(p.id) ?? 0) > 0)
+    .filter((p) => p.deletedAt === null || owed.has(p.id) || shop.has(p.id) || port.has(p.id) || (manual.get(p.id) ?? 0) !== 0 || (paid.get(p.id) ?? 0) > 0)
     .map((p) => {
       const o = owed.get(p.id) ?? { share: 0, whole: 0, count: 0, direct: 0 };
       const paidPaise = paid.get(p.id) ?? 0;
@@ -159,7 +159,7 @@ export async function getDebtHistory(db: PrismaClient, userId: string, partyId: 
   return { row, splits: items, payments: pays, items: all };
 }
 
-/** Adds debts by hand for one person: a reason and an amount each. They count in that person's total. */
+/** Adds debts by hand for one person: a reason and an amount each. They count in that person's total; a minus amount takes away from it. */
 export async function addDebtEntries(
   db: PrismaClient,
   userId: string,
@@ -171,8 +171,8 @@ export async function addDebtEntries(
   for (const r of rows) {
     if (!r.reason) throw new ExpenseError("Give every debt a reason.");
     if (r.reason.length > 200) throw new ExpenseError("Keep each reason under 200 characters.");
-    if (!Number.isSafeInteger(r.amountPaise) || r.amountPaise <= 0) throw new ExpenseError(`Enter an amount above zero for ${r.reason}.`);
-    if (r.amountPaise > MAX_PAYMENT_PAISE) throw new ExpenseError("That amount is too large.");
+    if (!Number.isSafeInteger(r.amountPaise) || r.amountPaise === 0) throw new ExpenseError(`Enter an amount other than zero for ${r.reason}.`);
+    if (Math.abs(r.amountPaise) > MAX_PAYMENT_PAISE) throw new ExpenseError("That amount is too large.");
   }
   if (Number.isNaN(input.occurredAt.getTime())) throw new ExpenseError("Choose a valid date.");
   const person = await db.expenseParty.findFirst({ where: { id: input.partyId, userId, deletedAt: null, nameKey: { not: SELF_KEY } } });

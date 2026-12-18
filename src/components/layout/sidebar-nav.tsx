@@ -1,11 +1,12 @@
 "use client";
 
-import { PanelLeftClose, Pencil } from "lucide-react";
+import { PanelLeftClose, Pencil, Search, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { Logo } from "@/components/shared/logo";
 import { ALL_NAV_ITEMS, findNavItem } from "@/config/navigation";
-import { visibleSections, type NavLayout } from "@/features/navigation/model";
+import { searchSections, visibleSections, type NavLayout } from "@/features/navigation/model";
 import { cn } from "@/lib/utils";
 import { AssistantToggle } from "@/features/assistant/components/assistant-toggle";
 
@@ -57,13 +58,22 @@ export function SidebarContent({
   onClose?: () => void;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [query, setQuery] = useState("");
   // Pages outside this user's plan are left out, on top of the ones they hid themselves.
-  const sections = visibleSections(blocked.length ? { ...layout, hidden: [...layout.hidden, ...blocked] } : layout);
+  const allSections = visibleSections(blocked.length ? { ...layout, hidden: [...layout.hidden, ...blocked] } : layout);
+  const sections = searchSections(allSections, query);
+  const searching = query.trim().length > 0;
+
+  const navigate = () => {
+    setQuery("");
+    onNavigate?.();
+  };
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center gap-2 pr-3 pl-5">
-        <Link href="/" onClick={onNavigate} aria-label="Rikash Hub home">
+        <Link href="/" onClick={onNavigate} aria-label="My Hub home">
           <Logo src={logo || undefined} />
         </Link>
         <button
@@ -88,17 +98,62 @@ export function SidebarContent({
         ) : null}
       </div>
 
+      <div className="shrink-0 px-3 pb-1">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                const first = sections[0]?.items[0];
+                if (first) {
+                  e.preventDefault();
+                  router.push(first.id);
+                  navigate();
+                }
+              } else if (e.key === "Escape" && query) {
+                e.preventDefault();
+                e.stopPropagation();
+                setQuery("");
+              }
+            }}
+            placeholder="Search menu"
+            aria-label="Search menu"
+            autoComplete="off"
+            className="h-9 w-full rounded-lg border border-sidebar-border bg-background/60 pr-8 pl-8 text-sm text-sidebar-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              title="Clear"
+              className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          ) : null}
+        </div>
+      </div>
+
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {sections.map((section, index) => (
           <div key={section.id} className={index > 0 ? "mt-5" : undefined}>
             {section.title ? <p className="mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">{section.title}</p> : null}
             <ul className="space-y-0.5">
               {section.items.map((item) => (
-                <NavLink key={item.id} id={item.id} title={item.title} pathname={pathname} onNavigate={onNavigate} />
+                <NavLink key={item.id} id={item.id} title={item.title} pathname={pathname} onNavigate={navigate} />
               ))}
             </ul>
           </div>
         ))}
+        {searching && sections.length === 0 ? (
+          <p className="px-3 py-6 text-center text-sm text-muted-foreground" role="status">
+            No pages match &ldquo;{query.trim()}&rdquo;
+          </p>
+        ) : null}
       </nav>
 
       <div className="shrink-0 px-3 pb-2">

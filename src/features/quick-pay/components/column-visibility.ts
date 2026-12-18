@@ -9,6 +9,7 @@ export const TX_COLUMNS = [
   { id: "through", label: "Through" },
   { id: "debit", label: "Debit" },
   { id: "credit", label: "Credit" },
+  { id: "balances", label: "Balances" },
   { id: "split", label: "Split" },
   { id: "creditedBy", label: "Credited By" },
 ] as const;

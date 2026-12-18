@@ -205,6 +205,53 @@
     animation: none;
   }
 }
+/* Challenges: the boxes rise in one after another, an opened challenge unfolds below them, and the progress bar fills. */
+@keyframes challenge-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes challenge-open {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+    clip-path: inset(0 0 100% 0 round 1rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0 round 1rem);
+  }
+}
+@keyframes challenge-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+.challenge-in {
+  animation: challenge-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.challenge-open {
+  animation: challenge-open 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.challenge-bar {
+  transform-origin: left;
+  animation: challenge-bar 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+  transition: width 0.5s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .challenge-in,
+  .challenge-open,
+  .challenge-bar {
+    animation: none;
+    transition: none;
+  }
+}
 /* My Personal Diary: a page turns over from its edge. */
 @keyframes diary-turn-next {
   from {

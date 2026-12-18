@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
 import { formatINR } from "@/lib/finance";
-import { COLUMNS, SOURCE_LABEL, totalsOf, whenOf, type ColumnId } from "./recipient-view";
+import { COLUMNS, SOURCE_LABEL, runningBalances, totalsOf, whenOf, type ColumnId } from "./recipient-view";
 import type { DebtItem } from "./types";
 
 /**
@@ -28,9 +28,9 @@ const pdfMoney = (paise: number) => formatINR(paise).replace("₹", "Rs. ");
 const isPayment = (i: DebtItem) => i.source === "PAYMENT";
 const textOf = (i: DebtItem, c: ColumnId): string => (c === "date" ? whenOf(i.occurredAt) : c === "type" ? SOURCE_LABEL[i.source] : c === "reason" ? i.reason : c === "category" ? i.category : c === "related" ? i.related : "");
 
-export async function buildDebtXlsx(items: readonly DebtItem[], columns: readonly ColumnId[], meta: DebtExportMeta): Promise<Buffer> {
+export async function buildDebtXlsx(items: readonly DebtItem[], columns: readonly ColumnId[], meta: DebtExportMeta, balances: ReadonlyMap<string, number> = runningBalances(items)): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Rikash Hub";
+  workbook.creator = "My Hub";
   workbook.created = meta.generatedAt;
   const sheet = workbook.addWorksheet("Debt");
   sheet.addRow([`${meta.name} - Debt report`]).font = { bold: true, size: 14 };
@@ -39,19 +39,19 @@ export async function buildDebtXlsx(items: readonly DebtItem[], columns: readonl
   sheet.addRow(["Filters", meta.filters.join("; ") || "None"]);
   sheet.addRow([]);
   sheet.addRow(columns.map((c) => LABEL[c])).font = { bold: true };
-  for (const i of items) sheet.addRow(columns.map((c) => (c === "debt" ? (isPayment(i) ? null : rupees(i.amountPaise)) : c === "paid" ? (isPayment(i) ? rupees(i.amountPaise) : null) : textOf(i, c))));
+  for (const i of items) sheet.addRow(columns.map((c) => (c === "debt" ? (isPayment(i) ? null : rupees(i.amountPaise)) : c === "paid" ? (isPayment(i) ? rupees(i.amountPaise) : null) : c === "balance" ? rupees(balances.get(i.id) ?? 0) : textOf(i, c))));
   const t = totalsOf(items);
   sheet.addRow(columns.map((c, n) => (n === 0 ? "Total" : c === "debt" ? rupees(t.debitPaise) : c === "paid" ? rupees(t.creditPaise) : ""))).font = { bold: true };
   sheet.addRow(["Outstanding balance", rupees(t.remainingPaise)]).font = { bold: true };
   columns.forEach((c, n) => {
     const col = sheet.getColumn(n + 1);
     col.width = c === "reason" ? 36 : c === "date" ? 24 : 18;
-    if (c === "debt" || c === "paid") col.numFmt = '"₹"#,##0.00';
+    if (c === "debt" || c === "paid" || c === "balance") col.numFmt = '"₹"#,##0.00';
   });
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
-export function buildDebtPdf(items: readonly DebtItem[], columns: readonly ColumnId[], meta: DebtExportMeta): Uint8Array {
+export function buildDebtPdf(items: readonly DebtItem[], columns: readonly ColumnId[], meta: DebtExportMeta, balances: ReadonlyMap<string, number> = runningBalances(items)): Uint8Array {
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const t = totalsOf(items);
@@ -67,12 +67,12 @@ export function buildDebtPdf(items: readonly DebtItem[], columns: readonly Colum
 
   const right: Record<string, { halign: "right" }> = {};
   columns.forEach((c, n) => {
-    if (c === "debt" || c === "paid") right[n] = { halign: "right" };
+    if (c === "debt" || c === "paid" || c === "balance") right[n] = { halign: "right" };
   });
   autoTable(doc, {
     startY: 92,
     head: [columns.map((c) => LABEL[c])],
-    body: items.map((i) => columns.map((c) => (c === "debt" ? (isPayment(i) ? "" : pdfMoney(i.amountPaise)) : c === "paid" ? (isPayment(i) ? pdfMoney(i.amountPaise) : "") : textOf(i, c)))),
+    body: items.map((i) => columns.map((c) => (c === "debt" ? (isPayment(i) ? "" : pdfMoney(i.amountPaise)) : c === "paid" ? (isPayment(i) ? pdfMoney(i.amountPaise) : "") : c === "balance" ? pdfMoney(balances.get(i.id) ?? 0) : textOf(i, c)))),
     foot: [columns.map((c, n) => (n === 0 ? "Total" : c === "debt" ? pdfMoney(t.debitPaise) : c === "paid" ? pdfMoney(t.creditPaise) : ""))],
     showFoot: "lastPage",
     styles: { font: "helvetica", fontSize: 8.5, cellPadding: 4, overflow: "linebreak", valign: "middle" },

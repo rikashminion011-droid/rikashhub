@@ -56,7 +56,7 @@ export function RemindersSettingsSection({ settings, actions, onSaved }: { setti
         <SettingCheck checked={draft.remindByDefault} onChange={(remindByDefault) => setDraft({ ...draft, remindByDefault })}>
           New reminders start with &quot;Remind me&quot; on
         </SettingCheck>
-        <p className="text-xs text-muted-foreground">Reminders pop up while Rikash Hub is open in a tab. They cannot reach you while it is closed.</p>
+        <p className="text-xs text-muted-foreground">Reminders pop up while My Hub is open in a tab. They cannot reach you while it is closed.</p>
       </div>
     </SectionCard>
   );

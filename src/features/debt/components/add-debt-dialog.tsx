@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import type { addDebtEntriesAction } from "../actions";
 
 interface Row {
@@ -53,7 +54,7 @@ export function AddDebtDialog({ partyId, name, add }: { partyId: string; name: s
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Add Debt · {name}</DialogTitle>
-          <DialogDescription>Each row is added to {name}&apos;s debt and shows in their total.</DialogDescription>
+          <DialogDescription>Each row is added to {name}&apos;s debt and shows in their total. Use a minus amount (-500) to take away from it.</DialogDescription>
         </DialogHeader>
         <div className="max-h-[60vh] space-y-2 overflow-y-auto">
           <div className="grid grid-cols-[1fr_8rem_2.25rem] gap-2 text-xs font-medium text-muted-foreground">
@@ -64,7 +65,7 @@ export function AddDebtDialog({ partyId, name, add }: { partyId: string; name: s
           {rows.map((r) => (
             <div key={r.key} className="grid grid-cols-[1fr_8rem_2.25rem] items-center gap-2">
               <Input value={r.reason} onChange={(e) => update(r.key, { reason: e.target.value })} aria-label="Reason" placeholder="Reason" maxLength={200} className="h-10 text-base sm:text-sm" />
-              <Input value={r.amount} onChange={(e) => update(r.key, { amount: e.target.value })} aria-label="Amount" inputMode="decimal" placeholder="0" className="h-10 text-right text-base tabular-nums sm:text-sm" />
+              <Input value={r.amount} onChange={(e) => update(r.key, { amount: e.target.value })} aria-label="Amount" /* the number pad on an iPhone has no minus key */ inputMode="text" placeholder="0" className={cn("h-10 text-right text-base tabular-nums sm:text-sm", /^\s*₹?\s*[-−–]/.test(r.amount) && "text-success")} />
               <button type="button" aria-label="Remove row" disabled={rows.length === 1} onClick={() => setRows((list) => list.filter((x) => x.key !== r.key))} className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40">
                 <Trash2 className="size-4" />
               </button>

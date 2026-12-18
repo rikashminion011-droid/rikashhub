@@ -17,6 +17,7 @@ export const COLUMNS = [
   { id: "related", label: "Portal / platform" },
   { id: "debt", label: "Debt" },
   { id: "paid", label: "Paid / Credited" },
+  { id: "balance", label: "Balance" },
 ] as const;
 export type ColumnId = (typeof COLUMNS)[number]["id"];
 export const COLUMN_IDS = COLUMNS.map((c) => c.id) as ColumnId[];
@@ -70,7 +71,25 @@ export function filterItems(items: readonly DebtItem[], f: RecipientFilters): De
     if (f.to && day > f.to) return false;
     return !needle || [whenOf(i.occurredAt), SOURCE_LABEL[i.source], i.reason, i.category, i.related, formatINR(i.amountPaise)].join(" ").toLowerCase().includes(needle);
   });
-  return out.sort((a, b) => (f.order === "asc" ? a.occurredAt.localeCompare(b.occurredAt) : b.occurredAt.localeCompare(a.occurredAt)));
+  const newest = newestFirst(out);
+  return f.order === "asc" ? newest.reverse() : newest;
+}
+
+/** New to old. Old to new is exactly this reversed, so entries at the same minute keep their place in the running balance. */
+const newestFirst = (items: readonly DebtItem[]) => [...items].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+
+/**
+ * What was still owed right after each entry, by entry id: debts add, payments take away, oldest first. Give it every entry of
+ * the period (not the filtered ones), so a search or filter never changes a balance. Below zero means paid ahead.
+ */
+export function runningBalances(items: readonly DebtItem[]): Map<string, number> {
+  const out = new Map<string, number>();
+  let balance = 0;
+  for (const i of newestFirst(items).reverse()) {
+    balance += i.source === "PAYMENT" ? -i.amountPaise : i.amountPaise;
+    out.set(i.id, balance);
+  }
+  return out;
 }
 
 /** What is shown adds up to: the debt (what is owed), what was paid or credited, and what remains. */

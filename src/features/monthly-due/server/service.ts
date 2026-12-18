@@ -162,7 +162,7 @@ export interface DueOverview {
   personalName: string;
   /** Food for the period, with each day. */
   food: { totalPaise: number; days: { date: string; totalPaise: number }[] };
-  /** The personal recipient's lines on the HDFC statement (HDFC's 15th to 15th cycle), shared evenly when a line has several people. */
+  /** The personal recipient's lines on the HDFC statement (HDFC's 15th to 15th cycle), shared evenly (or as typed by hand) when a line has several people. */
   hdfc: { totalPaise: number; range: { from: string; to: string }; items: DueItem[] };
   /** The personal recipient's part of every shopping purchase. */
   shopping: { totalPaise: number; items: DueItem[] };

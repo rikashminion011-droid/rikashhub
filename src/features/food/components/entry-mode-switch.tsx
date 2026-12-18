@@ -8,7 +8,7 @@ import { PeriodContext } from "@/features/quick-pay/components/period-context";
 import { PeriodHeader } from "@/features/quick-pay/components/period-header";
 import { SHOW_TRANSACTIONS_EVENT } from "@/features/quick-pay/components/transactions-panel";
 import { periodFor, type Period } from "@/features/quick-pay/period";
-import type { getPeriodTotalsAction } from "@/features/quick-pay/actions";
+import type { getPeriodTotalsAction, QuickAddActions, QuickPayActions } from "@/features/quick-pay/actions";
 import type { SwitchSettings } from "@/features/quick-pay/settings-model";
 import { FoodEntryForm } from "./food-entry-form";
 
@@ -57,7 +57,10 @@ export function EntryModeSwitch({
   foodNames,
   today,
   getTotals,
+  transactionActions,
 }: {
+  /** Lets Food Entry add a meal to the transactions (its "Add this to the transactions" box). */
+  transactionActions?: QuickPayActions & QuickAddActions;
   transactions: ReactNode;
   payment: ReactNode;
   /** The Sleep Tracker widget, shown beside Food Entry on a phone only. */
@@ -104,6 +107,8 @@ export function EntryModeSwitch({
 
   function onDown(event: ReactPointerEvent) {
     if (desktop || event.pointerType === "mouse" || !event.isPrimary) return;
+    // A control that is dragged sideways itself (the Sleep slide buttons) keeps the finger: the page does not move with it.
+    if (event.target instanceof Element && event.target.closest("[data-no-swipe]")) return;
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, horizontal: null };
   }
 
@@ -171,7 +176,7 @@ export function EntryModeSwitch({
     sleep: opened.has("sleep") ? sleep : null,
     transactions: opened.has("transactions") ? transactions : null,
     payment,
-    food: opened.has("food") ? <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} /> : null,
+    food: opened.has("food") ? <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} transactionActions={transactionActions} /> : null,
   };
 
   // A very wide screen: Transactions fill the empty space on the left and Food Entry the space on the right, with Payment Entry
@@ -194,7 +199,7 @@ export function EntryModeSwitch({
             <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
               <Soup className="size-4" aria-hidden /> Food Entry
             </h2>
-            <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} />
+            <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} transactionActions={transactionActions} />
           </aside>
         </div>
       </PeriodContext.Provider>

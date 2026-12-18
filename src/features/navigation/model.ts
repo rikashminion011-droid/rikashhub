@@ -139,6 +139,19 @@ export function visibleSections(layout: NavLayout): { id: string; title: string;
     .filter((s) => s.items.length > 0);
 }
 
+/**
+ * The sections whose pages match a search, by page name (case-insensitive; every word must appear). A heading whose name
+ * matches keeps all its pages. Sections left with no pages are dropped. An empty search returns the sections unchanged.
+ */
+export function searchSections<S extends { title: string; items: { title: string }[] }>(sections: S[], query: string): S[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return sections;
+  const matches = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+  return sections
+    .map((s) => (matches(s.title) ? s : { ...s, items: s.items.filter((i) => matches(i.title)) }))
+    .filter((s) => s.items.length > 0);
+}
+
 export function sameLayout(a: NavLayout, b: NavLayout): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }

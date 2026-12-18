@@ -1,5 +1,6 @@
 import { istDateOf, istInstant, istTimeOf } from "@/features/quick-pay/datetime";
-import { divideEvenly } from "@/lib/finance";
+import { shiftMonth } from "@/lib/date-range";
+import { divideEvenly, formatINR, parseAmountInput } from "@/lib/finance";
 
 /**
  * Credit Portal rules that need no database: reading an HDFC credit card statement, matching statement lines to unbilled
@@ -198,10 +199,82 @@ export function utilization(totalPaise: number, usedPaise: number): { usedPercen
  * One person's part of a line that is for several people: the amount divided evenly between everyone it is for. Netflix ₹200
  * for Rikash and Dhanush is ₹100 each; ₹200 for three is ₹66.67, ₹66.67 and ₹66.66. The odd paise go one each to the first
  * people in the list, exactly as Debt Management shares them, so this report and Debt Management always agree and the parts
- * always add up to the whole amount. A line for one person is that person's in full; someone not on the line gets 0.
+ * always add up to the whole amount. A line for one person is that person's in full; someone not on the line gets 0. With
+ * amounts typed by hand (`custom`), each person's part is the amount typed for them.
  */
-export function recipientShare(amountPaise: number, recipientIds: readonly string[], partyId: string): number {
-  return divideEvenly(amountPaise, recipientIds).find((part) => part.id === partyId)?.paise ?? 0;
+export function recipientShare(amountPaise: number, recipientIds: readonly string[], partyId: string, custom: unknown = null): number {
+  return sharesOf(amountPaise, recipientIds, custom).find((part) => part.id === partyId)?.paise ?? 0;
+}
+
+/** Amounts typed by hand for the people on a line, in paise by their id. A line without them is shared evenly. */
+export type CustomShares = Readonly<Record<string, number>>;
+
+/**
+ * Saved amounts, if they still fit the line: for exactly its people, each above zero, together the whole amount. Otherwise null
+ * (the people or the amount were changed since), and the line is shared evenly, so no money is ever lost or counted twice.
+ */
+export function usableShares(amountPaise: number, recipientIds: readonly string[], saved: unknown): CustomShares | null {
+  if (!saved || typeof saved !== "object" || recipientIds.length < 2 || Object.keys(saved).length !== recipientIds.length) return null;
+  const shares = saved as Record<string, unknown>;
+  let sum = 0;
+  for (const id of recipientIds) {
+    const paise = shares[id];
+    if (typeof paise !== "number" || !Number.isSafeInteger(paise) || paise <= 0) return null;
+    sum += paise;
+  }
+  return sum === Math.abs(amountPaise) ? (saved as CustomShares) : null;
+}
+
+/** Each person's part of a line: the amounts typed by hand when there are any, else the amount divided evenly. A minus amount gives minus parts. */
+export function sharesOf(amountPaise: number, recipientIds: readonly string[], custom: unknown = null): { id: string; paise: number }[] {
+  const typed = usableShares(amountPaise, recipientIds, custom);
+  if (!typed) return divideEvenly(amountPaise, recipientIds);
+  return recipientIds.map((id) => ({ id, paise: amountPaise < 0 ? -typed[id]! : typed[id]! }));
+}
+
+/** The text in each person's amount box, by their id. People who are not here (or whose box is empty) share what is left. */
+export type TypedShares = Readonly<Record<string, string>>;
+
+export const typedFrom = (custom: CustomShares | null): TypedShares => Object.fromEntries(Object.entries(custom ?? {}).map(([id, paise]) => [id, (paise / 100).toFixed(2)]));
+
+/**
+ * Works out each person's part from what is typed. `custom` is what to save: null when it comes to an even share. `error` says
+ * what is wrong when the parts cannot be saved.
+ */
+export function resolveTyped(amountPaise: number, people: readonly { id: string; name: string }[], typed: TypedShares): { parts: { id: string; paise: number }[]; custom: CustomShares | null; error: string | null } {
+  const isOpen = (id: string) => !typed[id]?.trim();
+  const ids = people.map((p) => p.id);
+  const even = divideEvenly(amountPaise, ids);
+  if (people.length < 2 || ids.every(isOpen)) return { parts: even, custom: null, error: null };
+
+  const given = new Map<string, number>();
+  let error: string | null = null;
+  for (const p of people) {
+    if (isOpen(p.id)) continue;
+    const paise = parseAmountInput(typed[p.id]!);
+    if (paise === null) error ??= `Type an amount like 250 or 99.50 for ${p.name}.`;
+    given.set(p.id, paise ?? 0);
+  }
+  const left = amountPaise - [...given.values()].reduce((s, x) => s + x, 0);
+  const open = ids.filter(isOpen);
+  for (const part of divideEvenly(Math.max(0, left), open)) given.set(part.id, part.paise);
+  const parts = ids.map((id) => ({ id, paise: given.get(id) ?? 0 }));
+
+  if (left < 0) error ??= `${formatINR(-left)} too much.`;
+  else if (left > 0 && open.length === 0) error ??= `${formatINR(left)} left to give.`;
+  const nothing = people.find((p) => !given.get(p.id));
+  if (nothing) error ??= `Give ${nothing.name} an amount, or untick them.`;
+  if (error || parts.every((p, i) => p.paise === even[i]?.paise)) return { parts, custom: null, error };
+  return { parts, custom: Object.fromEntries(parts.map((p) => [p.id, p.paise])), error: null };
+}
+
+/** How a line is shared, in words: "₹472.00 each", or "OFFICE ₹500.00 · Mukesh ₹444.00". Empty for one person. */
+export function shareText(amountPaise: number, people: readonly { id: string; name: string }[], custom: CustomShares | null): string {
+  if (people.length < 2 || amountPaise <= 0) return "";
+  const typed = usableShares(amountPaise, people.map((p) => p.id), custom);
+  // No line break between a name and its amount.
+  if (typed) return people.map((p) => `${p.name}\u00A0${formatINR(typed[p.id]!)}`).join(" · ");
+  return `${amountPaise % people.length === 0 ? "" : "≈ "}${formatINR(Math.round(amountPaise / people.length))} each`;
 }
 
 /** "Mukesh" for one person, "Mukesh +3 More" for four. */
@@ -232,4 +305,41 @@ export function hdfcCycle(today: string): { from: string; to: string } {
   const prevM = m === 1 ? 12 : m - 1;
   const two = (n: number) => String(n).padStart(2, "0");
   return { from: `${prevY}-${two(prevM)}-15`, to: `${y}-${two(m)}-15` };
+}
+
+// ───────────────────────── Statements by uploaded file ─────────────────────────
+
+/*
+ * A statement is named by the month its cycle starts in: "2026-11" is "Nov Transactions (15 Nov to 15 Dec)". A line belongs to the
+ * file it was uploaded with, not to its date: both files can have lines dated the 15th.
+ */
+
+const MONTH_SHORT = Object.keys(MONTHS);
+
+/** The statement a date falls in when the file is not known. A cycle ends on the 15th, so the 15th is in the one before. */
+export function statementMonthOf(date: string): string {
+  const month = date.slice(0, 7);
+  return Number(date.slice(8, 10)) > 15 ? month : shiftMonth(month, -1);
+}
+
+/** The statement a file is: from its billing period, else its statement date, else the cycle most of its lines fall in. */
+export function statementMonthOfFile(summary: Pick<StatementSummary, "period" | "statementDate"> | null, dates: readonly string[]): string | null {
+  if (summary?.period) return summary.period.from.slice(0, 7);
+  if (summary?.statementDate) return shiftMonth(summary.statementDate.slice(0, 7), -1);
+  const count = new Map<string, number>();
+  for (const d of dates) count.set(statementMonthOf(d), (count.get(statementMonthOf(d)) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+}
+
+/** "Nov Transactions (15 Nov to 15 Dec)", with the year when it is not `year`. */
+export function statementLabel(month: string, year?: string): string {
+  const name = (m: string) => MONTH_SHORT[Number(m.slice(5, 7)) - 1] ?? "";
+  return `${name(month)}${year && month.slice(0, 4) !== year ? ` ${month.slice(0, 4)}` : ""} Transactions (15 ${name(month)} to 15 ${name(shiftMonth(month, 1))})`;
+}
+
+/** The statement a 15th to 15th period stands for (15 Nov to 15 Dec is "2026-11"), or null for any other period. */
+export function statementMonthOfCycle(range: { from: string | null; to: string | null }): string | null {
+  if (!range.from?.endsWith("-15") || !range.to?.endsWith("-15")) return null;
+  const month = range.from.slice(0, 7);
+  return shiftMonth(month, 1) === range.to.slice(0, 7) ? month : null;
 }

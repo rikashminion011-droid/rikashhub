@@ -77,9 +77,10 @@ export default async function BankStatementPage({ searchParams }: PageProps<"/ba
           typeCounts={typeCounts}
           totals={totals}
           slots={{
-            balances: <BankBalancesDialog balances={balances} />,
-            import: <BankImportDialog banks={options.banks.map((b) => ({ id: b.id, label: b.label }))} importRows={importBankStatementAction} />,
-            report: <ExportReportDialog query={query} filters={describeFilters(filters, options)} count={totals.count} defaultName={`bank-statement-${todayIst}`} basePath="/bank-statement/export" />,
+            // Each has a key: the toolbar places these server-made elements beside others, where React asks for one.
+            balances: <BankBalancesDialog key="balances" balances={balances} />,
+            import: <BankImportDialog key="import" banks={options.banks.map((b) => ({ id: b.id, label: b.label }))} importRows={importBankStatementAction} />,
+            report: <ExportReportDialog key="report" query={query} filters={describeFilters(filters, options)} count={totals.count} defaultName={`bank-statement-${todayIst}`} basePath="/bank-statement/export" />,
           }}
         />
         <BankStatementTable rows={rows} filtered={hasActiveFilters(filters)} options={options} actions={{ patch: patchBankEntryAction, remove: deleteBankEntryAction }} />

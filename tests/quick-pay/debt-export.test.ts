@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDebtPdf, buildDebtXlsx } from "@/features/debt/export";
-import { COLUMN_IDS, DEFAULT_COLUMNS, filterItems, normalizeColumns, totalsOf, visibleColumns, DEFAULT_FILTERS } from "@/features/debt/recipient-view";
+import { COLUMN_IDS, DEFAULT_COLUMNS, filterItems, normalizeColumns, runningBalances, totalsOf, visibleColumns, DEFAULT_FILTERS } from "@/features/debt/recipient-view";
 import type { DebtHistory } from "@/features/debt/types";
 
 const history: DebtHistory = {
@@ -33,6 +33,17 @@ describe("the recipient view", () => {
     expect(filterItems(history.items, { ...DEFAULT_FILTERS, from: "2026-11-20" }).map((i) => i.id)).toEqual(["pay:1"]);
     expect(filterItems(history.items, { ...DEFAULT_FILTERS, order: "asc" }).map((i) => i.id)).toEqual(["manual:1", "pay:1"]);
     expect(totalsOf(history.items)).toEqual({ debitPaise: 2000, creditPaise: 500, remainingPaise: 1500, count: 2 });
+  });
+  it("works out the balance after each entry, oldest first, same-minute entries included", () => {
+    expect([...runningBalances(history.items)]).toEqual([["manual:1", 2000], ["pay:1", 1500]]);
+    const at = "2026-11-21T06:30:00.000Z";
+    const items = [...history.items, { ...history.items[0]!, id: "a", occurredAt: at, amountPaise: 100 }, { ...history.items[1]!, id: "b", occurredAt: at, amountPaise: 1700 }];
+    const balances = runningBalances(items);
+    const newest = filterItems(items, DEFAULT_FILTERS);
+    // The top row is what remains now, and old to new is the same list upside down.
+    expect(balances.get(newest[0]!.id)).toBe(totalsOf(items).remainingPaise);
+    expect(filterItems(items, { ...DEFAULT_FILTERS, order: "asc" })).toEqual([...newest].reverse());
+    expect(balances.get("b")).toBe(-200);
   });
   it("keeps column preferences safe", () => {
     expect(normalizeColumns(null)).toEqual(DEFAULT_COLUMNS);

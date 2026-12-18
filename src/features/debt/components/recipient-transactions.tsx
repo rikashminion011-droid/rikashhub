@@ -17,11 +17,13 @@ import type { QuickPayOptions } from "@/features/quick-pay/types";
 import { formatINR } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import type { resetRecipientColumnsAction, saveRecipientColumnsAction } from "../actions";
-import { COLUMNS, DEFAULT_FILTERS, SOURCE_LABEL, filterItems, filtersToQuery, totalsOf, visibleColumns, whenOf, type ColumnId, type ColumnPrefs, type KindFilter, type RecipientFilters } from "../recipient-view";
+import { COLUMNS, DEFAULT_FILTERS, SOURCE_LABEL, filterItems, filtersToQuery, runningBalances, totalsOf, visibleColumns, whenOf, type ColumnId, type ColumnPrefs, type KindFilter, type RecipientFilters } from "../recipient-view";
 import type { DebtItem } from "../types";
 import { DeleteManualDebt } from "./delete-manual-debt";
 
 const LABEL = Object.fromEntries(COLUMNS.map((c) => [c.id, c.label])) as Record<ColumnId, string>;
+/** Money columns sit at the right. */
+const isMoney = (c: ColumnId) => c === "debt" || c === "paid" || c === "balance";
 const ICON = "relative flex size-10 shrink-0 items-center justify-center rounded-lg border border-input bg-background text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /**
@@ -64,6 +66,7 @@ export function RecipientTransactions({
   const catOptions = useMemo(() => [...new Set(items.map((i) => i.category).filter(Boolean))].sort().map((v) => ({ value: v, label: v })), [items]);
   const placeOptions = useMemo(() => [...new Set(items.map((i) => i.related).filter(Boolean))].sort().map((v) => ({ value: v, label: v })), [items]);
   const shown = useMemo(() => filterItems(items, filters).filter((i) => (types.length === 0 || types.includes(i.source)) && (cats.length === 0 || cats.includes(i.category)) && (places.length === 0 || places.includes(i.related))), [items, filters, types, cats, places]);
+  const balances = useMemo(() => runningBalances(items), [items]);
   const totals = totalsOf(shown);
   const cols = visibleColumns(prefs);
   const narrowed = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS) || types.length + cats.length + places.length > 0;
@@ -110,9 +113,13 @@ export function RecipientTransactions({
       case "related":
         return <td key={c} className="px-3 py-2.5">{i.related || <span className="text-muted-foreground">—</span>}</td>;
       case "debt":
-        return <td key={c} className="px-3 py-2.5 text-right font-medium text-destructive tabular-nums">{payment ? "" : formatINR(i.amountPaise)}</td>;
+        return <td key={c} className={cn("px-3 py-2.5 text-right font-medium tabular-nums", i.amountPaise < 0 ? "text-success" : "text-destructive")}>{payment ? "" : formatINR(i.amountPaise)}</td>;
       case "paid":
         return <td key={c} className="px-3 py-2.5 text-right font-medium text-success tabular-nums">{payment ? formatINR(i.amountPaise) : ""}</td>;
+      case "balance": {
+        const balance = balances.get(i.id) ?? 0;
+        return <td key={c} title={balance < 0 ? "Paid ahead" : undefined} className={cn("px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums", balance < 0 && "text-success")}>{formatINR(balance)}</td>;
+      }
     }
   };
 
@@ -223,8 +230,8 @@ export function RecipientTransactions({
               <thead className="border-b bg-muted text-xs text-muted-foreground">
                 <tr>
                   {cols.map((c) => (
-                    <th key={c} scope="col" className={cn("px-3 py-2.5 font-medium", c === "debt" || c === "paid" ? "text-right" : "text-left")}>
-                      <span className={cn("inline-flex items-center gap-1", (c === "debt" || c === "paid") && "justify-end")}>
+                    <th key={c} scope="col" className={cn("px-3 py-2.5 font-medium", isMoney(c) ? "text-right" : "text-left")}>
+                      <span className={cn("inline-flex items-center gap-1", isMoney(c) && "justify-end")}>
                         {LABEL[c]}
                         {c === "date" ? <DateRangePicker iconOnly from={filters.from} to={filters.to} max={today} ariaLabel="Filter dates" className="size-6 rounded border-0 bg-transparent [&_svg]:size-3.5" onChange={(r) => set({ from: r.from, to: r.to })} /> : null}
                         {c === "type" ? <ColumnFilter label="Type" options={typeOptions} selected={types} searchable={false} onApply={setTypes} /> : null}
@@ -249,7 +256,7 @@ export function RecipientTransactions({
               <tfoot>
                 <tr className="border-t font-semibold">
                   {cols.map((c, n) => (
-                    <td key={c} className={cn("px-3 py-2.5", (c === "debt" || c === "paid") && "text-right tabular-nums")}>
+                    <td key={c} className={cn("px-3 py-2.5", isMoney(c) && "text-right tabular-nums")}>
                       {n === 0 ? "Total" : c === "debt" ? formatINR(totals.debitPaise) : c === "paid" ? formatINR(totals.creditPaise) : ""}
                     </td>
                   ))}
@@ -279,7 +286,10 @@ export function RecipientTransactions({
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                      <p className={cn("font-semibold tabular-nums", payment ? "text-success" : "text-destructive")}>{formatINR(i.amountPaise)}</p>
+                      <div className="text-right tabular-nums">
+                        <p className={cn("font-semibold", payment || i.amountPaise < 0 ? "text-success" : "text-destructive")}>{formatINR(i.amountPaise)}</p>
+                        {cols.includes("balance") ? <p className="text-xs text-muted-foreground">Balance {formatINR(balances.get(i.id) ?? 0)}</p> : null}
+                      </div>
                       {rowMenu(i)}
                     </div>
                   </div>

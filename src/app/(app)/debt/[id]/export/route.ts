@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildDebtPdf, buildDebtXlsx } from "@/features/debt/export";
-import { filterItems, filtersFromParams, visibleColumns } from "@/features/debt/recipient-view";
+import { filterItems, filtersFromParams, runningBalances, visibleColumns } from "@/features/debt/recipient-view";
 import { getRecipientColumns } from "@/features/debt/server/prefs";
 import { getDebtHistory } from "@/features/debt/server/service";
 import { istDateOf } from "@/features/quick-pay/datetime";
@@ -37,6 +37,8 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/debt/[id]/ex
     const filters = filtersFromParams(params);
     const [history, prefs] = await Promise.all([getDebtHistory(db, user.id, id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to } }), getRecipientColumns(db, user.id, id)]);
     const items = filterItems(history.items, filters);
+    // Balances come from the whole period, as on the page, whatever is filtered.
+    const balances = runningBalances(history.items);
     const words: string[] = [];
     if (filters.q) words.push(`Search: ${filters.q}`);
     if (filters.kind !== "ALL") words.push(filters.kind === "DEBIT" ? "Debits only" : "Credits only");
@@ -47,10 +49,10 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/debt/[id]/ex
     const base = `${history.row.name.replace(/[\\/:*?"<>|\r\n]+/g, "-").trim() || "recipient"}-debt-report-${today}`;
     const headers = { "Cache-Control": "private, no-store", "Content-Disposition": `attachment; filename="${base.replace(/"/g, "")}.${format}"; filename*=UTF-8''${encodeURIComponent(base)}.${format}` };
     if (format === "xlsx") {
-      const file = await buildDebtXlsx(items, columns, meta);
+      const file = await buildDebtXlsx(items, columns, meta, balances);
       return new NextResponse(new Uint8Array(file), { headers: { ...headers, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } });
     }
-    return new NextResponse(new Uint8Array(buildDebtPdf(items, columns, meta)), { headers: { ...headers, "Content-Type": "application/pdf" } });
+    return new NextResponse(new Uint8Array(buildDebtPdf(items, columns, meta, balances)), { headers: { ...headers, "Content-Type": "application/pdf" } });
   } catch (error) {
     if (error instanceof Error && error.message === "That person no longer exists.") return NextResponse.json({ error: error.message }, { status: 404 });
     console.error("[debt] export failed", error);

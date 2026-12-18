@@ -54,12 +54,14 @@ export default async function QuickPayPage({ searchParams }: PageProps<"/quick-p
   }
 
   const adders = { addCategory: addCategoryAction, addPerson: addPersonAction, assignReason: assignReasonAction };
+  const entryActions = { saveEntry: saveEntryAction, deleteEntry: deleteEntryAction, getEntry: getEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getOptionsAction, saveTransfer: saveTransferAction, ...adders };
 
   return (
     <EntryModeSwitch
       today={today}
       sleep={<SleepShortcuts settings={options.settings.sleepTrack} initial={sleepData} record={sleepEventAction} />}
       getTotals={getPeriodTotalsAction}
+      transactionActions={entryActions}
       foodActions={{ getPricing: getFoodPricingAction, saveEntry: saveFoodEntryAction, getTotal: getFoodTotalAction, getRecent: getRecentFoodAction, listProfiles: listFoodProfilesAction, recordProfileMeal: recordProfileMealAction }}
       foodNotesSwitch={options.settings.switch.foodNotes}
       foodNames={{ builtInName: options.settings.foodTrack.builtInName, nilLabel: options.settings.foodTrack.nilLabel }}
@@ -84,7 +86,7 @@ export default async function QuickPayPage({ searchParams }: PageProps<"/quick-p
           key={entry?.id ?? "new"}
           initialOptions={options}
           initialEntry={entry}
-          actions={{ saveEntry: saveEntryAction, deleteEntry: deleteEntryAction, getEntry: getEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getOptionsAction, saveTransfer: saveTransferAction, ...adders }}
+          actions={entryActions}
         />
       }
     />

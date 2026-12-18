@@ -59,7 +59,7 @@ export default async function RecipientPage({ params, searchParams }: PageProps<
     <>
       <PageHeader
         title={person.name}
-        description={`${portal.name}: statement lines and unbilled transactions for this person. A line shared with others shows this person's part (the amount divided evenly).`}
+        description={`${portal.name}: statement lines and unbilled transactions for this person. A line shared with others shows this person's part (divided evenly, or the amount you typed).`}
         actions={
           <Link href={`/credit-cards?portal=${portal.id}&tab=statement`} className={cn(buttonVariants({ variant: "outline" }))}>
             <ChevronLeft /> Back
@@ -99,7 +99,7 @@ export default async function RecipientPage({ params, searchParams }: PageProps<
                       {r.creditPaise > 0 ? "+" : "−"}
                       {formatINR(r.creditPaise > 0 ? r.creditPaise : r.debitPaise)}
                     </p>
-                    {r.sharedWith ? <p className="text-[11px] text-muted-foreground tabular-nums">{formatINR(r.fullPaise ?? 0)} ÷ {r.sharedWith}</p> : null}
+                    {r.sharedWith ? <p className="text-[11px] text-muted-foreground tabular-nums">{r.customShares ? `of ${formatINR(r.fullPaise ?? 0)}` : `${formatINR(r.fullPaise ?? 0)} ÷ ${r.sharedWith}`}</p> : null}
                   </div>
                 </li>
               ))}
@@ -124,7 +124,7 @@ export default async function RecipientPage({ params, searchParams }: PageProps<
                       {r.kind === "CREDIT" ? "+" : "−"}
                       {formatINR(r.amountPaise)}
                     </p>
-                    {r.sharedWith ? <p className="text-[11px] text-muted-foreground tabular-nums">{formatINR(r.fullPaise ?? 0)} ÷ {r.sharedWith}</p> : null}
+                    {r.sharedWith ? <p className="text-[11px] text-muted-foreground tabular-nums">{r.customShares ? `of ${formatINR(r.fullPaise ?? 0)}` : `${formatINR(r.fullPaise ?? 0)} ÷ ${r.sharedWith}`}</p> : null}
                   </div>
                 </li>
               ))}

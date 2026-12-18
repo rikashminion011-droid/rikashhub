@@ -1,8 +1,8 @@
 "use client";
 
 import { SearchSelect } from "@/components/shared/search-select";
-import { Check, ChevronLeft, ChevronRight, EllipsisVertical, NotebookPen, Plus, Trophy } from "lucide-react";
-import { useState } from "react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, EllipsisVertical, Flame, NotebookPen, Plus, Trophy } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DatePicker } from "@/components/shared/date-picker";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
@@ -25,6 +25,7 @@ import {
   TRACK_TYPES,
   TRACK_TYPE_LABEL,
   challengeDates,
+  challengeProgress,
   dayNumberOf,
   doneOn,
   legacyChallenge,
@@ -53,9 +54,10 @@ export interface HabitActions {
 type Deleting = { kind: "task"; task: HabitRow } | { kind: "challenge"; challenge: ChallengeRow };
 
 /**
- * Challenges: each challenge is a card with its tasks, Day 1, Day 2… across (the date and weekday under each; left-out weekdays
- * have no column), and a streak score out of 100 for the challenge and for each task. On a phone there is no grid: one day at a
- * time, ticked or written task by task.
+ * Challenges: a box for each challenge (its name, the streak score with a face for how it is going, the days done and the streak).
+ * Pressing a box opens that challenge below the boxes: its tasks, Day 1, Day 2… across (the date and weekday under each; left-out
+ * weekdays have no column), and a streak score out of 100 for each task. On a phone there is no grid: one day at a time, ticked or
+ * written task by task. Pressing the box again closes it.
  */
 export function HabitsView({ today, settings, initial, actions }: { today: string; settings: HabitsSettings; initial: HabitsData; actions: HabitActions }) {
   const [data, setData] = useState(initial);
@@ -63,6 +65,8 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
   const [editingChallenge, setEditingChallenge] = useState<ChallengeRow | "new" | null>(null);
   const [editingTask, setEditingTask] = useState<{ task: HabitRow | null; challengeId: string | null } | null>(null);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const detail = useRef<HTMLDivElement>(null);
 
   async function run(act: Act, raw: unknown, ok?: string): Promise<string | null> {
     const r = await act(raw);
@@ -77,6 +81,11 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
 
   const legacy = legacyChallenge(data.habits.filter((h) => !h.challengeId), today);
   const challenges = [...data.challenges.filter((c) => settings.showArchived || c.status !== "ARCHIVED"), ...(legacy ? [legacy] : [])].sort((a, b) => Number(a.status !== "ACTIVE") - Number(b.status !== "ACTIVE"));
+  const opened = challenges.find((c) => c.id === openId) ?? null;
+  // The opened challenge is brought into view (on a phone it is below every box).
+  useEffect(() => {
+    if (openId) detail.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+  }, [openId]);
 
   return (
     <>
@@ -102,7 +111,14 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
         <Empty>No challenges yet. Add one: a 21 days challenge, 30 days of walking, 100 days of reading…</Empty>
       ) : (
         <div className="space-y-4">
-          {challenges.map((c) => (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="list" aria-label="Your challenges">
+            {challenges.map((c, i) => (
+              <ChallengeBox key={c.id} index={i} challenge={c} today={today} settings={settings} data={data} category={category} open={c.id === openId} onToggle={() => setOpenId(c.id === openId ? null : c.id)} />
+            ))}
+          </div>
+          {opened ? (
+            <div ref={detail} key={opened.id} className="challenge-open scroll-mt-4">
+            {[opened].map((c) => (
             <ChallengeCard
               key={c.id}
               challenge={c}
@@ -118,8 +134,13 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
               onEdit={() => setEditingChallenge(c)}
               onStatus={() => void run(actions.challengeStatus, { challengeId: c.id, status: c.status === "ACTIVE" ? "COMPLETED" : "ACTIVE" }, c.status === "ACTIVE" ? "Challenge completed." : "Active again.")}
               onDelete={() => setDeleting({ kind: "challenge", challenge: c })}
+              onClose={() => setOpenId(null)}
             />
-          ))}
+            ))}
+            </div>
+          ) : (
+            <p className="text-center text-xs text-muted-foreground">Press a challenge to see its days.</p>
+          )}
         </div>
       )}
       {editingChallenge ? (
@@ -159,6 +180,74 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
         onConfirm={() => (deleting!.kind === "challenge" ? run(actions.removeChallenge, { challengeId: deleting!.challenge.id }, "Challenge deleted.") : run(actions.remove, { habitId: deleting!.task.id }, "Task deleted."))}
       />
     </>
+  );
+}
+
+/** The tasks of a challenge shown with the chosen category, and the score and progress they add up to. */
+function summaryOf(c: ChallengeRow, data: HabitsData, settings: HabitsSettings, category: string, today: string) {
+  const dates = challengeDates(c);
+  const tasks = data.habits.filter((h) => (h.challengeId ?? "legacy") === c.id && (!category || h.categoryId === category) && (settings.showArchived || h.status !== "ARCHIVED"));
+  const active = tasks.filter((t) => t.status === "ACTIVE");
+  const done = (h: HabitRow, d: string) => doneOn(h, new Map(Object.entries(data.checks[h.id] ?? {})), d);
+  const scores = active.map((h) => streakScore(taskDays(h, dates), (d) => done(h, d), today));
+  const overall = scores.length ? Math.round(scores.reduce((s, x) => s + x, 0) / scores.length) : 70;
+  return { dates, tasks, overall, progress: challengeProgress(dates, active, (i, d) => done(active[i]!, d), today) };
+}
+
+/** One challenge as a box: name, score with its face, how far in it is, the days done and the streak. Pressing it opens the days. */
+function ChallengeBox({ challenge: c, index, today, settings, data, category, open, onToggle }: { challenge: ChallengeRow; index: number; today: string; settings: HabitsSettings; data: HabitsData; category: string; open: boolean; onToggle: () => void }) {
+  const { dates, tasks, overall, progress } = summaryOf(c, data, settings, category, today);
+  const band = scoreBand(overall);
+  const todayNo = dayNumberOf(dates, today);
+  const finished = dates.length > 0 && dates[dates.length - 1]! < today;
+  const total = c.id === "legacy" ? progress.due : dates.length;
+  const percent = total ? Math.round((progress.done / total) * 100) : 0;
+  return (
+    <div role="listitem" className="challenge-in" style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className={cn(
+          "group flex h-full w-full flex-col gap-3 rounded-2xl border bg-card p-4 text-left shadow-xs outline-none transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99] motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+          open && "border-primary ring-2 ring-primary/30",
+          c.status !== "ACTIVE" && "opacity-75",
+        )}
+      >
+        <div className="flex items-start gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl text-2xl transition-transform duration-300 group-hover:scale-110 motion-reduce:transition-none" style={{ backgroundColor: band.bg }} aria-hidden>
+            {c.status === "COMPLETED" ? "🏆" : band.emoji}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold">{c.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {c.id === "legacy" ? "Tasks made before Challenges" : c.status === "COMPLETED" ? "Completed" : todayNo ? `Day ${todayNo} of ${dates.length}` : finished ? `Finished · ${dates.length} days` : `Starts ${formatDay(c.startDate)}`}
+              {` · ${tasks.length} task${tasks.length === 1 ? "" : "s"}`}
+            </p>
+          </div>
+          <ChevronDown className={cn("mt-1 size-4 shrink-0 text-muted-foreground transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")} aria-hidden />
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-2 text-sm">
+            <span>
+              <span className="font-semibold tabular-nums">{progress.done}</span>
+              <span className="text-muted-foreground">{c.id === "legacy" ? ` of ${total} days done` : ` / ${total} days completed`}</span>
+            </span>
+            <span className="text-xs font-semibold tabular-nums" style={{ color: band.color }}>
+              {overall}/100 · {band.label}
+            </span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`${c.name}: days completed`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+            <div className="challenge-bar h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: settings.doneColor }} />
+          </div>
+        </div>
+        <p className="flex items-center gap-1.5 text-sm">
+          <Flame className={cn("size-4", progress.streak > 0 ? "text-orange-500" : "text-muted-foreground")} aria-hidden />
+          <span className="font-semibold tabular-nums">{progress.streak}</span>
+          <span className="text-muted-foreground">day{progress.streak === 1 ? "" : "s"} streak</span>
+        </p>
+      </button>
+    </div>
   );
 }
 
@@ -207,7 +296,10 @@ function ChallengeCard({
   onEdit,
   onStatus,
   onDelete,
+  onClose,
 }: {
+  /** Closes the opened challenge (back to the boxes only). */
+  onClose: () => void;
   challenge: ChallengeRow;
   today: string;
   settings: HabitsSettings;
@@ -284,6 +376,9 @@ function ChallengeCard({
           <Plus /> New Task
         </Button>
         {isLegacy ? null : <RowMenu label={c.name} active={c.status === "ACTIVE"} onStatus={onStatus} onEdit={onEdit} onDelete={onDelete} />}
+        <Button size="icon-sm" variant="ghost" aria-label={`Close ${c.name}`} onClick={onClose}>
+          <ChevronDown className="rotate-180" />
+        </Button>
       </header>
 
       {tasks.length === 0 ? (

@@ -30,7 +30,7 @@ import { TransactionsTable } from "@/features/quick-pay/components/transactions-
 import { TransactionsToolbar } from "@/features/quick-pay/components/transactions-toolbar";
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { effectiveRange, filtersToQuery, hasActiveFilters, parseTxFilters, type TxFilters } from "@/features/quick-pay/filters";
-import { listTransactions } from "@/features/quick-pay/server/entries";
+import { getTxBalances, listTransactions } from "@/features/quick-pay/server/entries";
 import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
 import type { QuickPayOptions } from "@/features/quick-pay/types";
 import { ensureUserSetup } from "@/features/expenses/server/service";
@@ -77,6 +77,7 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
   let draftCount = 0;
   let previous: { label: string; debitPaise: number; creditPaise: number } | undefined;
   let everything = 0;
+  let balances: Awaited<ReturnType<typeof getTxBalances>> = {};
   let missing: Awaited<ReturnType<typeof listNotEntered>> = { rows: [], totals: { debitPaise: 0, creditPaise: 0 }, reviewCount: 0 };
   try {
     const db = getPrisma();
@@ -88,6 +89,10 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
       db.transaction.count({ where: { userId: user.id, quickPay: true, deletedAt: null } }),
       listNotEntered(db, user.id, effectiveRange(filters)).catch(() => ({ rows: [], totals: { debitPaise: 0, creditPaise: 0 }, reviewCount: 0 })),
     ]);
+    balances = await getTxBalances(db, user.id, result.rows.map((r) => r.id)).catch((error) => {
+      console.error("[quick-pay] could not work out the balances", error);
+      return {};
+    });
     // When one month is shown, the same filters for the month before, for the change on Total Credits and Total Debits.
     if (filters.month && !filters.from && !filters.to && !filters.all) {
       const before = previousMonth(filters.month);
@@ -123,18 +128,20 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
           totals={totals}
           previous={previous}
           slots={{
+            // Each has a key: the toolbar places these server-made elements beside others, where React asks for one.
             // Add opens Quick Entry in a pop-up on this page, with Quick Entry's own settings.
-            add: <AddEntryDialog actions={{ saveEntry: saveEntryAction, deleteEntry: deleteEntryAction, getEntry: getEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getOptionsAction, saveTransfer: saveTransferAction, addCategory: addCategoryAction, addPerson: addPersonAction, assignReason: assignReasonAction }} />,
-            notEntered: missing.rows.length > 0 ? <NotEnteredDialog rows={missing.rows} totals={missing.totals} reviewCount={missing.reviewCount} options={options} actions={{ saveEntry: saveEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getGpayOptionsAction, addCategory: addCategoryAction, addPerson: addPersonAction, link: linkBankRowAction }} /> : undefined,
-            draft: <DraftLink iconOnly savedCount={draftCount} />,
-            report: <ExportReportDialog query={query} filters={describeFilters(filters, options)} count={totals.count} defaultName={`transaction-history-${todayIst}`} labelled />,
-            import: <ImportDialog iconOnly actions={{ getOptions: getGpayOptionsAction, importGpay: importGpayAction }} />,
-            export: <ExportMenu iconOnly query={query} />,
+            add: <AddEntryDialog key="add" actions={{ saveEntry: saveEntryAction, deleteEntry: deleteEntryAction, getEntry: getEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getOptionsAction, saveTransfer: saveTransferAction, addCategory: addCategoryAction, addPerson: addPersonAction, assignReason: assignReasonAction }} />,
+            notEntered: missing.rows.length > 0 ? <NotEnteredDialog key="notEntered" rows={missing.rows} totals={missing.totals} reviewCount={missing.reviewCount} options={options} actions={{ saveEntry: saveEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getGpayOptionsAction, addCategory: addCategoryAction, addPerson: addPersonAction, link: linkBankRowAction }} /> : undefined,
+            draft: <DraftLink key="draft" iconOnly savedCount={draftCount} />,
+            report: <ExportReportDialog key="report" query={query} filters={describeFilters(filters, options)} count={totals.count} defaultName={`transaction-history-${todayIst}`} labelled />,
+            import: <ImportDialog key="import" iconOnly actions={{ getOptions: getGpayOptionsAction, importGpay: importGpayAction }} />,
+            export: <ExportMenu key="export" iconOnly query={query} />,
           }}
         />
 
         <TransactionsTable
           rows={rows}
+          balances={balances}
           filtered={hasActiveFilters(filters)}
           options={options}
           actions={{

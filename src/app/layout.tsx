@@ -8,7 +8,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Rikash Hub", template: "%s · Rikash Hub" },
+  title: { default: "My Hub", template: "%s · My Hub" },
   description: "Personal finance management: accounts, cards, dues, debts, savings and goals in ₹.",
 };
 

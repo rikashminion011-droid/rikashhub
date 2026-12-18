@@ -117,7 +117,7 @@ export async function buildFoodXlsx(rows: readonly FoodEntryRow[], meta: FoodExp
   const nilLabel = meta.track?.nilLabel ?? "Nil";
   const totalPaise = gridTotal(days);
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Rikash Hub";
+  workbook.creator = "My Hub";
   workbook.created = meta.generatedAt;
   const sheet = workbook.addWorksheet("Monthly Food Tracking", { views: [{ state: "frozen", ySplit: HEADER_ROW }] });
 

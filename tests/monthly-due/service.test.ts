@@ -93,7 +93,9 @@ describe("the overview", () => {
       // For me and Mukesh: my half, ₹200, is mine; and on 20 October, inside HDFC's cycle but outside the month.
       { key: "k2", occurredAt: istInstant("2026-11-08", "12:00"), details: "DINNER", debitPaise: 40000, creditPaise: 0, reason: "Dinner", recipientIds: [me, mukesh], categoryId: null },
       { key: "k3", occurredAt: istInstant("2026-10-20", "12:00"), details: "OCTOBER", debitPaise: 10000, creditPaise: 0, reason: "", recipientIds: [me], categoryId: null },
-      // Before the cycle starts: not counted.
+    ]);
+    // The statement before this one: not counted.
+    await importStatement(db, ME.id, portal, [
       { key: "k4", occurredAt: istInstant("2026-10-10", "12:00"), details: "TOO EARLY", debitPaise: 90000, creditPaise: 0, reason: "", recipientIds: [me], categoryId: null },
     ]);
 
@@ -305,8 +307,16 @@ describe("two date filters, Add Debt and Update Balance", () => {
   });
 
   it("refuses a debt with no reason or no amount", async () => {
+    // A minus amount takes away from what they owe.
+    const before = (await getDebtHistory(db, ME.id, dhanush)).row;
+    await addDebtEntries(db, ME.id, { partyId: dhanush, occurredAt: istInstant("2026-11-11", "12:00"), rows: [{ reason: "Returned", amountPaise: -50000 }] });
+    const after = await getDebtHistory(db, ME.id, dhanush);
+    expect(after.row.remainingPaise).toBe(before.remainingPaise - 50000);
+    const minus = after.items.find((i) => i.reason === "Returned")!;
+    expect(minus).toMatchObject({ source: "MANUAL", amountPaise: -50000 });
+    await deleteDebtEntry(db, ME.id, minus.id.replace("manual:", ""));
     await expect(addDebtEntries(db, ME.id, { partyId: dhanush, occurredAt: new Date(), rows: [{ reason: "", amountPaise: 100 }] })).rejects.toThrow(/reason/);
-    await expect(addDebtEntries(db, ME.id, { partyId: dhanush, occurredAt: new Date(), rows: [{ reason: "X", amountPaise: 0 }] })).rejects.toThrow(/Add at least|above zero/);
+    await expect(addDebtEntries(db, ME.id, { partyId: dhanush, occurredAt: new Date(), rows: [{ reason: "X", amountPaise: 0 }] })).rejects.toThrow(/Add at least|other than zero/);
     await expect(addDebtEntries(db, ME.id, { partyId: dhanush, occurredAt: new Date(), rows: [] })).rejects.toThrow(/at least one/);
   });
 

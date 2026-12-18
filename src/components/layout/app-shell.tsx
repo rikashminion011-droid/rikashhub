@@ -105,7 +105,7 @@ export function AppShell({
               <PanelLeftOpen />
             </Button>
           )}
-          <p className="truncate text-sm font-medium">{current ? titleOf(layout, current.href) : "Rikash Hub"}</p>
+          <p className="truncate text-sm font-medium">{current ? titleOf(layout, current.href) : "My Hub"}</p>
           <div className="ml-auto flex min-w-0 items-center gap-1">
             <LiveClock format={general} />
             {headerExtra}

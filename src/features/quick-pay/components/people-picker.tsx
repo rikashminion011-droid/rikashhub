@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronsUpDown, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import type { PersonOption } from "../types";
@@ -23,12 +23,16 @@ export function PeoplePicker({
   single = false,
   emptyLabel,
   onClose,
+  footer,
 }: {
   /**
    * Called when the list closes (Done, a press outside, Escape, or choosing in single mode). Use it to save once, after
    * everyone has been ticked, instead of on every tick. When given, the list also shows a Done button.
+   * Return false to keep the list open (something in it still has to be put right).
    */
-  onClose?: () => void;
+  onClose?: () => boolean | void;
+  /** Shown under the people, inside the list. Enter in one of its boxes closes the list, as Done does. */
+  footer?: ReactNode;
   /** What shows when nobody is chosen (for example Others). */
   emptyLabel?: string;
   /** Only one person can be chosen: choosing another replaces the first. */
@@ -45,14 +49,15 @@ export function PeoplePicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
   });
   /** Closes the list and lets the caller know, so it can save what was chosen. */
   const closePicker = useCallback(() => {
+    if (onCloseRef.current?.() === false) return;
     setOpen(false);
-    onCloseRef.current?.();
   }, []);
 
   useEffect(() => {
@@ -70,6 +75,13 @@ export function PeoplePicker({
       document.removeEventListener("keydown", onKey);
     };
   }, [open, closePicker]);
+
+  // Near the bottom of the screen, scrolls just enough to show the whole list with its Done button.
+  const hasDone = onClose !== undefined;
+  const hasFooter = Boolean(footer);
+  useEffect(() => {
+    if (open && hasDone) popup.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [open, hasDone, hasFooter]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -111,6 +123,7 @@ export function PeoplePicker({
 
       {open ? (
         <div
+          ref={popup}
           data-popup=""
           onKeyDown={(e) => {
             // Up and Down move through the people (Down from the search box goes to the first); Space ticks.
@@ -125,7 +138,7 @@ export function PeoplePicker({
             if (e.key === "ArrowUp" && at === 0) return void e.currentTarget.querySelector<HTMLInputElement>("input")?.focus();
             boxes[Math.max(0, Math.min(boxes.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
           }}
-          className="absolute left-0 z-50 mt-1 w-full min-w-60 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg">
+          className="absolute left-0 z-50 mt-1 w-full min-w-60 scroll-mb-4 max-md:scroll-mb-24 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg">
           <div className="flex items-center gap-2 border-b px-2.5">
             <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             <input
@@ -165,6 +178,20 @@ export function PeoplePicker({
               }}
             />
           </div>
+          {footer ? (
+            <div
+              className="border-t p-1.5"
+              onKeyDown={(e) => {
+                // The arrow keys stay in the boxes here instead of moving through the people.
+                if (e.key === "ArrowUp" || e.key === "ArrowDown") e.stopPropagation();
+                if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
+                e.preventDefault();
+                closePicker();
+              }}
+            >
+              {footer}
+            </div>
+          ) : null}
           {onClose ? (
             <div className="border-t p-1.5">
               <button type="button" onClick={closePicker} className="h-9 w-full rounded-md bg-primary text-sm font-semibold text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50">

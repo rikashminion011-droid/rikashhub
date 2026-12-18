@@ -49,6 +49,14 @@ export function parseAmountInput(text: string): Paise | null {
   return toPaise(cleaned);
 }
 
+/** Like parseAmountInput, but a minus in front is allowed too ("-500", "₹-500", "- 1,250.50"). */
+export function parseSignedAmountInput(text: string): Paise | null {
+  const cleaned = text.replace(/[₹,\s]/g, "");
+  const minus = /^[-−–]/.test(cleaned);
+  const paise = parseAmountInput(minus ? cleaned.slice(1) : cleaned);
+  return paise === null || !minus || paise === 0 ? paise : -paise;
+}
+
 /** Paise back to a 2-decimal rupee string suitable for a Decimal column, e.g. 123456 -> "1234.56". */
 export function paiseToDecimalString(paise: Paise): string {
   assertInteger(paise);

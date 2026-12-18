@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { istInstant } from "@/features/quick-pay/datetime";
@@ -8,7 +9,9 @@ import {
   importStatement,
   listForRecipient,
   listPortals,
+  hdfcStatementShares,
   listStatement,
+  listStatementMonths,
   listUnbilled,
   portalShares,
   removePortal,
@@ -104,6 +107,65 @@ describe("unbilled transactions", () => {
     await expect(saveUnbilledBulk(db, ME.id, hdfc, rid(), [unbilled("x", "2026-11-01", "10:00", 0)])).rejects.toThrow();
     await expect(saveUnbilledBulk(db, ME.id, hdfc, rid(), [unbilled("x", "2026-11-01", "10:00", 100, { recipientIds: ["99999999-9999-4999-8999-999999999999"] })])).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(saveUnbilledBulk(db, ME.id, hdfc, rid(), [unbilled("x", "2099-01-01", "10:00", 100)])).rejects.toThrow("future");
+  });
+});
+
+describe("statements by uploaded file", () => {
+  const all = { from: null, to: null };
+  const names = async (portal: string, month: string) => (await listStatement(db, ME.id, portal, all, month)).rows.map((r) => r.details);
+  const nov = [line("n1", "2026-11-18", "10:00", 100, { details: "NOV-A", recipientIds: [dhanush] }), line("n2", "2026-12-15", "09:00", 250000, { details: "BOTH", recipientIds: [dhanush] })];
+  const dec = [line("n2", "2026-12-15", "09:00", 250000, { details: "BOTH" }), line("d1", "2026-12-15", "00:00", 300, { details: "DEC-15" }), line("d2", "2027-01-10", "10:00", 400, { details: "DEC-B" })];
+
+  it("a line on the 15th shows only under the file it was uploaded with", async () => {
+    const portal = await addPortal(db, ME.id, "File Test");
+    expect(await importStatement(db, ME.id, portal, nov.map((l) => ({ ...l, recipientIds: [dhanush] })), "2026-11")).toMatchObject({ imported: 2, month: "2026-11" });
+    expect(await importStatement(db, ME.id, portal, dec, "2026-12")).toMatchObject({ imported: 2, duplicates: 1, month: "2026-12" });
+    expect(await listStatementMonths(db, ME.id, portal)).toEqual(["2026-12", "2026-11"]);
+    expect(await names(portal, "2026-11")).toEqual(["NOV-A", "BOTH"]);
+    expect(await names(portal, "2026-12")).toEqual(["DEC-15", "DEC-B"]);
+    expect((await listStatement(db, ME.id, portal, all)).rows).toHaveLength(4);
+    expect(await listStatementMonths(db, OTHER.id, portal)).toEqual([]);
+  });
+
+  it("gives the same result when the later file is uploaded first", async () => {
+    const portal = await addPortal(db, ME.id, "File Test 2");
+    await importStatement(db, ME.id, portal, dec, "2026-12");
+    await importStatement(db, ME.id, portal, nov.map((l) => ({ ...l, recipientIds: [] })), "2026-11");
+    expect(await names(portal, "2026-11")).toEqual(["NOV-A", "BOTH"]);
+    expect(await names(portal, "2026-12")).toEqual(["DEC-15", "DEC-B"]);
+  });
+
+  it("Debt Management and Monthly Due count a line on the 15th in one cycle only", async () => {
+    const portal = await addPortal(db, ME.id, "Boundary");
+    await db.creditPortal.update({ where: { id: hdfc }, data: { nameKey: "hdfc-old", name: "HDFC old" } });
+    await db.creditPortal.update({ where: { id: portal }, data: { nameKey: "hdfc", name: "HDFC" } });
+    await importStatement(db, ME.id, portal, [line("b1", "2028-12-15", "09:00", 5000, { recipientIds: [mukesh] })], "2028-11");
+    const total = async (from: string, to: string) => [(await hdfcStatementShares(db, ME.id, mukesh, { from, to })).length, (await portalShares(db, ME.id, { from, to }, { from, to })).length];
+    expect(await total("2028-11-15", "2028-12-15")).toEqual([1, 1]);
+    expect(await total("2028-12-15", "2029-01-15")).toEqual([0, 0]);
+    await db.creditPortal.update({ where: { id: portal }, data: { nameKey: "boundary", name: "Boundary" } });
+    await db.creditPortal.update({ where: { id: hdfc }, data: { nameKey: "hdfc", name: "HDFC" } });
+  });
+
+  it("the database update puts lines imported earlier back with their file", async () => {
+    const portal = await addPortal(db, ME.id, "Backfill");
+    const row = (key: string, at: string, createdAt: string) => ({ userId: ME.id, portalId: portal, details: key, debit: 1, dedupeKey: `bf-${key}`, occurredAt: new Date(at), createdAt: new Date(createdAt) });
+    await db.creditStatementEntry.createMany({
+      data: [
+        row("a1", "2026-11-20T10:00:00Z", "2026-12-16T05:00:00.000Z"), row("a2", "2026-12-01T10:00:00Z", "2026-12-16T05:00:00.001Z"), row("a3", "2026-12-15T10:00:00Z", "2026-12-16T05:00:00.002Z"),
+        // The next file starts with charges dated the 15th.
+        row("b1", "2026-12-14T18:30:00Z", "2027-01-16T05:00:00.000Z"), row("b2", "2026-12-20T10:00:00Z", "2027-01-16T05:00:00.001Z"), row("b3", "2027-01-15T10:00:00Z", "2027-01-16T05:00:00.002Z"), row("b4", "2027-01-03T10:00:00Z", "2027-01-16T05:00:00.003Z"),
+      ],
+    });
+    // Before the update, lines go by their date.
+    expect(await listStatementMonths(db, ME.id, portal)).toEqual(["2026-12", "2026-11"]);
+    expect(await names(portal, "2026-11")).toEqual(["a1", "a2", "b1", "a3"]);
+    const sql = await readFile("prisma/migrations/20261217000100_statement_month/migration.sql", "utf8");
+    const keep = await db.creditStatementEntry.findMany({ where: { portalId: { not: portal } }, select: { id: true, statementMonth: true } });
+    await db.$executeRawUnsafe(sql.slice(sql.indexOf("WITH marked"), sql.indexOf("CREATE INDEX")));
+    for (const k of keep) await db.creditStatementEntry.update({ where: { id: k.id }, data: { statementMonth: k.statementMonth } });
+    expect(await names(portal, "2026-11")).toEqual(["a1", "a2", "a3"]);
+    expect(await names(portal, "2026-12")).toEqual(["b1", "b2", "b4", "b3"]);
   });
 });
 
@@ -228,7 +290,7 @@ describe("statement lines settle unbilled transactions", () => {
     const portal = await addPortal(db, ME.id, "Settle Test");
     await saveUnbilledBulk(db, ME.id, portal, rid(), [unbilled("n", "2026-10-11", "23:04", 20000, { reason: "Netflix", recipientIds: [dhanush] }), unbilled("o", "2026-10-11", "23:30", 7000, { recipientIds: [mukesh] })]);
     const result = await importStatement(db, ME.id, portal, [line("a", "2026-10-12", "00:00", 20000, { recipientIds: [dhanush], reason: "Netflix" })]);
-    expect(result).toEqual({ imported: 1, duplicates: 0, settled: 1 });
+    expect(result).toEqual({ imported: 1, duplicates: 0, settled: 1, month: "2026-09" });
     const un = await listUnbilled(db, ME.id, portal, { from: null, to: null });
     expect(un.find((r) => r.reason === "Netflix")!.settled).toBe(true);
     expect(un.find((r) => r.amountPaise === 7000)!.settled).toBe(false); // a different person: left alone

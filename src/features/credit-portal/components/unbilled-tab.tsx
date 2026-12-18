@@ -13,6 +13,7 @@ import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
 import { formatINR } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import type { PortalActions } from "../actions";
+import { shareText } from "../model";
 import type { UnbilledRow } from "../server/service";
 import { PeriodFilter } from "./period-filter";
 import { RecipientCell } from "./recipient-cell";
@@ -152,7 +153,7 @@ export function UnbilledTab({
                       </td>
                       <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatINR(r.amountPaise)}</td>
                       <td className="px-3 py-2.5">
-                        <RecipientCell names={namesOf(r.recipientIds)} />
+                        <RecipientCell names={namesOf(r.recipientIds)} note={shareText(r.amountPaise, r.recipientIds.map((id) => ({ id, name: nameOf(id) || "Person" })), r.customShares)} />
                       </td>
                       <td className="px-2 py-1.5 text-right">{menu(r)}</td>
                     </tr>
@@ -182,7 +183,7 @@ export function UnbilledTab({
                     {r.settled ? " · Settled" : ""}
                   </p>
                   <div className="text-sm">
-                    <RecipientCell names={namesOf(r.recipientIds)} />
+                    <RecipientCell names={namesOf(r.recipientIds)} note={shareText(r.amountPaise, r.recipientIds.map((id) => ({ id, name: nameOf(id) || "Person" })), r.customShares)} />
                   </div>
                 </li>
               );

@@ -19,7 +19,7 @@ export function Logo({ className, inverted = false, src }: { className?: string;
         R
       </span>
       )}
-      <span className="text-[15px] font-semibold tracking-tight">Rikash Hub</span>
+      <span className="text-[15px] font-semibold tracking-tight">My Hub</span>
     </div>
   );
 }

@@ -1,9 +1,10 @@
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
-import { rangeToInstants } from "@/features/quick-pay/datetime";
-import { divideEvenly, paiseToDecimalString, toPaise } from "@/lib/finance";
+import { istDateOf, rangeToInstants } from "@/features/quick-pay/datetime";
+import { shiftMonth } from "@/lib/date-range";
+import { formatINR, paiseToDecimalString, toPaise } from "@/lib/finance";
 import { cleanOthersDetail, isOthersName, withOthersDetail } from "@/lib/others";
-import { isHdfcPortal, reconcile, recipientShare } from "../model";
+import { isHdfcPortal, reconcile, recipientShare, sharesOf, statementMonthOf, statementMonthOfCycle, statementMonthOfFile, usableShares, type CustomShares } from "../model";
 import { sampleStarterData } from "@/lib/starter-data";
 
 /**
@@ -34,6 +35,8 @@ export interface UnbilledRow {
   kind: "DEBIT" | "CREDIT";
   amountPaise: number;
   recipientIds: string[];
+  /** Each person's amount when typed by hand; null when the line is shared evenly. */
+  customShares: CustomShares | null;
   /** True once a statement line shows this transaction (it is settled, and no longer counts as unbilled). */
   settled: boolean;
   /** Only in one person's report, when the line is for several people: how many, and the whole amount that was shared. */
@@ -50,6 +53,8 @@ export interface StatementRow {
   debitPaise: number;
   creditPaise: number;
   recipientIds: string[];
+  /** Each person's amount when typed by hand; null when the line is shared evenly. */
+  customShares: CustomShares | null;
   categoryId: string | null;
   /** What was typed beside an Others category. */
   categoryDetail: string;
@@ -142,10 +147,19 @@ async function checkRecipients(db: Pick<PrismaClient, "expenseParty">, userId: s
   if (found !== unique.length) throw new ExpenseError("A selected person no longer exists. Pick again.", "NOT_FOUND");
 }
 
+/** The amounts typed by hand to save with a line, or null to share it evenly. */
+function checkShares(amountPaise: number, recipientIds: readonly string[], custom: CustomShares | null | undefined): CustomShares | null {
+  if (!custom) return null;
+  const shares = usableShares(amountPaise, [...new Set(recipientIds)], custom);
+  if (!shares) throw new ExpenseError(`Each person's amount must be above zero, and together they must come to ${formatINR(amountPaise)}.`);
+  return shares;
+}
+const sharesColumn = (custom: CustomShares | null | undefined) => custom ?? Prisma.DbNull;
+
 // ───────────────────────── Unbilled transactions ─────────────────────────
 
 const toUnbilled = (r: {
-  id: string; portalId: string; occurredAt: Date; reason: string | null; details: string | null; kind: string; amount: { toString(): string }; recipientIds: string[]; reconciledStatementId: string | null;
+  id: string; portalId: string; occurredAt: Date; reason: string | null; details: string | null; kind: string; amount: { toString(): string }; recipientIds: string[]; customShares: unknown; reconciledStatementId: string | null;
 }): UnbilledRow => ({
   id: r.id,
   portalId: r.portalId,
@@ -155,6 +169,7 @@ const toUnbilled = (r: {
   kind: r.kind === "CREDIT" ? "CREDIT" : "DEBIT",
   amountPaise: paiseOf(r.amount),
   recipientIds: r.recipientIds,
+  customShares: usableShares(paiseOf(r.amount), r.recipientIds, r.customShares),
   settled: r.reconciledStatementId !== null,
 });
 
@@ -174,6 +189,8 @@ export interface UnbilledInput {
   kind: "DEBIT" | "CREDIT";
   amountPaise: number;
   recipientIds: string[];
+  /** Each person's amount, typed by hand. Without it the amount is shared evenly. */
+  customShares?: CustomShares | null;
   details?: string;
 }
 
@@ -183,6 +200,7 @@ function checkUnbilled(input: UnbilledInput) {
   if (input.reason.trim().length > 200) throw new ExpenseError("Keep the reason under 200 characters.");
   if (Number.isNaN(input.occurredAt.getTime())) throw new ExpenseError("Choose a valid date and time.");
   if (input.occurredAt.getTime() > Date.now() + 5 * 60_000) throw new ExpenseError("The date and time cannot be in the future.");
+  checkShares(input.amountPaise, input.recipientIds, input.customShares);
 }
 
 /** Saves a sheet of unbilled transactions together (all or nothing). The same request id saves it once. */
@@ -208,6 +226,7 @@ export async function saveUnbilledBulk(db: PrismaClient, userId: string, portalI
           kind: r.kind,
           amount: paiseToDecimalString(r.amountPaise),
           recipientIds: [...new Set(r.recipientIds)],
+          customShares: sharesColumn(r.customShares),
           dedupeKey: keyFor(r),
           createdAt: new Date(stamp + i),
         })),
@@ -233,6 +252,7 @@ export async function updateUnbilled(db: PrismaClient, userId: string, id: strin
         kind: input.kind,
         amount: paiseToDecimalString(input.amountPaise),
         recipientIds: [...new Set(input.recipientIds)],
+        customShares: sharesColumn(input.customShares),
         // Changed, so it is looked at again: a settled one is released and matched afresh below.
         reconciledStatementId: null,
       },
@@ -254,7 +274,7 @@ function categoryLabel(names: ReadonlyMap<string, string>, id: string | null, de
   return isOthersName(name) ? withOthersDetail(name, detail) : name;
 }
 
-const toStatement = (r: { id: string; portalId: string; occurredAt: Date; details: string; reason: string | null; debit: { toString(): string }; credit: { toString(): string }; recipientIds: string[]; categoryId: string | null; categoryDetail: string | null }, settled: Set<string>): StatementRow => ({
+const toStatement = (r: { id: string; portalId: string; occurredAt: Date; details: string; reason: string | null; debit: { toString(): string }; credit: { toString(): string }; recipientIds: string[]; customShares: unknown; categoryId: string | null; categoryDetail: string | null }, settled: Set<string>): StatementRow => ({
   id: r.id,
   portalId: r.portalId,
   occurredAt: r.occurredAt.toISOString(),
@@ -263,6 +283,7 @@ const toStatement = (r: { id: string; portalId: string; occurredAt: Date; detail
   debitPaise: paiseOf(r.debit),
   creditPaise: paiseOf(r.credit),
   recipientIds: r.recipientIds,
+  customShares: usableShares(paiseOf(Number(r.credit) > 0 ? r.credit : r.debit), r.recipientIds, r.customShares),
   categoryId: r.categoryId,
   categoryDetail: r.categoryDetail ?? "",
   settledUnbilled: settled.has(r.id),
@@ -273,11 +294,35 @@ async function settledIds(db: Pick<PrismaClient, "creditPortalEntry">, userId: s
   return new Set(rows.map((r) => r.reconciledStatementId!));
 }
 
-export async function listStatement(db: PrismaClient, userId: string, portalId: string, range: { from: string | null; to: string | null }): Promise<{ rows: StatementRow[]; totals: { debitPaise: number; creditPaise: number } }> {
+/** The lines of one statement (uploaded file). Lines saved without one go by their date, 16th to 15th. */
+function inStatement(month: string): Prisma.CreditStatementEntryWhereInput {
+  return { OR: [{ statementMonth: month }, { statementMonth: null, occurredAt: rangeToInstants(`${month}-16`, `${shiftMonth(month, 1)}-15`) }] };
+}
+
+/** HDFC statement lines for a period: a 15th to 15th cycle is that statement's file, so a line on the 15th is never in two; other periods go by date. */
+function hdfcLinesIn(range: { from: string | null; to: string | null }): Prisma.CreditStatementEntryWhereInput {
+  const month = statementMonthOfCycle(range);
+  if (month) return inStatement(month);
+  const bounds = rangeToInstants(range.from, range.to);
+  return bounds.gte || bounds.lt ? { occurredAt: bounds } : {};
+}
+
+/** The statements uploaded for a portal, newest first ("2026-12", "2026-11"). */
+export async function listStatementMonths(db: PrismaClient, userId: string, portalId: string): Promise<string[]> {
+  const where = { userId, portalId, deletedAt: null };
+  const [named, rest] = await Promise.all([
+    db.creditStatementEntry.groupBy({ by: ["statementMonth"], where: { ...where, statementMonth: { not: null } } }),
+    db.creditStatementEntry.findMany({ where: { ...where, statementMonth: null }, select: { occurredAt: true } }),
+  ]);
+  return [...new Set([...named.map((r) => r.statementMonth!), ...rest.map((r) => statementMonthOf(istDateOf(r.occurredAt)))])].sort().reverse();
+}
+
+/** The lines of a portal's statements: of one uploaded statement when `month` is given, else by date. */
+export async function listStatement(db: PrismaClient, userId: string, portalId: string, range: { from: string | null; to: string | null }, month: string | null = null): Promise<{ rows: StatementRow[]; totals: { debitPaise: number; creditPaise: number } }> {
   const bounds = rangeToInstants(range.from, range.to);
   const [rows, settled] = await Promise.all([
     db.creditStatementEntry.findMany({
-      where: { userId, portalId, deletedAt: null, ...(bounds.gte || bounds.lt ? { occurredAt: bounds } : {}) },
+      where: { userId, portalId, deletedAt: null, ...(month ? inStatement(month) : bounds.gte || bounds.lt ? { occurredAt: bounds } : {}) },
       orderBy: [{ occurredAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
     }),
     settledIds(db, userId, portalId),
@@ -305,10 +350,12 @@ export async function savedStatementKeys(db: PrismaClient, userId: string, porta
 }
 
 /**
- * Saves imported statement lines. A line already imported for this portal is skipped, not doubled. Afterwards the portal's
+ * Saves imported statement lines under the statement the file is (`month`, else worked out from the lines). A line already imported
+ * for this portal is skipped, not doubled: one that is in two files (dated the 15th) stays with the earlier statement, whichever
+ * file was uploaded first. Afterwards the portal's
  * unbilled transactions are matched to the statement, and the ones the statement shows are settled.
  */
-export async function importStatement(db: PrismaClient, userId: string, portalId: string, lines: readonly StatementInput[]): Promise<{ imported: number; duplicates: number; settled: number }> {
+export async function importStatement(db: PrismaClient, userId: string, portalId: string, lines: readonly StatementInput[], month: string | null = null): Promise<{ imported: number; duplicates: number; settled: number; month: string }> {
   if (lines.length === 0) throw new ExpenseError("There is nothing to import.");
   for (const l of lines) {
     const debit = l.debitPaise > 0;
@@ -316,6 +363,7 @@ export async function importStatement(db: PrismaClient, userId: string, portalId
     if (debit === credit) throw new ExpenseError("Each line must be a debit or a credit.");
     if (l.debitPaise > MAX_PAISE || l.creditPaise > MAX_PAISE) throw new ExpenseError("That amount is too large.");
   }
+  const statementMonth = month ?? statementMonthOfFile(null, lines.map((l) => istDateOf(l.occurredAt)))!;
   return db.$transaction(
     async (tx) => {
       await requirePortal(tx, userId, portalId);
@@ -338,33 +386,49 @@ export async function importStatement(db: PrismaClient, userId: string, portalId
             credit: paiseToDecimalString(l.creditPaise),
             recipientIds: [...new Set(l.recipientIds)],
             categoryId: l.categoryId,
+            statementMonth,
             dedupeKey: keyFor(l),
             createdAt: new Date(stamp + i),
           })),
         });
       }
+      if (existing.size > 0) await tx.creditStatementEntry.updateMany({ where: { userId, dedupeKey: { in: [...existing] }, statementMonth: { gt: statementMonth } }, data: { statementMonth } });
       const settled = await reconcilePortal(tx, userId, portalId);
-      return { imported: fresh.length, duplicates: lines.length - fresh.length, settled };
+      return { imported: fresh.length, duplicates: lines.length - fresh.length, settled, month: statementMonth };
     },
     { timeout: 60_000, maxWait: 15_000 },
   );
 }
 
-export async function updateStatementEntry(db: PrismaClient, userId: string, id: string, input: { reason: string; recipientIds: string[]; categoryId: string | null; categoryDetail?: string }): Promise<void> {
+/**
+ * Saves what was filled in on a statement line. When its people were just chosen, with no amounts typed, and it settles an unbilled
+ * transaction that had amounts typed, those amounts are kept (`fromUnbilled`), so they need not be typed twice.
+ */
+export async function updateStatementEntry(db: PrismaClient, userId: string, id: string, input: { reason: string; recipientIds: string[]; customShares?: CustomShares | null; categoryId: string | null; categoryDetail?: string }): Promise<{ fromUnbilled: boolean }> {
   if (input.reason.trim().length > 200) throw new ExpenseError("Keep the reason under 200 characters.");
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const row = await tx.creditStatementEntry.findFirst({ where: { id, userId, deletedAt: null } });
     if (!row) throw new ExpenseError("That statement line no longer exists.", "NOT_FOUND");
+    const amount = paiseOf(Number(row.credit) > 0 ? row.credit : row.debit);
+    const custom = checkShares(amount, input.recipientIds, input.customShares);
     await checkRecipients(tx, userId, input.recipientIds);
     if (input.categoryId) {
       const type = Number(row.credit) > 0 ? "INCOME" : "EXPENSE";
       const ok = await tx.transactionCategory.count({ where: { id: input.categoryId, userId, deletedAt: null, type } });
       if (ok !== 1) throw new ExpenseError("That category no longer exists.", "NOT_FOUND");
     }
-    await tx.creditStatementEntry.update({ where: { id }, data: { reason: input.reason.trim().replace(/\s+/g, " ") || null, recipientIds: [...new Set(input.recipientIds)], categoryId: input.categoryId, categoryDetail: input.categoryId ? cleanOthersDetail(input.categoryDetail) || null : null } });
+    await tx.creditStatementEntry.update({ where: { id }, data: { reason: input.reason.trim().replace(/\s+/g, " ") || null, recipientIds: [...new Set(input.recipientIds)], customShares: sharesColumn(custom), categoryId: input.categoryId, categoryDetail: input.categoryId ? cleanOthersDetail(input.categoryDetail) || null : null } });
     // Free whatever this line had settled; it is matched again with its new recipients.
     await tx.creditPortalEntry.updateMany({ where: { userId, reconciledStatementId: id }, data: { reconciledStatementId: null } });
     await reconcilePortal(tx, userId, row.portalId);
+
+    const samePeople = input.recipientIds.length === row.recipientIds.length && input.recipientIds.every((p) => row.recipientIds.includes(p));
+    if (custom || samePeople || input.recipientIds.length < 2) return { fromUnbilled: false };
+    const settled = await tx.creditPortalEntry.findFirst({ where: { userId, deletedAt: null, reconciledStatementId: id } });
+    const typed = usableShares(amount, input.recipientIds, settled?.customShares);
+    if (!typed) return { fromUnbilled: false };
+    await tx.creditStatementEntry.update({ where: { id }, data: { customShares: typed } });
+    return { fromUnbilled: true };
   });
 }
 
@@ -404,7 +468,7 @@ export async function reconcilePortal(tx: Pick<PrismaClient, "creditPortalEntry"
 
 /**
  * Everything on a portal for one person: their statement lines and their unbilled transactions that are not settled yet.
- * A line that is for several people shows this person's share only (the amount divided evenly between them), with
+ * A line that is for several people shows this person's share only (divided evenly, or the amount typed for them), with
  * `sharedWith` and `fullPaise` saying how it was shared, so adding up a person's rows never counts the same money twice.
  */
 export async function listForRecipient(
@@ -427,8 +491,8 @@ export async function listForRecipient(
     if (people <= 1) return row;
     return {
       ...row,
-      debitPaise: recipientShare(row.debitPaise, row.recipientIds, partyId),
-      creditPaise: recipientShare(row.creditPaise, row.recipientIds, partyId),
+      debitPaise: recipientShare(row.debitPaise, row.recipientIds, partyId, row.customShares),
+      creditPaise: recipientShare(row.creditPaise, row.recipientIds, partyId, row.customShares),
       sharedWith: people,
       fullPaise: row.creditPaise > 0 ? row.creditPaise : row.debitPaise,
     };
@@ -437,7 +501,7 @@ export async function listForRecipient(
     const row = toUnbilled(r);
     const people = row.recipientIds.length;
     if (people <= 1) return row;
-    return { ...row, amountPaise: recipientShare(row.amountPaise, row.recipientIds, partyId), sharedWith: people, fullPaise: row.amountPaise };
+    return { ...row, amountPaise: recipientShare(row.amountPaise, row.recipientIds, partyId, row.customShares), sharedWith: people, fullPaise: row.amountPaise };
   });
   return { statement, unbilled };
 }
@@ -459,7 +523,8 @@ export interface PortalShare {
 
 /**
  * What each person owes from credit portals in the period. A statement line with recipients counts; an unbilled transaction with
- * recipients counts only until a statement line settles it, so nothing is counted twice. Several recipients share evenly.
+ * recipients counts only until a statement line settles it, so nothing is counted twice. Several recipients share
+ * evenly, or as typed by hand.
  */
 export async function portalShares(
   db: PrismaClient,
@@ -475,28 +540,23 @@ export async function portalShares(
   const [portals, categories] = await Promise.all([db.creditPortal.findMany({ where: { userId }, select: { id: true, name: true } }), db.transactionCategory.findMany({ where: { userId }, select: { id: true, name: true } })]);
   const hdfcIds = hdfcRange ? portals.filter((p) => isHdfcPortal(p.name)).map((p) => p.id) : [];
   // HDFC by its own period, every other portal by the chosen one.
-  const period = (): Prisma.CreditStatementEntryWhereInput =>
-    hdfcIds.length === 0
-      ? when
-        ? { occurredAt: when }
-        : {}
-      : { OR: [{ portalId: { in: hdfcIds }, ...(hdfcWhen ? { occurredAt: hdfcWhen } : {}) }, { portalId: { notIn: hdfcIds }, ...(when ? { occurredAt: when } : {}) }] };
+  const period = <T extends object>(hdfc: T) => (hdfcIds.length === 0 ? (when ? { occurredAt: when } : {}) : { OR: [{ portalId: { in: hdfcIds }, ...hdfc }, { portalId: { notIn: hdfcIds }, ...(when ? { occurredAt: when } : {}) }] });
   const [statement, unbilled] = await Promise.all([
-    db.creditStatementEntry.findMany({ where: { userId, deletedAt: null, portal: { deletedAt: null }, recipientIds: { isEmpty: false }, ...period() }, orderBy: { occurredAt: "asc" } }),
-    db.creditPortalEntry.findMany({ where: { userId, deletedAt: null, portal: { deletedAt: null }, reconciledStatementId: null, recipientIds: { isEmpty: false }, ...(period() as Prisma.CreditPortalEntryWhereInput) }, orderBy: { occurredAt: "asc" } }),
+    db.creditStatementEntry.findMany({ where: { userId, deletedAt: null, portal: { deletedAt: null }, recipientIds: { isEmpty: false }, ...period(hdfcRange ? hdfcLinesIn(hdfcRange) : {}) }, orderBy: { occurredAt: "asc" } }),
+    db.creditPortalEntry.findMany({ where: { userId, deletedAt: null, portal: { deletedAt: null }, reconciledStatementId: null, recipientIds: { isEmpty: false }, ...period(hdfcWhen ? { occurredAt: hdfcWhen } : {}) }, orderBy: { occurredAt: "asc" } }),
   ]);
   const portalName = new Map(portals.map((p) => [p.id, p.name]));
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
   const out: PortalShare[] = [];
   for (const s of statement) {
     const signed = paiseOf(s.debit) - paiseOf(s.credit);
-    for (const part of divideEvenly(signed, s.recipientIds)) {
+    for (const part of sharesOf(signed, s.recipientIds, s.customShares)) {
       out.push({ id: s.id, partyId: part.id, amountPaise: part.paise, occurredAt: s.occurredAt.toISOString(), reason: s.reason || s.details, portalId: s.portalId, portal: portalName.get(s.portalId) ?? "", category: categoryLabel(categoryName, s.categoryId, s.categoryDetail), source: "STATEMENT" });
     }
   }
   for (const u of unbilled) {
     const signed = u.kind === "CREDIT" ? -paiseOf(u.amount) : paiseOf(u.amount);
-    for (const part of divideEvenly(signed, u.recipientIds)) {
+    for (const part of sharesOf(signed, u.recipientIds, u.customShares)) {
       out.push({ id: u.id, partyId: part.id, amountPaise: part.paise, occurredAt: u.occurredAt.toISOString(), reason: u.reason || u.details || "", portalId: u.portalId, portal: portalName.get(u.portalId) ?? "", category: "", source: "UNBILLED" });
     }
   }
@@ -570,23 +630,21 @@ export async function linkBulkToPortals(
 }
 
 /**
- * One person's HDFC statement lines in a period, each with their share (a line for several people is shared evenly). Only
+ * One person's HDFC statement lines in a period, each with their share (shared evenly, or as typed by hand). Only
  * the statement counts, not the unbilled transactions. Monthly Due uses this for "My Due".
  */
 export async function hdfcStatementShares(db: PrismaClient, userId: string, partyId: string, range: { from: string | null; to: string | null }): Promise<PortalShare[]> {
-  const bounds = rangeToInstants(range.from, range.to);
-  const when: Prisma.DateTimeFilter | undefined = bounds.gte || bounds.lt ? bounds : undefined;
   const portals = (await db.creditPortal.findMany({ where: { userId, deletedAt: null }, select: { id: true, name: true } })).filter((p) => isHdfcPortal(p.name));
   if (portals.length === 0) return [];
   const [rows, categories] = await Promise.all([
-    db.creditStatementEntry.findMany({ where: { userId, deletedAt: null, portalId: { in: portals.map((p) => p.id) }, recipientIds: { has: partyId }, ...(when ? { occurredAt: when } : {}) }, orderBy: { occurredAt: "asc" } }),
+    db.creditStatementEntry.findMany({ where: { userId, deletedAt: null, portalId: { in: portals.map((p) => p.id) }, recipientIds: { has: partyId }, ...hdfcLinesIn(range) }, orderBy: { occurredAt: "asc" } }),
     db.transactionCategory.findMany({ where: { userId }, select: { id: true, name: true } }),
   ]);
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
   return rows.map((s) => ({
     id: s.id,
     partyId,
-    amountPaise: recipientShare(paiseOf(s.debit) - paiseOf(s.credit), s.recipientIds, partyId),
+    amountPaise: recipientShare(paiseOf(s.debit) - paiseOf(s.credit), s.recipientIds, partyId, s.customShares),
     occurredAt: s.occurredAt.toISOString(),
     reason: s.reason || s.details,
     portalId: s.portalId,

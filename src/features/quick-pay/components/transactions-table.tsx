@@ -1,7 +1,7 @@
 "use client";
 
 import { SearchSelect } from "@/components/shared/search-select";
-import { AlignLeft, ArrowDown, ArrowUp, CalendarDays, CircleArrowDown, CircleArrowUp, Eye, EyeOff, Landmark, LayoutGrid, MoreVertical, Pencil, Receipt, SquareSplitHorizontal, Trash2, UserRound } from "lucide-react";
+import { AlignLeft, ArrowDown, ArrowUp, CalendarDays, CircleArrowDown, CircleArrowUp, Eye, EyeOff, Landmark, LayoutGrid, MoreVertical, Pencil, Receipt, SquareSplitHorizontal, Trash2, UserRound, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import type { deleteEntryAction, patchEntryAction, saveTransferAction, setCreditedByAction, QuickAddActions, QuickPayActions } from "../actions";
 import { keywordsFor } from "../availability";
 import { rowCategorySharing } from "../bulk-rows";
+import type { TxBalance } from "../balances";
 import { groupCategories } from "../cascade";
 import { formatTransactionWhen } from "../datetime";
 import { matchCategory } from "../keywords";
@@ -52,11 +53,14 @@ export interface TableActions {
  */
 export function TransactionsTable({
   rows,
+  balances,
   filtered,
   options,
   actions,
 }: {
   rows: readonly TxRow[];
+  /** The overall and bank balance right after each transaction, by id. */
+  balances: Readonly<Record<string, TxBalance>>;
   /** True when filters or a search are active, so the empty state can say so. */
   filtered: boolean;
   options: QuickPayOptions;
@@ -255,7 +259,7 @@ export function TransactionsTable({
     <>
       {/* Wide screens: a table */}
       <div ref={box} style={fit ? { maxHeight: fit } : undefined} className="hidden max-h-[calc(100dvh-14rem)] overflow-auto rounded-2xl border bg-card shadow-xs md:block">
-        <table className="w-full min-w-[68rem] text-[13px] leading-tight">
+        <table className="w-full min-w-[78rem] text-[13px] leading-tight">
           {/* The heading stays in view while the rows scroll */}
           <thead className="sticky top-0 z-10 border-b bg-muted shadow-[0_1px_0_var(--color-border)]">
             <tr>
@@ -274,6 +278,12 @@ export function TransactionsTable({
               {show("through") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><Landmark className={TH_ICON} aria-hidden />Through <ColumnFilter label="Through" options={bankFilter} selected={listOf(params.get("banks"))} onApply={(v) => go({ banks: v.join(",") })} /></span></th> : null}
               {show("debit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowDown className={cn(TH_ICON, "text-red-500")} aria-hidden />Debit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th> : null}
               {show("credit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowUp className={cn(TH_ICON, "text-green-600")} aria-hidden />Credit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th> : null}
+              {show("balances") ? (
+                <th scope="col" className={cn(TH, "text-right")}>
+                  <span className="inline-flex items-center justify-end gap-1.5"><Wallet className={TH_ICON} aria-hidden />Balances</span>
+                  <span className="block text-[11px] font-normal text-muted-foreground">Overall | Bank</span>
+                </th>
+              ) : null}
               {show("split") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><SquareSplitHorizontal className={TH_ICON} aria-hidden />{labels.split} <ColumnFilter label={labels.split} options={personFilter} selected={listOf(params.get("people"))} onApply={(v) => go({ people: v.join(",") })} /></span></th> : null}
               {show("creditedBy") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><UserRound className={TH_ICON} aria-hidden />Credited By <ColumnFilter label="Credited by" options={personFilter} selected={listOf(params.get("by"))} onApply={(v) => go({ by: v.join(",") })} /></span></th> : null}
               <th scope="col" className="w-10 bg-muted px-1 py-2">
@@ -297,13 +307,14 @@ export function TransactionsTable({
                   {show("through") ? <td className="px-3 py-1 whitespace-nowrap">{row.bankName ? <span className="font-medium">{row.bankName}</span> : <span className="text-muted-foreground">–</span>}</td> : null}
                   {show("debit") ? <td className={cn("px-3 py-1 text-right font-semibold whitespace-nowrap tabular-nums", row.type !== "DEBIT" ? "text-muted-foreground" : row.transfer ? "text-yellow-700" : "text-destructive")}>{row.type === "DEBIT" ? `${row.transfer ? "⇄ " : ""}${formatINR(row.amountPaise)}` : "–"}</td> : null}
                   {show("credit") ? <td className={cn("px-3 py-1 text-right font-semibold whitespace-nowrap tabular-nums", row.type === "CREDIT" && !row.transfer ? "text-success" : "text-muted-foreground")}>{row.type === "CREDIT" && !row.transfer ? formatINR(row.amountPaise) : "–"}</td> : null}
+                  {show("balances") ? <td className="px-3 py-1 text-right whitespace-nowrap tabular-nums"><BalancesCell balance={balances[row.id]} /></td> : null}
                   {show("split") ? <td className="px-3 py-1">{c.split}</td> : null}
                   {show("creditedBy") ? <td className="px-3 py-1 whitespace-nowrap">{row.type === "CREDIT" && !row.transfer ? <CreditedBySelect row={row} persons={options.persons} onChange={commitCreditedBy} /> : <span className="px-1 text-muted-foreground">–</span>}</td> : null}
                   <td className="px-1 py-1 text-right">{c.menu}</td>
                 </tr>
                 {shownDetails.has(row.id) && row.details ? (
                   <tr className="bg-muted/30">
-                    <td colSpan={9 - hidden.size} className="px-4 py-2 text-xs break-words text-muted-foreground">
+                    <td colSpan={10 - hidden.size} className="px-4 py-2 text-xs break-words text-muted-foreground">
                       <span className="font-medium text-foreground">Transaction details: </span>
                       {row.details}
                     </td>
@@ -333,6 +344,12 @@ export function TransactionsTable({
                   <p className="text-xs text-muted-foreground">
                     {when.date} · {when.timeAndDay}
                   </p>
+                  {show("balances") && balances[row.id] ? (
+                    <p className="mt-0.5 text-xs tabular-nums">
+                      <span className="text-muted-foreground">Overall | Bank </span>
+                      <BalancesCell balance={balances[row.id]} />
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex items-center gap-1">
                   {row.bankName ? <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{row.bankName}</span> : null}
@@ -383,6 +400,20 @@ export function TransactionsTable({
         confirmLabel="Delete transaction"
         onConfirm={confirmDelete}
       />
+    </>
+  );
+}
+
+/** "₹4,578.00 | ₹250.00": the money in all banks and Cash, then the transaction's own bank, right after it. A self transfer shows both banks. */
+function BalancesCell({ balance }: { balance: TxBalance | undefined }) {
+  if (!balance) return <span className="text-muted-foreground">–</span>;
+  const money = (paise: number, title: string) => <span title={title} className={cn(paise < 0 && "text-destructive")}>{formatINR(paise)}</span>;
+  return (
+    <>
+      <span className="font-semibold">{money(balance.overallPaise, "Overall balance after this transaction")}</span>
+      <span className="px-1.5 text-muted-foreground" aria-hidden>|</span>
+      {balance.bankPaise === null ? <span className="text-muted-foreground">–</span> : money(balance.bankPaise, "Bank balance after this transaction")}
+      {balance.toBankPaise === null ? null : <> → {money(balance.toBankPaise, "Balance of the bank the money went to")}</>}
     </>
   );
 }

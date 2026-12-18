@@ -48,6 +48,8 @@ function failure(error: unknown, label: string): { ok: false; error: string } {
 
 const refresh = () => revalidatePath("/credit-cards", "layout");
 const id = z.uuid();
+/** Each person's amount typed by hand, in paise by their id; null when shared evenly. */
+const customShares = z.record(id, z.number().int().positive().max(99_999_999_99)).nullable().optional();
 const name = z.string().trim().min(1, "Enter a name.").max(60, "Use at most 60 characters.");
 
 // ───────────────────────── Portals ─────────────────────────
@@ -119,6 +121,7 @@ const unbilledRow = z.object({
   kind: z.enum(["DEBIT", "CREDIT"]),
   amount: z.string().max(20),
   recipientIds: z.array(id).max(60),
+  customShares,
 });
 
 function toInput(row: z.infer<typeof unbilledRow>) {
@@ -130,7 +133,7 @@ function toInput(row: z.infer<typeof unbilledRow>) {
   } catch {
     throw new ExpenseError("Choose a valid date and time.");
   }
-  return { key: row.key, occurredAt, reason: row.reason, kind: row.kind, amountPaise, recipientIds: row.recipientIds };
+  return { key: row.key, occurredAt, reason: row.reason, kind: row.kind, amountPaise, recipientIds: row.recipientIds, customShares: row.customShares };
 }
 
 export async function saveUnbilledBulkAction(raw: unknown): Promise<CpResult<{ count: number; duplicate: boolean }>> {
@@ -189,9 +192,9 @@ const statementLine = z.object({
 });
 
 /** Saves the lines of a previewed statement. A line already imported is skipped. Unbilled transactions it shows are settled. */
-export async function importStatementAction(raw: unknown): Promise<CpResult<{ imported: number; duplicates: number; settled: number }>> {
+export async function importStatementAction(raw: unknown): Promise<CpResult<{ imported: number; duplicates: number; settled: number; month: string }>> {
   try {
-    const p = z.object({ portalId: id, lines: z.array(statementLine).min(1).max(2000) }).safeParse(raw);
+    const p = z.object({ portalId: id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullable().optional(), lines: z.array(statementLine).min(1).max(2000) }).safeParse(raw);
     if (!p.success) return { ok: false, error: "That import could not be read. Upload the statement again." };
     const lines = p.data.lines.map((l) => {
       const at = new Date(l.at);
@@ -199,7 +202,7 @@ export async function importStatementAction(raw: unknown): Promise<CpResult<{ im
       return { key: l.key, occurredAt: at, details: l.details, debitPaise: l.debitPaise, creditPaise: l.creditPaise, reason: l.reason, recipientIds: l.recipientIds, categoryId: l.categoryId };
     });
     const { user, db } = await context();
-    const result = await importStatement(db, user.id, p.data.portalId, lines);
+    const result = await importStatement(db, user.id, p.data.portalId, lines, p.data.month ?? null);
     refresh();
     return { ok: true, ...result };
   } catch (error) {
@@ -207,14 +210,15 @@ export async function importStatementAction(raw: unknown): Promise<CpResult<{ im
   }
 }
 
-export async function updateStatementEntryAction(raw: unknown): Promise<CpResult> {
+export async function updateStatementEntryAction(raw: unknown): Promise<CpResult<{ fromUnbilled: boolean }>> {
   try {
-    const p = z.object({ id, reason: z.string().max(1000), recipientIds: z.array(id).max(60), categoryId: id.nullable(), categoryDetail: z.string().max(200).optional() }).safeParse(raw);
+    const p = z.object({ id, reason: z.string().max(1000), recipientIds: z.array(id).max(60), customShares, categoryId: id.nullable(), categoryDetail: z.string().max(200).optional() }).safeParse(raw);
     if (!p.success) return { ok: false, error: "That change could not be read." };
     const { user, db } = await context();
-    await updateStatementEntry(db, user.id, p.data.id, { reason: p.data.reason, recipientIds: p.data.recipientIds, categoryId: p.data.categoryId, categoryDetail: p.data.categoryDetail });
+    const { id: entryId, ...input } = p.data;
+    const saved = await updateStatementEntry(db, user.id, entryId, input);
     refresh();
-    return { ok: true };
+    return { ok: true, ...saved };
   } catch (error) {
     return failure(error, "update statement line");
   }

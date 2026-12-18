@@ -8,7 +8,7 @@ import { recipientSummary } from "../model";
  * The people a transaction is for: the first one, then "+3 More" when there are more. Pressing More shows everyone. When a
  * `linkTo` is given, each name opens that person's page.
  */
-export function RecipientCell({ names, linkTo }: { names: { id: string; name: string }[]; linkTo?: (id: string) => string }) {
+export function RecipientCell({ names, linkTo, note }: { names: { id: string; name: string }[]; /** A line underneath, such as how the amount is shared. */ note?: string; linkTo?: (id: string) => string }) {
   if (names.length === 0) return <span className="text-muted-foreground">—</span>;
   const { more } = recipientSummary(names.map((n) => n.name));
   const one = (n: { id: string; name: string }) =>
@@ -50,6 +50,7 @@ export function RecipientCell({ names, linkTo }: { names: { id: string; name: st
           </Popover.Portal>
         </Popover.Root>
       ) : null}
+      {note ? <span className="w-full text-xs text-muted-foreground tabular-nums">{note}</span> : null}
     </span>
   );
 }

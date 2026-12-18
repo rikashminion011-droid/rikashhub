@@ -50,7 +50,7 @@ const splitLabel = (row: TxRow) => {
 
 export async function buildXlsx(rows: readonly TxRow[], meta: ExportMeta): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Rikash Hub";
+  workbook.creator = "My Hub";
   workbook.created = meta.generatedAt;
   const sheet = workbook.addWorksheet("Transaction History", { views: [{ state: "frozen", ySplit: 7 }] });
 

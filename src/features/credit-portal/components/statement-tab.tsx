@@ -22,15 +22,26 @@ import { formatINR } from "@/lib/finance";
 import { isOthersName } from "@/lib/others";
 import { cn } from "@/lib/utils";
 import type { PortalActions } from "../actions";
-import { recipientShare, type StatementSummary } from "../model";
+import { recipientShare, statementLabel, statementMonthOfFile, type CustomShares, type StatementSummary } from "../model";
 import type { StatementRow } from "../server/service";
 import { PeriodFilter } from "./period-filter";
 import { RecipientEditor } from "./recipient-editor";
+import { StatementFilter } from "./statement-filter";
 
 const when = (iso: string) => {
   const d = new Date(iso);
   return { date: formatLongDate(istDateOf(d)), time: formatClock(istTimeOf(d)) };
 };
+
+const lineId = (id: string) => `line-${id}`;
+/** Scrolls to a line of the table and marks it for a moment. */
+function goToLine(id: string) {
+  const row = document.getElementById(lineId(id));
+  if (!row) return;
+  row.scrollIntoView({ block: "center" });
+  row.dataset.found = "";
+  setTimeout(() => delete row.dataset.found, 2500);
+}
 
 interface PreviewLine {
   key: string;
@@ -56,6 +67,7 @@ export function StatementTab({
   portalId,
   portalName,
   rows,
+  statements,
   totals,
   people: initialPeople,
   categories,
@@ -71,6 +83,8 @@ export function StatementTab({
   portalId: string;
   portalName: string;
   rows: StatementRow[];
+  /** HDFC: the uploaded statements, newest first, and the one shown ("all" for every one). They replace the month and dates. */
+  statements?: { months: string[]; chosen: string };
   totals: { debitPaise: number; creditPaise: number };
   people: { id: string; name: string }[];
   categories: CategoryOption[];
@@ -78,7 +92,7 @@ export function StatementTab({
   actions: Pick<PortalActions, "importStatement" | "updateStatementEntry" | "deleteStatementEntry" | "setCardInfo">;
   addPerson: (name: string) => Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }>;
   today: string;
-  /** The period shown when none is chosen (HDFC: the 15th of last month to the 15th). Without one, the current month. */
+  /** The period shown when none is chosen. Without one, the current month. */
   defaultRange?: { from: string; to: string };
   /** The page opens on All time (Settings > Default dates). */
   defaultAll?: boolean;
@@ -100,23 +114,40 @@ export function StatementTab({
   };
 
   const categoryName = (id: string | null) => (id ? ([...categories, ...creditCategories].find((c) => c.id === id)?.name ?? "") : "");
-  async function save(row: StatementRow, change: Partial<{ reason: string; recipientIds: string[]; categoryId: string | null; categoryDetail: string }>) {
-    const next = { reason: row.reason, recipientIds: row.recipientIds, categoryId: row.categoryId, categoryDetail: row.categoryDetail, ...change };
+  async function save(row: StatementRow, change: Partial<{ reason: string; recipientIds: string[]; customShares: CustomShares | null; categoryId: string | null; categoryDetail: string }>) {
+    const next = { reason: row.reason, recipientIds: row.recipientIds, customShares: row.customShares, categoryId: row.categoryId, categoryDetail: row.categoryDetail, ...change };
     const r = await actions.updateStatementEntry({ id: row.id, ...next });
-    if (!r.ok) toast.error(r.error);
-    else router.refresh();
+    if (!r.ok) return void toast.error(r.error);
+    if (r.fromUnbilled) toast.success("Used the amounts you typed on the unbilled transaction.");
+    router.refresh();
   }
 
   const recipientPage = (id: string) => `/credit-cards/recipient/${id}?portal=${portalId}`;
+  // After an import the page shows the statement that was uploaded.
+  const onImported = (month?: string) => {
+    if (statements && month) router.replace(`/credit-cards?${new URLSearchParams({ portal: portalId, tab: "statement", stmt: month }).toString()}`, { scroll: false });
+    router.refresh();
+  };
+  const tools = (
+    <>
+      <ImportDialog portalId={portalId} portalName={portalName} byFile={statements !== undefined} actions={actions} onDone={onImported} />
+      <a href={exportHref} className={cn(buttonVariants({ variant: "outline" }))}>
+        <Download /> Export
+      </a>
+    </>
+  );
 
   return (
     <div className="space-y-4">
-      <PeriodFilter today={today} defaultRange={defaultRange} defaultAll={defaultAll} defaultLabel={defaultLabel}>
-        <ImportDialog portalId={portalId} portalName={portalName} actions={actions} onDone={() => router.refresh()} />
-        <a href={exportHref} className={cn(buttonVariants({ variant: "outline" }))}>
-          <Download /> Export
-        </a>
-      </PeriodFilter>
+      {statements ? (
+        <StatementFilter months={statements.months} chosen={statements.chosen} year={today.slice(0, 4)}>
+          {tools}
+        </StatementFilter>
+      ) : (
+        <PeriodFilter today={today} defaultRange={defaultRange} defaultAll={defaultAll} defaultLabel={defaultLabel}>
+          {tools}
+        </PeriodFilter>
+      )}
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm" aria-live="polite">
         <span>
@@ -131,7 +162,7 @@ export function StatementTab({
       </div>
 
       {rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">No statement lines in this period. Use Import to add the bank statement.</p>
+        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">{statements ? "No statement lines yet. Use Import to add the bank statement." : "No statement lines in this period. Use Import to add the bank statement."}</p>
       ) : (
         <div className="table-wrap-cards overflow-x-auto rounded-xl border bg-card xl:overflow-visible">
           <table className="table-cards w-full min-w-[64rem] table-fixed text-sm xl:min-w-0">
@@ -179,7 +210,7 @@ export function StatementTab({
                 const t = when(r.occurredAt);
                 const credit = r.creditPaise > 0;
                 return (
-                  <tr key={r.id} className="align-top hover:bg-muted/30">
+                  <tr key={r.id} id={lineId(r.id)} className="scroll-mt-24 align-top transition-colors duration-700 hover:bg-muted/30 data-found:bg-amber-100 dark:data-found:bg-amber-500/20">
                     <td className="px-3 py-2 whitespace-nowrap max-md:gap-2">
                       <p className="font-medium">{t.date}</p>
                       <p className="text-xs text-muted-foreground">{t.time}</p>
@@ -194,7 +225,7 @@ export function StatementTab({
                     <td className="px-3 py-2.5 text-right font-medium text-red-600 tabular-nums" data-label="Debit">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
                     <td className="px-3 py-2.5 text-right font-medium text-green-600 tabular-nums" data-label="Credit">{credit ? formatINR(r.creditPaise) : ""}</td>
                     <td className="px-3 py-1.5" data-label="Recipients" data-stack>
-                      <RecipientEditor ariaLabel={`Recipients of ${r.details}`} people={people} value={r.recipientIds} onSave={(ids) => save(r, { recipientIds: ids })} onAddPerson={onAddPerson} />
+                      <RecipientEditor ariaLabel={`Recipients of ${r.details}`} people={people} value={r.recipientIds} amountPaise={credit ? r.creditPaise : r.debitPaise} customShares={r.customShares} onSave={(ids, customShares) => save(r, { recipientIds: ids, customShares })} onAddPerson={onAddPerson} />
                     </td>
                     <td className="px-3 py-1.5" data-label="Category" data-stack>
                       <div className="w-full min-w-0">
@@ -238,7 +269,7 @@ export function StatementTab({
 
 // ───────────────────────── Import ─────────────────────────
 
-function ImportDialog({ portalId, portalName, actions, onDone }: { portalId: string; portalName: string; actions: Pick<PortalActions, "importStatement" | "setCardInfo">; onDone: () => void }) {
+function ImportDialog({ portalId, portalName, byFile, actions, onDone }: { portalId: string; portalName: string; /** Statements are shown by uploaded file, so say which one this is. */ byFile: boolean; actions: Pick<PortalActions, "importStatement" | "setCardInfo">; onDone: (month?: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -250,20 +281,21 @@ function ImportDialog({ portalId, portalName, actions, onDone }: { portalId: str
           <DialogTitle>Import {portalName} statement</DialogTitle>
           <DialogDescription>Upload the credit card statement PDF from the bank. You see what it holds before anything is saved. Fill in the reason, recipients and category afterwards in the table.</DialogDescription>
         </DialogHeader>
-        {open ? <ImportBody portalId={portalId} actions={actions} onClose={() => setOpen(false)} onDone={onDone} /> : null}
+        {open ? <ImportBody portalId={portalId} byFile={byFile} actions={actions} onClose={() => setOpen(false)} onDone={onDone} /> : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function ImportBody({ portalId, actions, onClose, onDone }: { portalId: string; actions: Pick<PortalActions, "importStatement" | "setCardInfo">; onClose: () => void; onDone: () => void }) {
+function ImportBody({ portalId, byFile, actions, onClose, onDone }: { portalId: string; byFile: boolean; actions: Pick<PortalActions, "importStatement" | "setCardInfo">; onClose: () => void; onDone: (month?: string) => void }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [uploading, setUploading] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ imported: number; duplicates: number; settled: number } | null>(null);
+  const [done, setDone] = useState<{ imported: number; duplicates: number; settled: number; month: string } | null>(null);
 
   const saved = useMemo(() => new Set(preview?.savedKeys ?? []), [preview]);
+  const month = useMemo(() => (preview ? statementMonthOfFile(preview.summary, preview.lines.map((l) => istDateOf(new Date(l.at)))) : null), [preview]);
   const fresh = preview ? preview.lines.filter((l) => !saved.has(l.key)) : [];
   const debit = fresh.reduce((s, l) => s + l.debitPaise, 0);
   const credit = fresh.reduce((s, l) => s + l.creditPaise, 0);
@@ -292,12 +324,13 @@ function ImportBody({ portalId, actions, onClose, onDone }: { portalId: string; 
     setError(null);
     const r = await actions.importStatement({
       portalId,
+      month,
       lines: preview.lines.map((l) => ({ key: l.key, at: l.at, details: l.details, debitPaise: l.debitPaise, creditPaise: l.creditPaise, reason: "", recipientIds: [], categoryId: null })),
     });
     setImporting(false);
     if (!r.ok) return setError(r.error);
     setDone(r);
-    onDone();
+    onDone(r.month);
   }
 
   async function applySummary() {
@@ -316,7 +349,7 @@ function ImportBody({ portalId, actions, onClose, onDone }: { portalId: string; 
         <p className="flex items-start gap-2 text-sm">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
           <span>
-            <span className="font-semibold">{done.imported} line{done.imported === 1 ? "" : "s"} imported.</span>
+            <span className="font-semibold">{done.imported} line{done.imported === 1 ? "" : "s"} imported{byFile ? ` to ${statementLabel(done.month)}` : ""}.</span>
             {done.duplicates > 0 ? ` ${done.duplicates} were already there and were skipped.` : ""}
             {done.settled > 0 ? ` ${done.settled} unbilled transaction${done.settled === 1 ? " was" : "s were"} settled by the statement.` : ""}
           </span>
@@ -355,6 +388,11 @@ function ImportBody({ portalId, actions, onClose, onDone }: { portalId: string; 
             <span className="font-semibold">{preview.fileName}</span> · {preview.lines.length} lines found, {fresh.length} new
             {preview.lines.length - fresh.length > 0 ? `, ${preview.lines.length - fresh.length} already imported` : ""}. Debits {formatINR(debit)} · Credits {formatINR(credit)}.
           </p>
+          {byFile && month ? (
+            <p className="text-sm">
+              This file is <span className="font-semibold">{statementLabel(month)}</span>. A line that is also in another statement is shown once, in the earlier one.
+            </p>
+          ) : null}
           {preview.summary.totalCreditPaise !== null && preview.summary.availableCreditPaise !== null ? (
             <p className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
               The statement shows a credit limit of {formatINR(preview.summary.totalCreditPaise)} with {formatINR(preview.summary.availableCreditPaise)} available.
@@ -426,18 +464,19 @@ function ImportBody({ portalId, actions, onClose, onDone }: { portalId: string; 
 
 /**
  * "Show all recipient amounts", under the table: every person on the lines above with what they have in this period (a line for
- * several people is shared evenly, the same way Debt Management shares it). Pressing a name opens that person's page with all
- * their lines.
+ * several people is shared evenly or as typed by hand, the same way Debt Management shares it). Pressing a name opens that
+ * person's page with all their lines. "No recipient chosen" opens to the lines it is made of; pressing one goes to it in the table, to choose its people.
  */
 function RecipientTotals({ rows, people, recipientPage }: { rows: StatementRow[]; people: { id: string; name: string }[]; recipientPage: (id: string) => string }) {
   const [open, setOpen] = useState(false);
+  const [noneOpen, setNoneOpen] = useState(false);
   const list = useMemo(() => {
     const byId = new Map<string, { debit: number; credit: number; lines: number }>();
     for (const r of rows) {
       for (const id of r.recipientIds) {
         const t = byId.get(id) ?? { debit: 0, credit: 0, lines: 0 };
-        t.debit += recipientShare(r.debitPaise, r.recipientIds, id);
-        t.credit += recipientShare(r.creditPaise, r.recipientIds, id);
+        t.debit += recipientShare(r.debitPaise, r.recipientIds, id, r.customShares);
+        t.credit += recipientShare(r.creditPaise, r.recipientIds, id, r.customShares);
         t.lines += 1;
         byId.set(id, t);
       }
@@ -451,13 +490,15 @@ function RecipientTotals({ rows, people, recipientPage }: { rows: StatementRow[]
   const none = rows.filter((r) => r.recipientIds.length === 0);
   const noneDebit = none.reduce((s, r) => s + r.debitPaise, 0);
   const noneCredit = none.reduce((s, r) => s + r.creditPaise, 0);
+  // Like a person, not listed when it comes to 0.00.
+  const showsNone = noneDebit - noneCredit !== 0;
 
   function exportCsv() {
     const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const money = (p: number) => (p / 100).toFixed(2);
     const lines = [["Recipient", "Lines", "Debit", "Credit", "Net"].map(q).join(",")];
     for (const p of list) lines.push([q(p.name), p.lines, money(p.debit), money(p.credit), money(p.debit - p.credit)].join(","));
-    if (none.length > 0 && noneDebit - noneCredit !== 0) lines.push([q("No recipient chosen"), none.length, money(noneDebit), money(noneCredit), money(noneDebit - noneCredit)].join(","));
+    if (showsNone) lines.push([q("No recipient chosen"), none.length, money(noneDebit), money(noneCredit), money(noneDebit - noneCredit)].join(","));
     const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
@@ -519,15 +560,37 @@ function RecipientTotals({ rows, people, recipientPage }: { rows: StatementRow[]
                   </tr>
                 ))
               )}
-              {none.length > 0 && noneDebit - noneCredit !== 0 ? (
-                <tr className="text-muted-foreground">
-                  <td className="px-3 py-2.5">No recipient chosen</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{none.length}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{noneDebit ? formatINR(noneDebit) : ""}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{noneCredit ? formatINR(noneCredit) : ""}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{formatINR(noneDebit - noneCredit)}</td>
+              {showsNone ? (
+                <tr className="text-muted-foreground hover:bg-muted/30">
+                  <td className="px-3 py-2.5">
+                    <button type="button" aria-expanded={noneOpen} onClick={() => setNoneOpen((o) => !o)} className="inline-flex items-center gap-1 rounded-sm font-medium underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+                      No recipient chosen <ChevronDown className={cn("size-3.5 transition-transform", noneOpen && "rotate-180")} aria-hidden />
+                    </button>
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums" data-label="Lines">{none.length}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums" data-label="Debit">{noneDebit ? formatINR(noneDebit) : ""}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums" data-label="Credit">{noneCredit ? formatINR(noneCredit) : ""}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums" data-label="Net">{formatINR(noneDebit - noneCredit)}</td>
                 </tr>
               ) : null}
+              {showsNone && noneOpen
+                ? none.map((r) => {
+                    const t = when(r.occurredAt);
+                    return (
+                      <tr key={r.id} className="bg-muted/20 hover:bg-muted/50">
+                        <td colSpan={2} className="px-3 py-2 md:pl-7">
+                          <button type="button" title="Go to this line" onClick={() => goToLine(r.id)} className="rounded-sm text-left outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+                            <span className="block font-medium break-words">{r.reason || r.details}</span>
+                            <span className="block text-xs text-muted-foreground">{r.reason ? `${r.details} · ` : ""}{t.date}, {t.time}</span>
+                          </button>
+                        </td>
+                        <td className="px-3 py-2 text-right text-red-600 tabular-nums" data-label="Debit">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
+                        <td className="px-3 py-2 text-right text-green-600 tabular-nums" data-label="Credit">{r.creditPaise ? formatINR(r.creditPaise) : ""}</td>
+                        <td />
+                      </tr>
+                    );
+                  })
+                : null}
             </tbody>
           </table>
         </div>

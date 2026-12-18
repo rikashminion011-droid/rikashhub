@@ -5,8 +5,8 @@ import { ExpenseError } from "@/features/expenses/server/service";
 import { getCreditPreferences, usageOf } from "@/features/credit-history/server/service";
 import { recomputeBalances, sinceOpening } from "@/lib/db/balances";
 import { paiseToDecimalString, parseAmountInput, parseISODate, toPaise } from "@/lib/finance";
-import { buildBalanceGroups, type AccountBalanceInput } from "../balances";
-import { istDateOf, rangeToInstants } from "../datetime";
+import { balancesAfter, buildBalanceGroups, currentBalance, type AccountBalanceInput, type Movement, type TxBalance } from "../balances";
+import { istDateOf, istInstant, rangeToInstants } from "../datetime";
 import { resolveShares, type ResolvedShare, type ShareInput, type SplitKind } from "../shares";
 import type { CreditSource } from "../settings-model";
 import type { PlannedEntry } from "../import/plan";
@@ -714,6 +714,51 @@ export async function getBalances(db: PrismaClient, userId: string): Promise<Bal
   }));
   const groups = buildBalanceGroups(inputs);
   return { groups, totalCurrentPaise: groups.reduce((s, g) => s + g.total.currentPaise, 0) };
+}
+
+/**
+ * The overall and bank balance right after each of these transactions, by transaction id. Every entry that moved money counts, from
+ * any module, with the same rules as getBalances (entries up to an account's opening moment are already in its opening balance).
+ */
+export async function getTxBalances(db: PrismaClient, userId: string, ids: readonly string[]): Promise<Record<string, TxBalance>> {
+  if (ids.length === 0) return {};
+  const [accounts, rows] = await Promise.all([
+    db.account.findMany({ where: { userId }, select: { id: true, kind: true, openingBalance: true, openingAt: true, deletedAt: true } }),
+    db.transaction.findMany({
+      where: { userId, deletedAt: null, type: { in: ["INCOME", "EXPENSE", "TRANSFER"] }, OR: [{ accountId: { not: null } }, { toAccountId: { not: null } }] },
+      select: { id: true, type: true, accountId: true, toAccountId: true, amount: true, occurredAt: true, date: true, createdAt: true },
+    }),
+  ]);
+  const moves = rows.map((r) => ({
+    id: r.id,
+    fromId: r.type === "INCOME" ? null : r.accountId,
+    toId: r.type === "EXPENSE" ? null : r.toAccountId,
+    amountPaise: paiseOf(r.amount),
+    occurredAt: r.occurredAt,
+    day: r.date.toISOString().slice(0, 10),
+    // An entry without a time is placed at the start of its day.
+    at: (r.occurredAt ?? istInstant(r.date.toISOString().slice(0, 10), "00:00")).getTime(),
+    createdAt: r.createdAt.getTime(),
+  }));
+  // The order of Transaction History, newest first.
+  moves.sort((a, b) => b.at - a.at || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
+
+  const current = accounts.map((a) => {
+    const openingDay = a.openingAt ? istDateOf(a.openingAt) : "";
+    let creditsPaise = 0;
+    let debitsPaise = 0;
+    for (const m of moves) {
+      if (m.fromId !== a.id && m.toId !== a.id) continue;
+      // The same rule as sinceOpening.
+      if (a.openingAt && !(m.occurredAt ? m.occurredAt > a.openingAt : m.day > openingDay)) continue;
+      if (m.toId === a.id) creditsPaise += m.amountPaise;
+      if (m.fromId === a.id) debitsPaise += m.amountPaise;
+    }
+    const kind = a.kind === "CREDIT_LINE" ? ("CREDIT_LINE" as const) : ("ASSET" as const);
+    return { id: a.id, kind, counted: a.deletedAt === null, currentPaise: currentBalance({ openingPaise: paiseOf(a.openingBalance), creditsPaise, debitsPaise, kind }) };
+  });
+  const after = balancesAfter(current, moves satisfies Movement[]);
+  return Object.fromEntries(ids.flatMap((id) => (after.has(id) ? [[id, after.get(id)!]] : [])));
 }
 
 /** Sets an account's opening balance (it may be negative) and recalculates its current balance. */

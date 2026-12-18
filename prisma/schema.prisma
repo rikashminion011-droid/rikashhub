@@ -1114,6 +1114,8 @@ model CreditPortalEntry {
   amount                Decimal   @db.Decimal(14, 2)
   /// The people this purchase is for (ids of expense_parties).
   recipientIds          String[]  @db.Uuid
+  /// Amounts typed by hand for each recipient, in paise by their id ({"<id>": 50000}). Null: the amount is shared evenly.
+  customShares          Json?
   reconciledStatementId String?   @db.Uuid
   /// The Quick Entry or GPay transaction that made this row (a bank that is a credit portal), so the two stay in step.
   transactionId         String?   @db.Uuid
@@ -1142,9 +1144,13 @@ model CreditStatementEntry {
   debit          Decimal   @default(0) @db.Decimal(14, 2)
   credit         Decimal   @default(0) @db.Decimal(14, 2)
   recipientIds   String[]  @db.Uuid
+  /// Amounts typed by hand for each recipient, in paise by their id ({"<id>": 50000}). Null: the amount is shared evenly.
+  customShares   Json?
   categoryId     String?   @db.Uuid
   /// For an Others category: what it was.
   categoryDetail String?
+  /// The statement (uploaded file) it belongs to, as the month the cycle starts in: "2026-11" is 15 Nov to 15 Dec. Null on rows saved before this existed.
+  statementMonth String?   @db.VarChar(7)
   /// Stops the same statement line being imported twice.
   dedupeKey      String
   createdAt      DateTime  @default(now())
@@ -1156,6 +1162,7 @@ model CreditStatementEntry {
 
   @@unique([userId, dedupeKey])
   @@index([userId, portalId, deletedAt, occurredAt])
+  @@index([userId, portalId, statementMonth])
   @@map("credit_statement_entries")
 }
 

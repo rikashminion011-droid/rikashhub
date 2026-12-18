@@ -75,6 +75,23 @@ export function streakScore(days: readonly string[], isDone: (date: string) => b
   return Math.round(score);
 }
 
+/**
+ * How a challenge is going, for its box: the days done so far (a day is done when every active task meant for it was done; days
+ * with nothing to do are left out), the days counted up to today, and the streak of done days in a row up to now (today counts
+ * once it is done and does not break the streak while it is still going).
+ */
+export function challengeProgress(dates: readonly string[], tasks: readonly Pick<HabitRow, "startDate" | "endDate" | "frequency" | "weekdays">[], isDone: (task: number, date: string) => boolean, today: string): { done: number; due: number; streak: number } {
+  const days = dates.filter((d) => d <= today).map((d) => ({ d, mine: tasks.flatMap((t, i) => (scheduledOn(t, d) ? [i] : [])) })).filter((x) => x.mine.length > 0);
+  const ok = days.map(({ d, mine }) => mine.every((i) => isDone(i, d)));
+  let streak = 0;
+  for (let i = days.length - 1; i >= 0; i--) {
+    if (ok[i]) streak++;
+    else if (days[i]!.d !== today) break;
+  }
+  const done = ok.filter(Boolean).length;
+  return { done, due: days.filter((x, i) => x.d !== today || ok[i]).length, streak };
+}
+
 /** The days of the challenge a task is meant for. */
 export const taskDays = (task: Pick<HabitRow, "startDate" | "endDate" | "frequency" | "weekdays">, dates: readonly string[]) => dates.filter((d) => scheduledOn(task, d));
 
