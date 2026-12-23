@@ -201,7 +201,7 @@ describe("headings", () => {
     expect(deleteSection(DEFAULT_LAYOUT, "nope")).toBe(DEFAULT_LAYOUT);
   });
   it("cannot delete the only heading", () => {
-    const one = normalizeLayout({ sections: [{ id: "x", title: "", itemIds: ["/calendar", "/planner", "/todo", "/reminders", "/notes", "/diary", "/habits", "/savings", "/milestones"] }], titles: {}, hidden: [] });
+    const one = normalizeLayout({ sections: [{ id: "x", title: "", itemIds: ["/calendar", "/schedule", "/planner", "/todo", "/reminders", "/notes", "/diary", "/habits", "/savings", "/milestones"] }], titles: {}, hidden: [] });
     expect(one.sections).toHaveLength(1);
     expect(deleteSection(one, "x")).toBe(one);
   });

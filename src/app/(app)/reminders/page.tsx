@@ -6,7 +6,7 @@ import { ensureUserSetup } from "@/features/expenses/server/service";
 import { getSettings } from "@/features/quick-pay/server/prefs";
 import { completeReminderAction, deleteReminderAction, dismissReminderAction, saveReminderAction, snoozeReminderAction } from "@/features/reminders/actions";
 import { RemindersView } from "@/features/reminders/components/reminders-view";
-import { listReminders } from "@/features/reminders/server/service";
+import { listReminders, rollMissedRepeats } from "@/features/reminders/server/service";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 
@@ -18,6 +18,8 @@ export default async function RemindersPage() {
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
+    // An every-day reminder missed on an earlier day belongs on today's list.
+    await rollMissedRepeats(db, user.id);
     const [settings, reminders] = await Promise.all([getSettings(db, user.id), listReminders(db, user.id)]);
     props = { now: new Date().toISOString(), settings: settings.reminders, initial: reminders, actions: { save: saveReminderAction, remove: deleteReminderAction, complete: completeReminderAction, snooze: snoozeReminderAction, dismiss: dismissReminderAction } };
   } catch (error) {

@@ -231,7 +231,7 @@ export function UsersAdmin({ meId, initial, actions }: { meId: string; initial: 
                       <th className="px-3 py-2 font-medium">Pages</th>
                       <th className="px-3 py-2 font-medium">Payment</th>
                       <th className="px-3 py-2 font-medium">Status</th>
-                      <th className="px-3 py-2 text-right font-medium">Actions</th>
+                      <th className="sticky right-0 z-20 border-l bg-muted px-3 py-2 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
@@ -269,7 +269,7 @@ export function UsersAdmin({ meId, initial, actions }: { meId: string; initial: 
                         <td className="px-3 py-2">
                           <StatusBadge status={u.status} />
                         </td>
-                        <td className="px-3 py-2 text-right">
+                        <td className="sticky right-0 z-[1] border-l bg-card px-3 py-2 text-right">
                           <RowMenu u={u} open={setDlg} />
                         </td>
                       </tr>

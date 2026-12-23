@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
-import { istInstant } from "@/features/quick-pay/datetime";
-import { isDueNow, nextDue, type ReminderInput, type ReminderRow, type Repeat } from "../model";
+import { istDateOf, istInstant } from "@/features/quick-pay/datetime";
+import { isDueNow, missedMovesTo, nextDue, type ReminderInput, type ReminderRow, type Repeat } from "../model";
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -22,8 +22,19 @@ export const toReminder = (r: Row): ReminderRow => ({
   sourceId: r.sourceId,
 });
 
+/** Moves repeating reminders that were never marked done to today (see missedMovesTo), so they show and pop up again. A snoozed one waits. */
+export async function rollMissedRepeats(db: PrismaClient, userId: string, now = new Date()): Promise<void> {
+  const rows = await db.userReminder.findMany({ where: { userId, deletedAt: null, status: "ACTIVE", repeat: { not: "NONE" }, dueAt: { lt: istInstant(istDateOf(now), "00:00") }, OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }] }, select: { id: true, dueAt: true, repeat: true }, take: 500 });
+  for (const r of rows) {
+    const dueAt = missedMovesTo(r.dueAt, r.repeat as Repeat, now);
+    // Only when it is still where it was read: two open tabs never move it twice.
+    if (dueAt) await db.userReminder.updateMany({ where: { id: r.id, dueAt: r.dueAt }, data: { dueAt, snoozedUntil: null, notifiedAt: null, dismissedAt: null } });
+  }
+}
+
 export async function listReminders(db: PrismaClient, userId: string): Promise<ReminderRow[]> {
-  const rows = await db.userReminder.findMany({ where: { userId, deletedAt: null }, orderBy: [{ dueAt: "asc" }], take: 2000 });
+  // My Schedule's reminders are set from the schedule entry, so they are not listed (or changed) here.
+  const rows = await db.userReminder.findMany({ where: { userId, deletedAt: null, OR: [{ sourceType: null }, { sourceType: { not: "schedule" } }] }, orderBy: [{ dueAt: "asc" }], take: 2000 });
   return rows.map(toReminder);
 }
 
@@ -69,6 +80,8 @@ export async function deleteReminder(db: PrismaClient, userId: string, id: strin
 export async function completeReminder(db: PrismaClient, userId: string, id: string, done: boolean, now = new Date()) {
   const r = await own(db, userId, id);
   if (!done) return db.userReminder.update({ where: { id }, data: { status: "ACTIVE", completedAt: null } });
+  // My Schedule moves its own reminder to the next day (rollReminders); Done only ends this pop-up.
+  if (r.sourceType === "schedule") return db.userReminder.update({ where: { id }, data: r.dueAt > now ? { snoozedUntil: null } : { notifiedAt: now, snoozedUntil: null } });
   const next = nextDue(r.dueAt, r.repeat as Repeat, now);
   if (next) return db.userReminder.update({ where: { id }, data: { dueAt: next, snoozedUntil: null, notifiedAt: null, dismissedAt: null } });
   return db.userReminder.update({ where: { id }, data: { status: "COMPLETED", completedAt: now, snoozedUntil: null } });

@@ -59,6 +59,10 @@ const HOWTOS: HowTo[] = [
     answer: "**Savings goals**\n- Open [My Savings](/savings) and add a goal with its target amount and date.\n- Goals are linked to your bank accounts and counted from the money that comes in; each shows progress and the amount needed each month.",
   },
   {
+    keys: /\b(schedules?|appointments?)\b/,
+    answer: "**My Schedule**\n- Open [My Schedule](/schedule) and press Add: a title, date, time, notes, reminder and how important it is.\n- It can repeat, with weekdays or single dates left out. Switch between Monthly, Weekly and Daily, and press a day to see what is on it.",
+  },
+  {
     keys: /\breminders?\b/,
     answer: "**Reminders**\n- Open [Reminders](/reminders) to add one with a date and time; it can repeat and be snoozed.\n- Reminders also appear in [My Calendar](/calendar) and the [Daily Planner](/planner).",
   },

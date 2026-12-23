@@ -240,7 +240,7 @@ export function RecipientTransactions({
                       </span>
                     </th>
                   ))}
-                  <th scope="col" className="w-12 px-2 py-2.5">
+                  <th scope="col" className="sticky right-0 z-20 border-l bg-muted w-12 px-2 py-2.5">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
@@ -249,7 +249,7 @@ export function RecipientTransactions({
                 {shown.map((i) => (
                   <tr key={i.id} className="hover:bg-muted/40">
                     {cols.map((c) => cell(i, c))}
-                    <td className="px-2 py-1.5 text-right whitespace-nowrap">{rowMenu(i)}</td>
+                    <td className="sticky right-0 z-[1] border-l bg-card px-2 py-1.5 text-right whitespace-nowrap">{rowMenu(i)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -260,7 +260,7 @@ export function RecipientTransactions({
                       {n === 0 ? "Total" : c === "debt" ? formatINR(totals.debitPaise) : c === "paid" ? formatINR(totals.creditPaise) : ""}
                     </td>
                   ))}
-                  <td />
+                  <td className="sticky right-0 z-[1] border-l bg-card" />
                 </tr>
               </tfoot>
             </table>

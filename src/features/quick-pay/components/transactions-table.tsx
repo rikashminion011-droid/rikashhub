@@ -286,7 +286,8 @@ export function TransactionsTable({
               ) : null}
               {show("split") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><SquareSplitHorizontal className={TH_ICON} aria-hidden />{labels.split} <ColumnFilter label={labels.split} options={personFilter} selected={listOf(params.get("people"))} onApply={(v) => go({ people: v.join(",") })} /></span></th> : null}
               {show("creditedBy") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><UserRound className={TH_ICON} aria-hidden />Credited By <ColumnFilter label="Credited by" options={personFilter} selected={listOf(params.get("by"))} onApply={(v) => go({ by: v.join(",") })} /></span></th> : null}
-              <th scope="col" className="w-10 bg-muted px-1 py-2">
+              {/* The ⋮ menu stays at the right edge while the table scrolls sideways. */}
+              <th scope="col" className="sticky right-0 z-20 w-10 border-l bg-muted px-1 py-2">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -310,7 +311,7 @@ export function TransactionsTable({
                   {show("balances") ? <td className="px-3 py-1 text-right whitespace-nowrap tabular-nums"><BalancesCell balance={balances[row.id]} /></td> : null}
                   {show("split") ? <td className="px-3 py-1">{c.split}</td> : null}
                   {show("creditedBy") ? <td className="px-3 py-1 whitespace-nowrap">{row.type === "CREDIT" && !row.transfer ? <CreditedBySelect row={row} persons={options.persons} onChange={commitCreditedBy} /> : <span className="px-1 text-muted-foreground">–</span>}</td> : null}
-                  <td className="px-1 py-1 text-right">{c.menu}</td>
+                  <td className="sticky right-0 z-[1] border-l bg-card px-1 py-1 text-right">{c.menu}</td>
                 </tr>
                 {shownDetails.has(row.id) && row.details ? (
                   <tr className="bg-muted/30">

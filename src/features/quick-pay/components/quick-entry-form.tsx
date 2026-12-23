@@ -1,7 +1,6 @@
 "use client";
 
 import { Check, Loader2, Plus, Receipt, Settings2, Trash2 } from "lucide-react";
-import { DatePicker } from "@/components/shared/date-picker";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -16,6 +15,7 @@ import { defaultCreditSelection, emptyState, fromEntry, toQuickPayInput, type Fo
 import type { EntryDetails, QuickPayOptions, RecentCredit } from "../types";
 import { validateQuickPayInput, type QuickPayErrors } from "../validation";
 import { EntryFields } from "./entry-fields";
+import { PeriodDateRow } from "./period-date-row";
 import { notifyDataChanged } from "./period-context";
 import { SelfTransferDialog } from "./transfer-dialog";
 import { useQuickAdd } from "./use-quick-add";
@@ -244,8 +244,8 @@ export function QuickEntryForm({
           }}
         >
           <EntryFields
-            // The date shares the top line with Debit (−), Credit (+) and Self Transfer. Its calendar has a Today shortcut.
-            headerLeft={current ? undefined : <DatePicker hideIcon ariaLabel="Choose the date of this entry" value={entryDate} max={today} onChange={(d) => setEntryDate(d || today)} className="h-9 w-full max-sm:h-8" />}
+            // "‹ Today ›" (what the totals cover) and the date of this entry. In a pop-up there are no totals: the date alone.
+            top={current ? undefined : <PeriodDateRow ariaLabel="Choose the date of this entry" date={entryDate} onDate={setEntryDate} today={today} dateOnly={onSaved !== undefined} />}
             form={form}
             setForm={setForm}
             errors={errors}
@@ -268,13 +268,13 @@ export function QuickEntryForm({
           ) : null}
 
           {/* On a phone the Save button stays in reach at the bottom while the fields scroll. */}
-          <div className="flex flex-wrap gap-2 max-sm:sticky max-sm:bottom-0 max-sm:z-20 max-sm:-mx-1 max-sm:bg-background/95 max-sm:px-1 max-sm:py-1.5 max-sm:backdrop-blur">
-            <Button type="submit" className="h-10 flex-1 rounded-lg text-sm font-semibold max-sm:h-9" disabled={saving}>
+          <div className="flex flex-wrap justify-end gap-2 max-sm:sticky max-sm:bottom-0 max-sm:z-20 max-sm:-mx-1 max-sm:bg-background/95 max-sm:px-1 max-sm:py-1.5 max-sm:backdrop-blur">
+            <Button type="submit" className="h-10 min-w-36 rounded-lg px-6 text-sm font-semibold" disabled={saving}>
               {saving ? <Loader2 className="animate-spin" /> : <Check />}
-              {saving ? "Saving…" : current ? "Update Entry" : "Save Entry"}
+              {saving ? "Saving…" : current ? "Update" : "Save"}
             </Button>
             {current ? (
-              <Button type="button" variant="outline" className="h-10 rounded-lg text-destructive max-sm:h-9" onClick={() => setConfirmDelete(true)} disabled={saving}>
+              <Button type="button" variant="outline" className="h-10 rounded-lg text-destructive" onClick={() => setConfirmDelete(true)} disabled={saving}>
                 <Trash2 /> Delete
               </Button>
             ) : null}

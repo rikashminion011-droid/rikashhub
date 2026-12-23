@@ -1,6 +1,6 @@
 "use client";
 
-import { Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Wallet } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatINR } from "@/lib/finance";
 import type { getFoodTotalAction } from "@/features/food/actions";
@@ -21,7 +21,10 @@ export function PeriodHeader({
   food,
   getTotals,
   getFoodTotal,
+  navigator = true,
 }: {
+  /** False where the page below shows "‹ Today ›" itself, beside the entry's date (Payment Entry and Food Entry). */
+  navigator?: boolean;
   period: Period;
   onPeriod: (next: Period) => void;
   today: string;
@@ -61,7 +64,7 @@ export function PeriodHeader({
         </span>
         {food ? (
           <div>
-            <p className="text-xs font-semibold text-muted-foreground">Total food expenses</p>
+            <p className="text-xs font-semibold text-muted-foreground">Total Expenses</p>
             <p className="text-2xl font-bold tracking-tight tabular-nums" aria-live="polite">
               {meals ? formatINR(meals.totalPaise) : "…"}
             </p>
@@ -69,23 +72,25 @@ export function PeriodHeader({
         ) : (
           <dl className="grid flex-1 grid-cols-2 text-center sm:flex sm:flex-none sm:gap-6 sm:text-left">
             <div className={stat}>
-              <dt className="text-xs font-semibold text-muted-foreground max-sm:text-[11px]">Total Debit</dt>
-              <dd className="text-base font-bold tracking-tight text-red-600 tabular-nums sm:text-xl" aria-live="polite">
-                {money ? formatINR(money.debitPaise) : "…"}
+              <dt className="text-xs font-semibold text-muted-foreground max-sm:text-[11px]">Total Credit</dt>
+              <dd className="text-base font-bold tracking-tight text-green-600 tabular-nums sm:text-xl" aria-live="polite">
+                {money ? formatINR(money.creditPaise) : "…"} <ArrowUp className="inline size-4 align-[-2px]" aria-hidden />
               </dd>
             </div>
             <div className={stat}>
-              <dt className="text-xs font-semibold text-muted-foreground max-sm:text-[11px]">Total Credit</dt>
-              <dd className="text-base font-bold tracking-tight text-green-600 tabular-nums sm:text-xl" aria-live="polite">
-                {money ? formatINR(money.creditPaise) : "…"}
+              <dt className="text-xs font-semibold text-muted-foreground max-sm:text-[11px]">Total Debit</dt>
+              <dd className="text-base font-bold tracking-tight text-red-600 tabular-nums sm:text-xl" aria-live="polite">
+                <ArrowDown className="inline size-4 align-[-2px]" aria-hidden /> {money ? formatINR(money.debitPaise) : "…"}
               </dd>
             </div>
           </dl>
         )}
       </div>
-      <div className="flex justify-center sm:justify-end">
-        <PeriodNavigator value={period} onChange={onPeriod} today={today} />
-      </div>
+      {navigator ? (
+        <div className="flex justify-center sm:justify-end">
+          <PeriodNavigator value={period} onChange={onPeriod} today={today} />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -325,6 +325,46 @@ export async function shoppingShares(db: PrismaClient, userId: string, range: { 
   return out;
 }
 
+/** One purchase as seen from one person: only their items, each with their part of it. */
+export interface RecipientPurchase {
+  id: string;
+  platformName: string;
+  number: number;
+  occurredAt: string;
+  reason: string;
+  /** This person's part of the whole purchase. */
+  paise: number;
+  /** Quantity and rate are null for a purchase whose item table is not saved (the reason stands for the item). */
+  items: { name: string; quantity: number | null; ratePaise: number | null; fullPaise: number; paise: number; sharedWith: number }[];
+}
+
+/** Every purchase with a part for this person, newest first. The parts follow the same rules as shoppingShares. */
+export async function listShoppingForRecipient(db: PrismaClient, userId: string, partyId: string): Promise<RecipientPurchase[]> {
+  const [purchases, { numbers }] = await Promise.all([
+    db.shoppingPurchase.findMany({
+      where: { userId, deletedAt: null, platform: { deletedAt: null }, OR: [{ recipientIds: { has: partyId } }, { items: { some: { recipientIds: { has: partyId } } } }] },
+      select: { ...SELECT, platform: { select: { name: true } }, items: { orderBy: { position: "asc" } } },
+      orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+    }),
+    numbering(db, userId),
+  ]);
+  const out: RecipientPurchase[] = [];
+  for (const p of purchases) {
+    const lines =
+      p.detailsSaved && p.items.length > 0
+        ? p.items.map((i) => ({ name: i.name, quantity: Number(i.quantity.toString()), ratePaise: paiseOf(i.rate), fullPaise: paiseOf(i.total), people: i.recipientIds.length ? i.recipientIds : p.recipientIds }))
+        : [{ name: p.reason, quantity: null, ratePaise: null, fullPaise: paiseOf(p.amount), people: p.recipientIds }];
+    const items = lines.flatMap(({ people, ...line }) => {
+      const mine = divideEvenly(line.fullPaise, people).find((s) => s.id === partyId);
+      return mine ? [{ ...line, paise: mine.paise, sharedWith: people.length }] : [];
+    });
+    if (items.length === 0) continue;
+    const row = toRow(p, p.platform.name, numbers.get(p.id) ?? 0);
+    out.push({ id: p.id, platformName: row.platformName, number: row.number, occurredAt: row.occurredAt, reason: p.reason, paise: items.reduce((s, i) => s + i.paise, 0), items });
+  }
+  return out;
+}
+
 /** What each person owes from shopping in the period. */
 export async function shoppingByRecipient(db: PrismaClient, userId: string, range: { from: string | null; to: string | null }): Promise<Map<string, number>> {
   const owed = new Map<string, number>();

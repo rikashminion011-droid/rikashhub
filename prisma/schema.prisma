@@ -227,6 +227,7 @@ model User {
   savingsGoals           SavingsGoal[]
   savingsGoalEntries     SavingsGoalEntry[]
   userReminders          UserReminder[]
+  scheduleEvents         ScheduleEvent[]
   todoTasks              TodoTask[]
   plannerActivities      PlannerActivity[]
   habits                 Habit[]
@@ -1556,7 +1557,7 @@ model UserReminder {
   notifiedAt   DateTime? @db.Timestamptz(3)
   dismissedAt  DateTime? @db.Timestamptz(3)
   completedAt  DateTime? @db.Timestamptz(3)
-  /// What it is for, when made from another page: "planner", "habit" or "todo", and that record's id.
+  /// What it is for, when made from another page: "planner", "habit", "todo" or "schedule", and that record's id.
   sourceType   String?
   sourceId     String?   @db.Uuid
   createdAt    DateTime  @default(now())
@@ -1567,6 +1568,39 @@ model UserReminder {
 
   @@index([userId, deletedAt, status, dueAt])
   @@map("user_reminders")
+}
+
+/// My Schedule: an appointment, plan or anything else with a date, with repeats and the days left out.
+model ScheduleEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  title          String
+  /// "APPOINTMENT", "MEETING", "PLAN", "EVENT", "BIRTHDAY" or "OTHER".
+  kind           String    @default("APPOINTMENT")
+  /// "URGENT", "IMPORTANT", "STANDARD" or "LOW".
+  importance     String    @default("STANDARD")
+  date           DateTime  @db.Date
+  /// "HH:mm"; empty for all day.
+  startTime      String?   @db.VarChar(5)
+  endTime        String?   @db.VarChar(5)
+  notes          String?
+  /// "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" or "CUSTOM" (repeatWeekdays).
+  repeat         String    @default("NONE")
+  repeatWeekdays Int[]     @default([])
+  repeatUntil    DateTime? @db.Date
+  /// Exception days: weekdays (0 Sunday) and single dates ("YYYY-MM-DD") it does not fall on.
+  exceptWeekdays Int[]     @default([])
+  exceptDates    String[]  @default([])
+  /// Minutes before the start; empty for no reminder.
+  remindMinutes  Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt, date])
+  @@map("schedule_events")
 }
 
 /// To-Do List: a task on a date.

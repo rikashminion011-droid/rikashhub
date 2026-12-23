@@ -3,11 +3,11 @@ import { plusDays, weekdayOf } from "@/features/life/dates";
 
 /** My Calendar: one calendar for everything with a date, from every page. Each page is a "source" you can show or hide. */
 
-export const CALENDAR_SOURCES = ["reminders", "todo", "planner", "habits", "bills", "savings", "transactions", "food", "calories", "sleep"] as const;
+export const CALENDAR_SOURCES = ["schedule", "reminders", "todo", "planner", "habits", "bills", "savings", "transactions", "food", "calories", "sleep"] as const;
 export type CalendarSource = (typeof CALENDAR_SOURCES)[number];
-export const SOURCE_LABEL: Record<CalendarSource, string> = { reminders: "Reminders", todo: "To-Do", planner: "Planner", habits: "Challenges", bills: "Monthly Due", savings: "Savings goals", transactions: "Transactions", food: "Food entries", calories: "Calories", sleep: "Sleep" };
-export const SOURCE_HREF: Record<CalendarSource, string> = { reminders: "/reminders", todo: "/todo", planner: "/planner", habits: "/habits", bills: "/monthly-due", savings: "/savings", transactions: "/quick-pay/transactions", food: "/food", calories: "/calories", sleep: "/sleep" };
-const DEFAULT_COLORS: Record<CalendarSource, string> = { reminders: "#7c3aed", todo: "#ca8a04", planner: "#2563eb", habits: "#16a34a", bills: "#dc2626", savings: "#0d9488", transactions: "#0891b2", food: "#ea580c", calories: "#db2777", sleep: "#4f46e5" };
+export const SOURCE_LABEL: Record<CalendarSource, string> = { schedule: "My Schedule", reminders: "Reminders", todo: "To-Do", planner: "Planner", habits: "Challenges", bills: "Monthly Due", savings: "Savings goals", transactions: "Transactions", food: "Food entries", calories: "Calories", sleep: "Sleep" };
+export const SOURCE_HREF: Record<CalendarSource, string> = { schedule: "/schedule", reminders: "/reminders", todo: "/todo", planner: "/planner", habits: "/habits", bills: "/monthly-due", savings: "/savings", transactions: "/quick-pay/transactions", food: "/food", calories: "/calories", sleep: "/sleep" };
+const DEFAULT_COLORS: Record<CalendarSource, string> = { schedule: "#be123c", reminders: "#7c3aed", todo: "#ca8a04", planner: "#2563eb", habits: "#16a34a", bills: "#dc2626", savings: "#0d9488", transactions: "#0891b2", food: "#ea580c", calories: "#db2777", sleep: "#4f46e5" };
 
 export const CALENDAR_VIEWS = ["month", "week", "agenda"] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];

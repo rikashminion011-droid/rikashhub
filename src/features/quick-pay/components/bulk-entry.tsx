@@ -538,7 +538,7 @@ export function BulkEntry({
               <th scope="col" className="px-2 py-2 text-left font-medium">Category</th>
               <th scope="col" className="px-2 py-2 text-left font-medium">Through</th>
               <th scope="col" className="px-2 py-2 text-left font-medium">More</th>
-              <th scope="col" className="px-1 py-2">
+              <th scope="col" className="px-1 py-2 lg:sticky lg:right-0 lg:z-20 lg:border-l lg:bg-muted">
                 <span className="sr-only">Row actions</span>
               </th>
             </tr>
@@ -698,7 +698,7 @@ export function BulkEntry({
                     )}
                     {e.split ? <p className="mt-0.5 text-[11px] text-destructive">{e.split}</p> : null}
                   </td>
-                  <td className="px-1 py-1 align-top max-lg:absolute max-lg:top-2 max-lg:right-2 max-lg:p-0">{menu(row.key, index)}</td>
+                  <td className="px-1 py-1 align-top lg:sticky lg:right-0 lg:z-[1] lg:border-l lg:bg-card max-lg:absolute max-lg:top-2 max-lg:right-2 max-lg:p-0">{menu(row.key, index)}</td>
                 </tr>
               );
             })}

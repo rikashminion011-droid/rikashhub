@@ -9,6 +9,7 @@ import { PlannerView } from "@/features/planner/components/planner-view";
 import { plannerDay } from "@/features/planner/server/day";
 import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
 import { getSettings } from "@/features/quick-pay/server/prefs";
+import { rollMissedRepeats } from "@/features/reminders/server/service";
 import { taskDoneAction } from "@/features/todo/actions";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
@@ -25,6 +26,7 @@ export default async function PlannerPage({ searchParams }: PageProps<"/planner"
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
+    await rollMissedRepeats(db, user.id);
     const [settings, day] = await Promise.all([getSettings(db, user.id), plannerDay(db, user.id, date)]);
     props = { today: today, nowTime: istTimeOf(now), settings: settings.planner, initialDate: date, initial: day, actions: { day: plannerDayAction, save: saveActivityAction, status: activityStatusAction, remove: deleteActivityAction, move: moveActivityAction, plan: planTaskAction, taskDone: taskDoneAction } };
   } catch (error) {

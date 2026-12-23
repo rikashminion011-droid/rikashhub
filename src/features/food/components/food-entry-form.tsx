@@ -1,12 +1,11 @@
 "use client";
 
 import { SearchSelect } from "@/components/shared/search-select";
-import { CalendarDays, Loader2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DatePicker } from "@/components/shared/date-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notifyDataChanged } from "@/features/quick-pay/components/period-context";
@@ -17,6 +16,7 @@ import { formatDateTime } from "../format";
 import { MAX_NOTES_LENGTH, MEALS, MEAL_LABEL, NIL_NOTES, foodKey, mealForTime, priceNotes, validateFoodEntry, type Meal } from "../pricing";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { FoodEntryRow, FoodPricing } from "../types";
+import { PeriodDateRow } from "@/features/quick-pay/components/period-date-row";
 import { CycleButton } from "@/features/quick-pay/components/cycle-button";
 import { nextSwitch } from "@/features/quick-pay/switching";
 import { BUILT_IN_PROFILE } from "@/features/food-profiles/components/profile-switcher";
@@ -29,7 +29,7 @@ import { PrefilledEntryDialog } from "@/features/quick-pay/components/prefilled-
 type TransactionActions = QuickPayActions & QuickAddActions;
 
 /**
- * "Add this to the transactions", under Save. When it is ticked, saving the meal opens the Quick Entry pop-up with the food notes as
+ * "Add this to the transactions", above Save. When it is ticked, saving the meal opens the Quick Entry pop-up with the food notes as
  * the Reason and the meal's amount, to choose the rest and save it as a transaction too.
  */
 function AddToTransactions({ checked, onChange, prefill, actions, onClose }: { checked: boolean; onChange: (on: boolean) => void; prefill: EntryPrefill | null; actions: TransactionActions; onClose: () => void }) {
@@ -122,6 +122,9 @@ function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel, transactionAc
   const nameByKey = useMemo(() => new Map((pricing?.meals[meal].items ?? []).map((i) => [foodKey(i.name), i.name])), [pricing, meal]);
   const unsure = quote?.items.filter((i) => i.choices && i.choices.length > 1) ?? [];
 
+  // The latest different foods of this meal (a day without a meal is not one).
+  const recentNames = recent.filter((r, i) => foodKey(r.notes) !== "nil" && recent.findIndex((x) => foodKey(x.notes) === foodKey(r.notes)) === i).slice(0, 6);
+
   async function save() {
     if (saving) return;
     const checked = validateFoodEntry({ meal, notes: nil ? NIL_NOTES : notes });
@@ -174,23 +177,9 @@ function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel, transactionAc
         }}
         className="space-y-3"
       >
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="w-full space-y-1.5 sm:max-w-sm">
-            <DatePicker ariaLabel="Choose the date of this meal" value={date} max={today} onChange={(d) => setDate(d || today)} className="mb-2 h-10 w-full" />
-            <div className="flex items-center gap-3">
-              <span className="text-sm font-semibold">Meal</span>
-              <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold" title="No meal was eaten">
-                <Checkbox
-                  checked={nil}
-                  onCheckedChange={(next) => {
-                    setNil(next === true);
-                    setError(null);
-                  }}
-                  aria-label={`${nilLabel}: no meal was eaten`}
-                />
-                {nilLabel}
-              </label>
-            </div>
+        <PeriodDateRow ariaLabel="Choose the date of this meal" date={date} onDate={setDate} today={today} />
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="basis-full">
             <div role="radiogroup" aria-label="Meal" id="food-meal" className="grid grid-cols-3 gap-1.5">
               {MEALS.map((m) => (
                 <button
@@ -209,11 +198,21 @@ function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel, transactionAc
               ))}
             </div>
           </div>
-          {/* Notes, Amount and Save start on the next line */}
-          <div className="basis-full" aria-hidden />
-
-          <div className="min-w-0 flex-1 space-y-1.5 basis-48">
-            <label htmlFor="food-notes" className="text-sm font-semibold">Notes</label>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex h-5 items-center gap-3">
+              <label htmlFor="food-notes" className="text-sm font-semibold">Notes</label>
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold" title="No meal was eaten">
+                <Checkbox
+                  checked={nil}
+                  onCheckedChange={(next) => {
+                    setNil(next === true);
+                    setError(null);
+                  }}
+                  aria-label={`${nilLabel}: no meal was eaten`}
+                />
+                {nilLabel}
+              </label>
+            </div>
             <div className="flex items-center gap-2">
             <Input
               id="food-notes"
@@ -258,7 +257,7 @@ function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel, transactionAc
           </div>
 
           <div className="w-28 space-y-1.5">
-            <label htmlFor="food-amount" className="text-sm font-semibold">Amount</label>
+            <label htmlFor="food-amount" className="flex h-5 items-center text-sm font-semibold">Amount</label>
             <div className="relative">
               <span aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">₹</span>
               <Input
@@ -277,13 +276,32 @@ function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel, transactionAc
               />
             </div>
           </div>
-
-          <Button type="submit" size="lg" disabled={saving} className="h-10 w-full bg-primary px-6 text-white hover:bg-primary/90 sm:w-auto">
-            {saving ? <Loader2 className="animate-spin" /> : null}
-            {saving ? "Saving…" : "Save"}
-          </Button>
         </div>
 
+        {recentNames.length > 0 ? (
+          <div role="group" className="flex flex-wrap gap-1.5" aria-label={`Recent ${MEAL_LABEL[meal]} entries`}>
+            {recentNames.map((r) => {
+              const chosen = !nil && foodKey(notes) === foodKey(r.notes);
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  title={`${formatINR(r.amountPaise)}, ${formatDateTime(new Date(r.occurredAt))}`}
+                  aria-pressed={chosen}
+                  onClick={() => {
+                    setNil(false);
+                    setNotes(r.notes);
+                    setAmountTyped(false);
+                    setError(null);
+                  }}
+                  className={cn("min-h-8 max-w-full truncate rounded-full border px-3 py-1 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50", chosen ? "border-primary bg-primary/10 font-medium" : "bg-card hover:bg-muted")}
+                >
+                  {r.notes}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         {transactionActions ? <AddToTransactions checked={addToTx && !nil} onChange={setAddToTx} prefill={txPrefill} actions={transactionActions} onClose={() => setTxPrefill(null)} /> : null}
         {unsure.map((item) => (
           <div key={item.name} className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label={`Which ${item.name}?`}>
@@ -313,32 +331,12 @@ function MonthlyFoodEntry({ actions, notesSwitch, today, nilLabel, transactionAc
                 ? `${MEAL_LABEL[meal]} default price ${formatINR(pricing.meals[meal].defaultPaise)}. Type an item to see its price.`
                 : "Loading prices…")}
         </p>
-        {recent.length > 0 ? (
-          <div className="space-y-1.5" aria-label={`Recent ${MEAL_LABEL[meal]} entries`}>
-            <p className="text-xs font-semibold text-muted-foreground">Recent {MEAL_LABEL[meal]} entries</p>
-            <ul className="flex flex-wrap gap-2">
-              {recent.filter((r) => foodKey(r.notes) !== "nil").slice(0, 4).map((r) => (
-                <li key={r.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const isNil = foodKey(r.notes) === "nil";
-                      setNil(isNil);
-                      setNotes(isNil ? "" : r.notes);
-                      setAmountTyped(false);
-                      setError(null);
-                    }}
-                    className="min-h-10 rounded-xl border bg-card px-3 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-                  >
-                    <span className={cn("font-medium", foodKey(r.notes) === "nil" && "font-extrabold")}>{r.notes}</span>
-                    {foodKey(r.notes) === "nil" ? null : <span className="text-muted-foreground"> · {formatINR(r.amountPaise)}</span>}
-                    <span className="block text-[11px] text-muted-foreground">{formatDateTime(new Date(r.occurredAt))}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+        <div className="flex justify-end">
+          <Button type="submit" size="lg" disabled={saving} className="h-10 min-w-36 px-6">
+            {saving ? <Loader2 className="animate-spin" /> : null}
+            {saving ? "Saving…" : "Save"}
+          </Button>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link href="/food/settings" className="inline-block text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             Customize food items and prices
@@ -375,19 +373,23 @@ export function FoodEntryForm({ actions, notesSwitch, today, names = { builtInNa
     };
   }, [actions]);
   const profile = profiles.find((p) => p.id === profileId) ?? null;
+  const chooseProfile = (id: string) => {
+    setProfileId(id);
+    window.localStorage.setItem(PROFILE_KEY, id);
+  };
+  /** The arrows go round: after the last profile comes the first. */
+  const stepProfile = (by: -1 | 1) => {
+    const all = ["", ...profiles.map((p) => p.id)];
+    chooseProfile(all[(all.indexOf(profileId) + by + all.length) % all.length]!);
+  };
   return (
     <div className="space-y-3">
       {profiles.length > 0 ? (
-        <label className="flex items-center gap-2 text-sm">
-          <span className="font-semibold">Profile</span>
-          <SearchSelect
-            value={profileId}
-            onChange={(e) => {
-              setProfileId(e.target.value);
-              window.localStorage.setItem(PROFILE_KEY, e.target.value);
-            }}
-            className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-base sm:max-w-xs sm:text-sm"
-          >
+        <div className="flex items-center gap-1.5">
+          <Button type="button" size="icon" variant="outline" aria-label="Previous profile" onClick={() => stepProfile(-1)}>
+            <ChevronLeft />
+          </Button>
+          <SearchSelect aria-label="Profile" value={profileId} onChange={(e) => chooseProfile(e.target.value)} className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-base font-semibold sm:text-sm">
             <option value="">{names.builtInName}</option>
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
@@ -395,7 +397,10 @@ export function FoodEntryForm({ actions, notesSwitch, today, names = { builtInNa
               </option>
             ))}
           </SearchSelect>
-        </label>
+          <Button type="button" size="icon" variant="outline" aria-label="Next profile" onClick={() => stepProfile(1)}>
+            <ChevronRight />
+          </Button>
+        </div>
       ) : null}
       {profile && actions.recordProfileMeal ? <ProfileMealEntry key={profile.id} profile={profile} record={actions.recordProfileMeal} today={today} transactionActions={transactionActions} /> : <MonthlyFoodEntry actions={actions} notesSwitch={notesSwitch} today={today} nilLabel={names.nilLabel} transactionActions={transactionActions} />}
     </div>
@@ -447,16 +452,16 @@ function ProfileMealEntry({ profile, record, today, transactionActions }: { prof
       }}
       className="space-y-3"
     >
-      <DatePicker ariaLabel="Choose the date of this meal" value={date} max={today} onChange={(d) => setDate(d || today)} className="h-10 w-full sm:max-w-sm" />
-      <div role="radiogroup" aria-label="Meal" className="grid grid-cols-3 gap-1.5 sm:max-w-sm">
+      <PeriodDateRow ariaLabel="Choose the date of this meal" date={date} onDate={setDate} today={today} />
+      <div role="radiogroup" aria-label="Meal" className="grid grid-cols-3 gap-1.5">
         {meals.map((m) => (
           <button key={m.id} type="button" role="radio" aria-checked={mealId === m.id} onClick={() => setMealId(m.id)} className={cn("h-10 truncate rounded-lg border px-2 text-sm font-medium", mealId === m.id ? "border-transparent text-white" : "border-input bg-background hover:bg-muted")} style={mealId === m.id ? { backgroundColor: m.color } : undefined}>
             {m.name}
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-0 flex-1 basis-48 space-y-1.5 text-sm font-semibold">
+      <div className="flex items-end gap-3">
+        <label className="min-w-0 flex-1 space-y-1.5 text-sm font-semibold">
           Notes
           <Input value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Parotta, Chicken Gravy" className="h-10 text-base font-normal sm:text-sm" />
         </label>
@@ -464,12 +469,15 @@ function ProfileMealEntry({ profile, record, today, transactionActions }: { prof
           Amount
           <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={covered ? "covered" : meal ? rupees(meal.price) : ""} className="h-10 text-base font-normal sm:text-sm" />
         </label>
-        <Button type="submit" disabled={saving} className="h-10">
-          {saving ? <Loader2 className="animate-spin" /> : null} Save
-        </Button>
       </div>
       {transactionActions ? <AddToTransactions checked={addToTx} onChange={setAddToTx} prefill={txPrefill} actions={transactionActions} onClose={() => setTxPrefill(null)} /> : null}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : <p className="text-xs text-muted-foreground">{covered ? "Covered by the subscription: leave Amount empty unless you paid extra." : "Leave Amount empty to use the meal's price."}</p>}
+      <div className="flex justify-end">
+        <Button type="submit" size="lg" disabled={saving} className="h-10 min-w-36 px-6">
+          {saving ? <Loader2 className="animate-spin" /> : null}
+          {saving ? "Saving…" : "Save"}
+        </Button>
+      </div>
     </form>
   );
 }

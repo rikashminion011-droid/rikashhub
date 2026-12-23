@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2, Plus } from "lucide-react";
+import { ChevronRight, Loader2, Plus } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { PeoplePicker } from "@/features/quick-pay/components/people-picker";
 import { formatINR, parseAmountInput } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import type { ShoppingActions } from "../actions";
+import { recipientTotals } from "../recipients";
 import type { ItemRow } from "../server/service";
 
 interface Line {
@@ -37,6 +39,7 @@ export function ItemsEditor({
   totalPaise,
   saved,
   people: initialPeople,
+  purchaseRecipientIds,
   saveItems,
   addPerson,
 }: {
@@ -44,6 +47,8 @@ export function ItemsEditor({
   totalPaise: number;
   saved: ItemRow[];
   people: { id: string; name: string }[];
+  /** The people chosen for the whole purchase: they share the rows with no recipient. */
+  purchaseRecipientIds: string[];
   saveItems: ShoppingActions["saveItems"];
   addPerson: (name: string) => Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }>;
 }) {
@@ -68,6 +73,10 @@ export function ItemsEditor({
 
   const used = lines.reduce((s, l) => s + rowTotal(l), 0);
   const runs = lines.reduce<number[]>((acc, l) => [...acc, (acc.at(-1) ?? 0) + rowTotal(l)], []);
+
+  const totals = recipientTotals(lines.map((l) => ({ totalPaise: rowTotal(l), recipientIds: l.recipientIds })), purchaseRecipientIds);
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "Removed person";
+  const shared = purchaseRecipientIds.length > 0 && lines.some((l) => rowTotal(l) > 0 && l.recipientIds.length === 0);
 
   async function save() {
     setSaving(true);
@@ -167,6 +176,35 @@ export function ItemsEditor({
           {used !== totalPaise ? ` · ${used > totalPaise ? "over by" : "left"} ${formatINR(Math.abs(totalPaise - used))}` : " · matches the purchase"}
         </p>
       </div>
+
+      {/* What each person's part comes to, worked out from the rows above as they are typed. */}
+      {totals.people.length > 0 ? (
+        <section aria-label="Recipients" className="rounded-xl border bg-card">
+          <h2 className="border-b px-3 py-2 text-sm font-semibold">Recipients ({totals.people.length})</h2>
+          <ul className="divide-y">
+            {totals.people.map((p) => (
+              <li key={p.id}>
+                <Link href={`/shopping/recipient/${p.id}?from=${purchaseId}`} target="_blank" title="Opens in a new tab, so unsaved rows are kept" className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-muted/50">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{nameOf(p.id)}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {p.items} item{p.items === 1 ? "" : "s"}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 font-semibold tabular-nums">
+                    {formatINR(p.paise)} <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {shared || totals.unassignedPaise > 0 ? (
+            <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+              {shared ? "Rows with no recipient are shared by everyone chosen for this purchase." : `${formatINR(totals.unassignedPaise)} has no recipient yet.`}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       <Button type="button" onClick={save} disabled={saving}>

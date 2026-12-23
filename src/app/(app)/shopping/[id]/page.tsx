@@ -78,7 +78,7 @@ export default async function PurchasePage({ params }: PageProps<"/shopping/[id]
         </dl>
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,13fr)_minmax(0,7fr)]">
-          <ItemsEditor purchaseId={purchase.id} totalPaise={purchase.amountPaise} saved={purchase.items} people={rowPeople} saveItems={saveItemsAction} addPerson={addShoppingRecipientAction} />
+          <ItemsEditor purchaseId={purchase.id} totalPaise={purchase.amountPaise} saved={purchase.items} people={rowPeople} purchaseRecipientIds={purchase.recipientIds} saveItems={saveItemsAction} addPerson={addShoppingRecipientAction} />
           <div className="lg:sticky lg:top-4 lg:self-start">
             {purchase.hasImage ? (
               // eslint-disable-next-line @next/next/no-img-element -- a private, user-uploaded image

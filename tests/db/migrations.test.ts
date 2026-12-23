@@ -59,7 +59,7 @@ afterAll(async () => {
 });
 
 describe("migrations", () => {
-  it("create all 68 tables", async () => {
+  it("create all 69 tables", async () => {
     const { rows } = await db.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1`,
     );
@@ -68,7 +68,7 @@ describe("migrations", () => {
       "credit_portals", "credit_preferences", "credit_statement_entries", "debt_entries", "debt_payments", "debts", "diaries", "diary_pages", "expense_parties", "food_entries", "food_items", "food_meal_prices",
       "food_profile_entries", "food_profiles", "grocery_items", "habit_checks", "habits", "milestone_contributions", "milestones", "monthly_due_settings", "monthly_dues", "monthly_expenses",
       "monthly_summaries", "navigation_settings", "note_groups", "nutrition_foods", "payment_records", "plan_tiers", "planner_activities", "quick_notes", "quick_pay_settings", "recipient_view_prefs", "recurring_payments", "reminders", "savings_accounts",
-      "savings_goal_entries", "savings_goals", "savings_transactions", "shopping_cart_categories", "shopping_cart_items", "shopping_platforms", "shopping_purchase_items", "shopping_purchases", "sleep_checkins", "sleep_events",
+      "savings_goal_entries", "savings_goals", "savings_transactions", "schedule_events", "shopping_cart_categories", "shopping_cart_items", "shopping_platforms", "shopping_purchase_items", "shopping_purchases", "sleep_checkins", "sleep_events",
       "sleep_sessions", "split_payments", "todo_tasks", "transaction_categories", "transaction_credit_links", "transaction_splits", "transactions", "upgrade_requests", "user_payments", "user_profiles", "user_reminders", "users",
     ]);
   });
@@ -79,7 +79,7 @@ describe("migrations", () => {
        JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind = 'r'`,
     );
-    expect(rows).toHaveLength(68);
+    expect(rows).toHaveLength(69);
     expect(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname)).toEqual([]);
   });
 

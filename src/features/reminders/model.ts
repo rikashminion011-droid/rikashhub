@@ -87,6 +87,25 @@ export function nextDue(dueAt: Date, repeat: Repeat, now: Date): Date | null {
   return null;
 }
 
+/**
+ * Where a repeating reminder that was missed belongs now: its latest time on or before today, or null when it should stay. An
+ * every-day one is therefore always on today's list; a weekly or monthly one stays overdue until its next day arrives.
+ */
+export function missedMovesTo(dueAt: Date, repeat: Repeat, now: Date): Date | null {
+  if (repeat === "NONE") return null;
+  const day = istDateOf(dueAt);
+  const today = istDateOf(now);
+  let latest: string | null = null;
+  if (repeat === "DAILY") latest = today;
+  else
+    for (let i = 1; i < 2000; i++) {
+      const date = repeat === "WEEKLY" ? plusDays(day, 7 * i) : addMonthsClamped(day, repeat === "YEARLY" ? i * 12 : i);
+      if (date > today) break;
+      latest = date;
+    }
+  return latest && latest > day ? istInstant(latest, istTimeOf(dueAt)) : null;
+}
+
 export const reminderInputSchema = z.object({
   title: z.string().trim().min(1, "Give the reminder a title.").max(200),
   description: z.string().max(2000).nullable(),

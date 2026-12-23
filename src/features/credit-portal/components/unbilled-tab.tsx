@@ -130,7 +130,7 @@ export function UnbilledTab({
                   <th scope="col" className="px-3 py-2.5 text-left font-medium">Debit</th>
                   <th scope="col" className="px-3 py-2.5 text-right font-medium">Amount</th>
                   <th scope="col" className="px-3 py-2.5 text-left font-medium">Recipient</th>
-                  <th scope="col" className="w-12 px-2 py-2.5">
+                  <th scope="col" className="sticky right-0 z-20 border-l bg-muted w-12 px-2 py-2.5">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
@@ -155,7 +155,7 @@ export function UnbilledTab({
                       <td className="px-3 py-2.5">
                         <RecipientCell names={namesOf(r.recipientIds)} note={shareText(r.amountPaise, r.recipientIds.map((id) => ({ id, name: nameOf(id) || "Person" })), r.customShares)} />
                       </td>
-                      <td className="px-2 py-1.5 text-right">{menu(r)}</td>
+                      <td className="sticky right-0 z-[1] border-l bg-card px-2 py-1.5 text-right">{menu(r)}</td>
                     </tr>
                   );
                 })}

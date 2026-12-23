@@ -7,7 +7,9 @@ import { dbDate, datesBetween, isoDate } from "@/features/life/dates";
 import { listActivities } from "@/features/planner/server/service";
 import { istDateOf, istTimeOf, rangeToInstants } from "@/features/quick-pay/datetime";
 import type { QuickPaySettingsData } from "@/features/quick-pay/settings-model";
-import { listReminders } from "@/features/reminders/server/service";
+import { listReminders, rollMissedRepeats } from "@/features/reminders/server/service";
+import { KIND_LABEL, eventsOn } from "@/features/schedule/model";
+import { listSchedule } from "@/features/schedule/server/service";
 import { loadTracking } from "@/features/sleep/server/tracking";
 import { nightsFrom } from "@/features/sleep/tracking";
 import { listTasks } from "@/features/todo/server/service";
@@ -26,7 +28,13 @@ export async function loadCalendar(db: PrismaClient, userId: string, from: strin
   const failed: CalendarSource[] = [];
   const inRange = (d: string) => d >= from && d <= to;
   const read: Record<CalendarSource, () => Promise<void>> = {
+    schedule: async () => {
+      const events = await listSchedule(db, userId);
+      for (const d of datesBetween(from, to))
+        for (const e of eventsOn(events, d)) items.push({ id: `sched-${e.id}-${d}`, source: "schedule", date: d, time: e.startTime, title: e.title, detail: e.notes ? `${KIND_LABEL[e.kind]} · ${e.notes}` : KIND_LABEL[e.kind], done: false, href: `${SOURCE_HREF.schedule}?date=${d}` });
+    },
     reminders: async () => {
+      await rollMissedRepeats(db, userId);
       for (const r of await listReminders(db, userId)) {
         const at = new Date(r.snoozedUntil ?? r.dueAt);
         const d = istDateOf(at);

@@ -94,7 +94,7 @@ export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss }: { 
   }
 
   return (
-    <Dialog open={!!current} onOpenChange={(o) => !o && current && void act(dismiss, { reminderId: current.id }, "Dismissed. It stays on your Reminders list.")}>
+    <Dialog open={!!current} onOpenChange={(o) => !o && current && void act(dismiss, { reminderId: current.id }, current.sourceType === "schedule" ? "Dismissed." : "Dismissed. It stays on your Reminders list.")}>
       <DialogContent className="sm:max-w-md">
         {current ? (
           <>

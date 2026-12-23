@@ -183,7 +183,7 @@ export function EntryModeSwitch({
   // staying in the middle. Everything is on screen at once, so there is no tab bar.
   if (wide) {
     return (
-      <PeriodContext.Provider value={{ period, today }}>
+      <PeriodContext.Provider value={{ period, today, onPeriod: setPeriod }}>
         <div className="mx-auto grid w-full max-w-[112rem] grid-cols-[minmax(0,1fr)_minmax(0,38rem)_minmax(0,1fr)] items-start gap-x-12">
           <aside aria-label="Transactions" className="min-w-0 space-y-3">
             <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
@@ -192,13 +192,14 @@ export function EntryModeSwitch({
             {transactions}
           </aside>
           <div className="min-w-0 space-y-4">
-            <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={false} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
+            <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={false} navigator={false} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
             {payment}
           </div>
           <aside aria-label="Food Entry" className="min-w-0 space-y-3">
             <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
               <Soup className="size-4" aria-hidden /> Food Entry
             </h2>
+            <PeriodHeader period={period} onPeriod={setPeriod} today={today} food navigator={false} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
             <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} transactionActions={transactionActions} />
           </aside>
         </div>
@@ -207,11 +208,8 @@ export function EntryModeSwitch({
   }
 
   return (
-    <PeriodContext.Provider value={{ period, today }}>
+    <PeriodContext.Provider value={{ period, today, onPeriod: setPeriod }}>
     <div className="mx-auto w-full max-w-3xl space-y-5 max-sm:space-y-1.5">
-      {/* Totals and the period control, above every tab */}
-      <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={active === "food"} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
-
       {/* One tab bar for all the pages; on a phone it scrolls, with room at both ends so even the first and last tab can reach the middle */}
       <div
         ref={bar}
@@ -223,6 +221,9 @@ export function EntryModeSwitch({
           <Fragment key={p.id}>{p.id === "sleep" ? <span className="contents lg:hidden">{tab(active === p.id, () => show(p.id), p.label, p.icon, p.id)}</span> : tab(active === p.id, () => show(p.id), p.label, p.icon, p.id)}</Fragment>
         ))}
       </div>
+
+      {/* Totals under the tabs. Payment Entry and Food Entry show "‹ Today ›" themselves, beside their date. */}
+      <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={active === "food"} navigator={active === "transactions" || active === "sleep"} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
 
       <div
         ref={frame}

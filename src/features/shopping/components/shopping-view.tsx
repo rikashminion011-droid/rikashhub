@@ -192,7 +192,7 @@ export function ShoppingView({
                 <p className="text-xs text-muted-foreground">{when(r.occurredAt)}</p>
                 <p className="text-sm break-words">{r.reason}</p>
                 <div className="text-sm">
-                  <RecipientCell names={r.recipientIds.map((id) => ({ id, name: people.find((p) => p.id === id)?.name ?? "" })).filter((n) => n.name)} />
+                  <RecipientCell names={r.recipientIds.map((id) => ({ id, name: people.find((p) => p.id === id)?.name ?? "" })).filter((n) => n.name)} linkTo={(id) => `/shopping/recipient/${id}`} />
                 </div>
               </div>
             </li>

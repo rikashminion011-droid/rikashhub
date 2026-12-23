@@ -2,6 +2,7 @@ import {
   Bell,
   BookHeart,
   NotebookPen,
+  CalendarCheck2,
   CalendarDays,
   CalendarRange,
   Flame,
@@ -186,6 +187,7 @@ export const SLEEP_ITEMS: readonly NavItem[] = [
 /** Planning pages, in their own group. */
 export const PLANNER_ITEMS: readonly NavItem[] = [
   { title: "My Calendar", href: "/calendar", icon: CalendarRange, description: "Everything with a date in one calendar: reminders, tasks, plans, habits, meals, sleep, savings and bills.", planned: [] },
+  { title: "My Schedule", href: "/schedule", icon: CalendarCheck2, description: "Your appointments and plans in a monthly, weekly or daily calendar, with repeats, exception days and reminders.", planned: [] },
   { title: "Daily Planner", href: "/planner", icon: CalendarDays, description: "Plan each day on a timeline, with your tasks and reminders beside it.", planned: [] },
   { title: "To-Do List", href: "/todo", icon: ListTodo, description: "Tasks as sticky notes, by date, priority and category.", planned: [] },
   { title: "Reminders", href: "/reminders", icon: Bell, description: "Reminders that pop up on time, with snooze and repeats.", planned: [] },

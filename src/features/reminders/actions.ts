@@ -3,7 +3,8 @@
 import { z } from "zod";
 import { parseOr, runLife, type LifeResult } from "@/features/life/server";
 import { reminderInputSchema, type ReminderRow, type RemindersSettings } from "./model";
-import { completeReminder, createReminder, deleteReminder, dismissReminder, dueReminders, listReminders, markNotified, snoozeReminder, updateReminder } from "./server/service";
+import { rollReminders } from "@/features/schedule/server/service";
+import { completeReminder, createReminder, deleteReminder, dismissReminder, dueReminders, listReminders, markNotified, rollMissedRepeats, snoozeReminder, updateReminder } from "./server/service";
 
 const PATHS = ["/reminders", "/calendar", "/planner"];
 const id = z.uuid();
@@ -52,6 +53,8 @@ export async function dismissReminderAction(raw: unknown): Res {
 /** For the pop-up watcher: the reminders due now, marked as announced so another tab does not show them again. */
 export async function dueRemindersAction(): Promise<LifeResult<{ due: ReminderRow[]; prefs: RemindersSettings }>> {
   return runLife("reminders due", [], async (ctx) => {
+    await rollMissedRepeats(ctx.db, ctx.user.id);
+    await rollReminders(ctx.db, ctx.user.id);
     const due = await dueReminders(ctx.db, ctx.user.id);
     await markNotified(ctx.db, ctx.user.id, due.map((r) => r.id));
     return { due, prefs: ctx.settings.reminders };

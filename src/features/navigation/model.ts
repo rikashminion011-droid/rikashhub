@@ -44,7 +44,7 @@ export const DEFAULT_LAYOUT: NavLayout = {
     { id: "savings", title: "Savings & Goals", itemIds: ["/savings", "/milestones"] },
     { id: "food", title: "Food", itemIds: ["/food", "/calories"] },
     { id: "health", title: "Health", itemIds: ["/sleep", "/habits"] },
-    { id: "planner", title: "Planner", itemIds: ["/planner", "/todo", "/reminders", "/notes", "/diary"] },
+    { id: "planner", title: "Planner", itemIds: ["/schedule", "/planner", "/todo", "/reminders", "/notes", "/diary"] },
     { id: "account", title: "Account", itemIds: ["/user", "/quick-pay/settings"] },
   ],
   titles: {},

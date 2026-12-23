@@ -411,7 +411,7 @@ function ChallengeCard({
                       </th>
                     ))}
                     <th className="px-2 text-center text-xs font-medium text-muted-foreground">Streak</th>
-                    <th className="w-8" />
+                    <th className="sticky right-0 z-20 w-8 bg-card" />
                   </tr>
                 </thead>
                 <tbody>
@@ -434,7 +434,7 @@ function ChallengeCard({
                         <td className="px-2 text-center">
                           <ScoreBadge score={scoreOf(t)} />
                         </td>
-                        <td>
+                        <td className="sticky right-0 z-[1] bg-card">
                           <RowMenu label={t.name} active={t.status === "ACTIVE"} onStatus={() => onTaskStatus(t)} onEdit={() => onEditTask(t)} onDelete={() => onDeleteTask(t)} />
                         </td>
                       </tr>

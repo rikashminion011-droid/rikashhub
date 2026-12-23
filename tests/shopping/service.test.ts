@@ -10,6 +10,7 @@ import {
   getPurchase,
   listPlatforms,
   listPurchases,
+  listShoppingForRecipient,
   removePlatform,
   renamePlatform,
   saveItems,
@@ -17,6 +18,7 @@ import {
   shoppingByRecipient,
   updatePurchase,
 } from "@/features/shopping/server/service";
+import { recipientTotals } from "@/features/shopping/recipients";
 import { startTestDatabase, type TestDatabase } from "../db/test-database";
 
 const ME = { id: "77777777-7777-4777-8777-777777777777", email: "shop-me@example.com", name: "Me" };
@@ -190,5 +192,27 @@ describe("keeping a Quick Entry in step", () => {
     expect(await platformOfEntry(db, ME.id, tx)).toBeNull();
     await syncQuickEntryPurchase(db, ME.id, tx, dmart, { occurredAt: at, reason: "Back again", amountPaise: 1000 });
     expect((await getPurchase(db, ME.id, first.id))!.reason).toBe("Back again");
+  });
+});
+
+describe("everything for one recipient", () => {
+  it("lists their items with their part, sharing rows with no recipient between the purchase's people", async () => {
+    const { id } = await createPurchase(db, ME.id, rid(), input(dmart, "2026-12-17", "18:00", 30000, { recipientIds: [a, b] }));
+    const items = [
+      { name: "Belt", quantity: 1, ratePaise: 19900, recipientIds: [a] },
+      { name: "Towel", quantity: 2, ratePaise: 5000, recipientIds: [b] },
+      { name: "Mop", quantity: 1, ratePaise: 101, recipientIds: [] },
+    ];
+    await saveItems(db, ME.id, id, items);
+    const mine = (await listShoppingForRecipient(db, ME.id, a)).find((p) => p.id === id)!;
+    expect(mine.items).toMatchObject([
+      { name: "Belt", paise: 19900, sharedWith: 1 },
+      { name: "Mop", fullPaise: 101, sharedWith: 2 },
+    ]);
+    const live = recipientTotals(items.map((i) => ({ totalPaise: i.quantity * i.ratePaise, recipientIds: i.recipientIds })), [a, b]);
+    expect(live.people.find((p) => p.id === a)).toEqual({ id: a, paise: mine.paise, items: 2 });
+    expect(live.people.reduce((s, p) => s + p.paise, 0)).toBe(30001);
+    expect(recipientTotals([{ totalPaise: 500, recipientIds: [] }], [])).toEqual({ people: [], unassignedPaise: 500 });
+    expect(await listShoppingForRecipient(db, OTHER.id, a)).toEqual([]);
   });
 });
