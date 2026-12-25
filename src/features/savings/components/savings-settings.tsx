@@ -32,7 +32,7 @@ const PALETTE = ["#2563eb", "#059669", "#d97706", "#dc2626", "#7c3aed", "#db2777
 /**
  * My Savings settings. One list holds every savings category (Dental, Food, Treatment, Education, Room rent, Others…): drag a
  * row to put it in order, tick it to show it, pick its colour, and set its goal right there: the amount to save, the date to
- * save it by and the bank account its money sits in. Money into that account adds to the category, money out of it takes away.
+ * save it by and the bank account its money sits in. Money into that account adds to the category; money out of it is spent for it (counted as achieved, never twice).
  */
 export function SavingsSettingsSection({ settings, actions, onSaved }: { settings: SavingsSettings; actions: SettingsFormActions; onSaved: (s: QuickPaySettingsData) => void }) {
   const { draft, setDraft, error: sectionError, reset } = useSection("savings", settings, actions, onSaved);
@@ -115,7 +115,7 @@ export function SavingsSettingsSection({ settings, actions, onSaved }: { setting
   return (
     <SectionCard
       title="My Savings"
-      description="Your savings categories in one list: drag to reorder, tick to show, pick a colour, and set how much to save, by when, and in which bank account. Credits into that account add to the category, debits take away."
+      description="Your savings categories in one list: drag to reorder, tick to show, pick a colour, and set how much to save, by when, and in which bank account. Credits into that account add to the category, and debits count as money spent for it."
       footer={<SaveBar dirty={dirty} saving={saving} error={error ?? sectionError} onSave={() => void save()} onReset={reset} />}
     >
       <div className="space-y-2">
@@ -187,7 +187,7 @@ export function SavingsSettingsSection({ settings, actions, onSaved }: { setting
           Self transfers into the account add to the saving
         </SettingCheck>
         <SettingCheck checked={draft.rules.debits} onChange={(debits) => setDraft({ ...draft, rules: { ...draft.rules, debits } })}>
-          Debits and transfers out of the account take away from the saving
+          Debits and transfers out of the account count as spent for the saving
         </SettingCheck>
         <p className="text-xs text-muted-foreground">Only these words (leave empty to count every matching transaction):</p>
         <div className="flex flex-wrap items-center gap-1.5">

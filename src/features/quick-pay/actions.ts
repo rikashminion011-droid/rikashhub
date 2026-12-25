@@ -1,5 +1,6 @@
 "use server";
 
+import { syncScrollReminders } from "@/features/less-scroll/server/service";
 import { LIFE_SCHEMAS } from "@/features/life/settings-registry";
 import { saveTransactionTo } from "@/features/savings/server/service";
 import { revalidatePath } from "next/cache";
@@ -603,6 +604,11 @@ export async function importGpayAction(raw: unknown): Promise<QuickPayResult<{ r
 
 // ───────────────────────── Settings: labels, split, credits, keywords ─────────────────────────
 
+/** Check-ins and the wind-down reminder follow the Less Scrolling settings as soon as they are saved. */
+async function followScroll(db: Awaited<ReturnType<typeof context>>["db"], userId: string, section: SettingsSection, settings: QuickPaySettingsData) {
+  if (section === "scroll") await syncScrollReminders(db, userId, settings.scroll);
+}
+
 /** Saves one section of the settings ("fields", "split" or "credits"). The server checks it again and returns what is saved. */
 export async function saveSettingsAction(raw: unknown): Promise<QuickPayResult<{ settings: QuickPaySettingsData }>> {
   try {
@@ -613,6 +619,7 @@ export async function saveSettingsAction(raw: unknown): Promise<QuickPayResult<{
     if (!checked.success) return { ok: false, error: checked.error.issues[0]?.message ?? "Check the settings and try again." };
     const { user, db } = await context();
     const settings = await saveSettingsSection(db, user.id, section, checked.data, parsed.data.scope ?? "quick-entry");
+    await followScroll(db, user.id, section, settings);
     refresh();
     // General (theme, logo, clock format, footer) and the category names of every page are read by the whole app.
     if (section === "general" || section in LIFE_SCHEMAS) revalidatePath("/", "layout");
@@ -628,6 +635,7 @@ export async function resetSettingsAction(raw: unknown): Promise<QuickPayResult<
     if (!parsed.success) return { ok: false, error: "That section could not be found." };
     const { user, db } = await context();
     const settings = await resetSettingsSection(db, user.id, parsed.data.section, parsed.data.scope ?? "quick-entry");
+    await followScroll(db, user.id, parsed.data.section, settings);
     refresh();
     if (parsed.data.section === "general" || parsed.data.section in LIFE_SCHEMAS) revalidatePath("/", "layout");
     return { ok: true, settings };

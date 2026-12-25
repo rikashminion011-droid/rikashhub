@@ -29,6 +29,7 @@ export const SETTINGS_INDEX: readonly SettingsHit[] = [
   { page: "todo", label: "To-Do List", words: "todo to-do task tasks sticky note notes priority colour tilt 3d" },
   { page: "planner", label: "Daily Planner", words: "planner timeline day start end hours activity category reminder" },
   { page: "habits", label: "Challenges", words: "challenge challenges habit habits task streak score days colour category" },
+  { page: "scroll", label: "Less Scrolling", words: "scroll scrolling screen time phone limit check-in checkin alternatives instead wind-down night focus timer pomodoro break games reward rewards" },
   { page: "shopping", label: "Shopping Records", words: "shopping cart platform records dates" },
   { page: "credit-portal", label: "Credit Portal", words: "credit portal statement unbilled card cards names add new rename delete limit" },
   { page: "debt", label: "Debt Management", words: "debt hdfc period dates" },

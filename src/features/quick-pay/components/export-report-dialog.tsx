@@ -66,7 +66,7 @@ export function ExportReportDialog({ query, filters, count, defaultName, basePat
         </div>
         <DialogFooter className="gap-2 sm:flex-row sm:justify-end">
           <a href={file ? href("pdf") : undefined} download aria-disabled={!file} onClick={() => file && setOpen(false)} className={cn(link, "border border-input bg-background hover:bg-muted", !file && "pointer-events-none opacity-50")}>
-            <FileText className="size-4 text-red-600" aria-hidden /> Download as PDF
+            <FileText className="size-4 text-red-600 dark:text-red-400" aria-hidden /> Download as PDF
           </a>
           <a href={file ? href("xlsx") : undefined} download aria-disabled={!file} onClick={() => file && setOpen(false)} className={cn(link, "bg-primary text-primary-foreground hover:bg-primary/90", !file && "pointer-events-none opacity-50")}>
             <FileSpreadsheet className="size-4" aria-hidden /> Download as Excel

@@ -147,7 +147,7 @@ export function BankStatementTable({ rows, filtered, options, actions }: { rows:
                   <td className="max-w-56 px-3 py-1.5">
                     <ReasonCell value={row.reason} onCommit={(text) => patch(row.id, { reason: text })} />
                     {row.needsReview ? (
-                      <span title="More than one entry in Transaction History matches this row and nothing tells them apart. Nothing was filled in." className="ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                      <span title="More than one entry in Transaction History matches this row and nothing tells them apart. Nothing was filled in." className="ml-1.5 inline-block rounded bg-amber-100 dark:bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">
                         Needs review
                       </span>
                     ) : null}
@@ -194,7 +194,7 @@ export function BankStatementTable({ rows, filtered, options, actions }: { rows:
               <div className="space-y-1">
                 <p className="text-xs font-medium text-muted-foreground">Reason</p>
                 <ReasonCell value={row.reason} onCommit={(text) => patch(row.id, { reason: text })} />
-                {row.needsReview ? <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Needs review</span> : null}
+                {row.needsReview ? <span className="inline-block rounded bg-amber-100 dark:bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">Needs review</span> : null}
               </div>
               <div className="space-y-1">
                 <p className="text-xs font-medium text-muted-foreground">Category</p>

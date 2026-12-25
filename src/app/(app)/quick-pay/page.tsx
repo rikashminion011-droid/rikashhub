@@ -1,5 +1,6 @@
 import { listFoodProfilesAction, recordProfileMealAction } from "@/features/food-profiles/actions";
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { DatabaseUnavailable } from "@/components/shared/database-unavailable";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import {
@@ -18,14 +19,15 @@ import { getFoodPricingAction, getFoodTotalAction,
   getRecentFoodAction, saveFoodEntryAction } from "@/features/food/actions";
 import { EntryModeSwitch } from "@/features/food/components/entry-mode-switch";
 import { SleepShortcuts } from "@/features/sleep/components/sleep-shortcuts";
-import { loadTracking, type SleepTrackData } from "@/features/sleep/server/tracking";
+import { loadTracking } from "@/features/sleep/server/tracking";
 import { sleepEventAction } from "@/features/sleep/tracking-actions";
 import { QuickEntryForm } from "@/features/quick-pay/components/quick-entry-form";
 import { TransactionsPanel } from "@/features/quick-pay/components/transactions-panel";
 import { istDateOf } from "@/features/quick-pay/datetime";
-import { getEntry } from "@/features/quick-pay/server/entries";
+import { parseTxFilters } from "@/features/quick-pay/filters";
+import { getEntry, listForExport } from "@/features/quick-pay/server/entries";
 import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
-import type { EntryDetails, QuickPayOptions } from "@/features/quick-pay/types";
+import type { DayList, EntryDetails, QuickPayOptions } from "@/features/quick-pay/types";
 import { addPersonAction } from "@/features/users/actions";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
@@ -33,6 +35,22 @@ import { getPrisma } from "@/lib/db/prisma";
 export const metadata: Metadata = { title: "Quick Entry" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The Sleep tab's buttons. Read on their own, so the entry form does not wait for them. */
+async function SleepTab({ userId, settings }: { userId: string; settings: QuickPayOptions["settings"]["sleepTrack"] }) {
+  const data = await loadTracking(getPrisma(), userId, 3).catch(() => ({ events: [], checkins: [] }));
+  return <SleepShortcuts settings={settings} initial={data} record={sleepEventAction} />;
+}
+
+/** Today's transactions and totals. If they cannot be read here, the page asks for them itself. */
+async function loadToday(userId: string, today: string): Promise<DayList | null> {
+  try {
+    return { date: today, ...(await listForExport(getPrisma(), userId, parseTxFilters({ from: today, to: today }), 500)) };
+  } catch (error) {
+    console.error("[quick-pay] could not load today's transactions", error);
+    return null;
+  }
+}
 
 export default async function QuickPayPage({ searchParams }: PageProps<"/quick-pay">) {
   const user = await requireUser();
@@ -42,16 +60,17 @@ export default async function QuickPayPage({ searchParams }: PageProps<"/quick-p
 
   let options: QuickPayOptions;
   let entry: EntryDetails | null = null;
-  let sleepData: SleepTrackData = { events: [], checkins: [] };
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
     [options, entry] = await Promise.all([getQuickPayOptions(db, user.id), entryId ? getEntry(db, user.id, entryId) : Promise.resolve(null)]);
-    sleepData = await loadTracking(db, user.id, 3).catch(() => sleepData);
   } catch (error) {
     console.error("[quick-pay] could not load from the database", error);
     return <DatabaseUnavailable />;
   }
+
+  // Not awaited: the form is sent to the screen first, and today's list follows, ready before the Transactions tab is opened.
+  const todayList = loadToday(user.id, today);
 
   const adders = { addCategory: addCategoryAction, addPerson: addPersonAction, assignReason: assignReasonAction };
   const entryActions = { saveEntry: saveEntryAction, deleteEntry: deleteEntryAction, getEntry: getEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getOptionsAction, saveTransfer: saveTransferAction, ...adders };
@@ -59,7 +78,12 @@ export default async function QuickPayPage({ searchParams }: PageProps<"/quick-p
   return (
     <EntryModeSwitch
       today={today}
-      sleep={<SleepShortcuts settings={options.settings.sleepTrack} initial={sleepData} record={sleepEventAction} />}
+      todayList={todayList}
+      sleep={
+        <Suspense fallback={null}>
+          <SleepTab userId={user.id} settings={options.settings.sleepTrack} />
+        </Suspense>
+      }
       getTotals={getPeriodTotalsAction}
       transactionActions={entryActions}
       foodActions={{ getPricing: getFoodPricingAction, saveEntry: saveFoodEntryAction, getTotal: getFoodTotalAction, getRecent: getRecentFoodAction, listProfiles: listFoodProfilesAction, recordProfileMeal: recordProfileMealAction }}

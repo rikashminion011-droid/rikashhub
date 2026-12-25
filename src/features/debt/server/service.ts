@@ -114,7 +114,7 @@ export async function getDebtHistory(db: PrismaClient, userId: string, partyId: 
     db.splitPayment.findMany({ where: { userId, partyId, deletedAt: null, ...(when ? { paidAt: when } : {}) }, orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }] }),
     shoppingShares(db, userId, rangeOf(q)),
     portalShares(db, userId, rangeOf(q), hdfcOf(q)),
-    db.debtEntry.findMany({ where: { userId, partyId, deletedAt: null, ...(when ? { occurredAt: when } : {}) } }),
+    db.debtEntry.findMany({ where: { userId, partyId, deletedAt: null, ...(when ? { occurredAt: when } : {}) }, include: { category: { select: { name: true } } } }),
   ]);
 
   const items: DebtSplitItem[] = splits
@@ -152,20 +152,26 @@ export async function getDebtHistory(db: PrismaClient, userId: string, partyId: 
     ...portal
       .filter((s) => s.partyId === partyId)
       .map((s): DebtItem => ({ id: `portal:${s.source}:${s.id}`, source: "CREDIT_PORTAL", occurredAt: s.occurredAt, reason: s.reason, category: s.category, related: `${s.portal} · ${s.source === "STATEMENT" ? "Statement" : "Unbilled"}`, amountPaise: s.amountPaise, href: `/credit-cards?portal=${s.portalId}&tab=${s.source === "STATEMENT" ? "statement" : "unbilled"}` })),
-    ...manualEntries.map((m): DebtItem => ({ id: `manual:${m.id}`, source: "MANUAL", occurredAt: m.occurredAt.toISOString(), reason: m.reason, category: "", related: "Added debt", amountPaise: paiseOf(m.amount), href: null })),
+    ...manualEntries.map((m): DebtItem => ({ id: `manual:${m.id}`, source: "MANUAL", occurredAt: m.occurredAt.toISOString(), reason: m.reason, category: m.category?.name ?? "", related: "Added debt", amountPaise: paiseOf(m.amount), href: null })),
     ...payments.map((p): DebtItem => ({ id: `pay:${p.id}`, source: "PAYMENT", occurredAt: p.paidAt.toISOString(), reason: p.note ?? "Payment", category: "", related: p.transactionId ? "Credited By" : "Paid", amountPaise: paiseOf(p.amount), href: p.transactionId ? `/quick-pay?entry=${p.transactionId}` : null })),
   ].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
 
   return { row, splits: items, payments: pays, items: all };
 }
 
-/** Adds debts by hand for one person: a reason and an amount each. They count in that person's total; a minus amount takes away from it. */
+/** The categories a debt added by hand can have: the expense categories, a sub-category written "Food › Dosa". */
+export async function listDebtCategories(db: PrismaClient, userId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await db.transactionCategory.findMany({ where: { userId, deletedAt: null, type: "EXPENSE" }, select: { id: true, name: true, parentId: true }, orderBy: [{ createdAt: "asc" }, { name: "asc" }] });
+  return rows.filter((c) => c.parentId === null).flatMap((main) => [{ id: main.id, name: main.name }, ...rows.filter((c) => c.parentId === main.id).map((c) => ({ id: c.id, name: `${main.name} › ${c.name}` }))]);
+}
+
+/** Adds debts by hand for one person: a reason and an amount each, and if chosen their own date and time and a category. They count in that person's total; a minus amount takes away from it. */
 export async function addDebtEntries(
   db: PrismaClient,
   userId: string,
-  input: { partyId: string; rows: readonly { reason: string; amountPaise: number }[]; occurredAt: Date },
+  input: { partyId: string; rows: readonly { reason: string; amountPaise: number; occurredAt?: Date; categoryId?: string | null }[]; /** For rows without a date of their own. */ occurredAt: Date },
 ): Promise<number> {
-  const rows = input.rows.map((r) => ({ reason: r.reason.trim().replace(/\s+/g, " "), amountPaise: r.amountPaise })).filter((r) => r.reason !== "" || r.amountPaise !== 0);
+  const rows = input.rows.map((r) => ({ reason: r.reason.trim().replace(/\s+/g, " "), amountPaise: r.amountPaise, occurredAt: r.occurredAt ?? input.occurredAt, categoryId: r.categoryId ?? null })).filter((r) => r.reason !== "" || r.amountPaise !== 0);
   if (rows.length === 0) throw new ExpenseError("Add at least one reason and amount.");
   if (rows.length > 50) throw new ExpenseError("Add at most 50 rows at a time.");
   for (const r of rows) {
@@ -174,10 +180,12 @@ export async function addDebtEntries(
     if (!Number.isSafeInteger(r.amountPaise) || r.amountPaise === 0) throw new ExpenseError(`Enter an amount other than zero for ${r.reason}.`);
     if (Math.abs(r.amountPaise) > MAX_PAYMENT_PAISE) throw new ExpenseError("That amount is too large.");
   }
-  if (Number.isNaN(input.occurredAt.getTime())) throw new ExpenseError("Choose a valid date.");
+  if (rows.some((r) => Number.isNaN(r.occurredAt.getTime()))) throw new ExpenseError("Choose a valid date.");
+  const categoryIds = [...new Set(rows.flatMap((r) => (r.categoryId ? [r.categoryId] : [])))];
+  if (categoryIds.length > 0 && (await db.transactionCategory.count({ where: { id: { in: categoryIds }, userId, deletedAt: null } })) !== categoryIds.length) throw new ExpenseError("That category no longer exists. Choose another one.");
   const person = await db.expenseParty.findFirst({ where: { id: input.partyId, userId, deletedAt: null, nameKey: { not: SELF_KEY } } });
   if (!person) throw new ExpenseError("That person no longer exists.", "NOT_FOUND");
-  await db.debtEntry.createMany({ data: rows.map((r) => ({ userId, partyId: person.id, reason: r.reason, amount: paiseToDecimalString(r.amountPaise), occurredAt: input.occurredAt })) });
+  await db.debtEntry.createMany({ data: rows.map((r) => ({ userId, partyId: person.id, reason: r.reason, amount: paiseToDecimalString(r.amountPaise), occurredAt: r.occurredAt, categoryId: r.categoryId })) });
   await db.auditLog.create({ data: { userId, action: "debt.entry", entity: "debt_entry", entityId: person.id, after: { rows: rows.length, totalPaise: rows.reduce((s, r) => s + r.amountPaise, 0) } } });
   return rows.length;
 }

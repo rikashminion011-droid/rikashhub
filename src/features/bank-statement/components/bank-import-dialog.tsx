@@ -155,7 +155,7 @@ export function BankImportDialog({ banks, importRows }: { banks: { id: string; l
             {entries.map((e) => {
               const locked = e.status === "reading" || e.status === "importing" || e.status === "done";
               return (
-                <li key={e.key} className={cn("space-y-2 rounded-xl border p-3", e.status === "done" && "border-green-300 bg-green-50/50", e.status === "failed" && "border-red-300 bg-red-50/50")}>
+                <li key={e.key} className={cn("space-y-2 rounded-xl border p-3", e.status === "done" && "border-green-300 dark:border-green-500/50 bg-green-50/50 dark:bg-green-500/15", e.status === "failed" && "border-red-300 dark:border-red-500/50 bg-red-50/50 dark:bg-red-500/15")}>
                   <div className="flex items-start gap-2">
                     <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                     <div className="min-w-0 flex-1">
@@ -205,7 +205,7 @@ export function BankImportDialog({ banks, importRows }: { banks: { id: string; l
           </ul>
         ) : null}
 
-        {unmapped > 0 ? <p className="text-xs text-amber-700">{unmapped} file{unmapped === 1 ? " has" : "s have"} no bank yet. Choose one for each; files without a bank are not imported.</p> : null}
+        {unmapped > 0 ? <p className="text-xs text-amber-700 dark:text-amber-400">{unmapped} file{unmapped === 1 ? " has" : "s have"} no bank yet. Choose one for each; files without a bank are not imported.</p> : null}
         {totals.imported + totals.duplicates + totals.skipped > 0 ? (
           <p className="text-sm">
             <span className="font-semibold">Total: {totals.imported} imported</span> · {totals.duplicates} already there · {totals.skipped} skipped
@@ -242,13 +242,13 @@ function StatusBadge({ entry }: { entry: Entry }) {
       );
     case "done":
       return (
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700">
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 dark:text-green-400">
           <CheckCircle2 className="size-3.5" aria-hidden /> Imported
         </span>
       );
     case "failed":
       return (
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-red-700">
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-red-700 dark:text-red-400">
           <XCircle className="size-3.5" aria-hidden /> Failed
         </span>
       );

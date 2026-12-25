@@ -4,8 +4,9 @@ import { label, labelListSchema } from "@/features/life/labels";
 /**
  * My Savings. Each savings category in Settings (Dental, Food, Education…) is a goal: its target amount, the date to save it
  * by and the bank account its money sits in are set right there in the one Settings list. A goal's saved amount = what was
- * saved before + manual contributions − withdrawals + the money that came into its linked bank account − the money that went
- * out of it (as Settings says), + whatever Quick Entry's Save to gave it (a credit adds, a debit takes away). That is worked out
+ * saved before + manual contributions + the money that came into its linked bank account + credits Quick Entry's Save to gave it;
+ * debits (Save to debits, money out of the account, withdrawals) are money spent for the goal and count as achieved too, without
+ * counting money twice (see goalSummary). That is worked out
  * each time from the transactions themselves, so editing or deleting a transaction changes the goal too, and nothing is stored
  * twice. A transaction can be given wholly to one goal (ASSIGN) or left out of a goal (EXCLUDE).
  *
@@ -154,7 +155,14 @@ export function goalContributions(goals: readonly GoalRecord[], entries: readonl
 }
 
 export interface GoalSummary {
+  /** How much of the goal is achieved: what was added or what was spent on it, whichever is more (see goalSummary). */
   savedPaise: number;
+  /** Money added: credits, Save to credits, money added here, saved before. */
+  addedPaise: number;
+  /** Money spent for it: debits, Save to debits, withdrawals. */
+  spentPaise: number;
+  /** Added − spent: what is still kept aside (below 0 when more was spent than added). */
+  balancePaise: number;
   remainingPaise: number;
   /** 0–100+, one decimal. */
   percent: number;
@@ -166,14 +174,21 @@ export interface GoalSummary {
 
 const dayNumber = (date: string) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000;
 
+/**
+ * A credit adds to the goal; a debit is money spent for the goal, so it counts as achieved too. Money that was added and then
+ * spent is the same money, so it is not counted twice: achieved = the larger of added and spent. With a ₹3,000 goal, ₹2,000
+ * credited = ₹2,000 achieved; ₹2,000 debited = ₹2,000 achieved; ₹2,000 credited then ₹2,000 spent = still ₹2,000 achieved.
+ */
 export function goalSummary(goal: Pick<GoalRecord, "targetPaise" | "targetDate">, contributions: readonly Contribution[], today: string): GoalSummary {
-  const savedPaise = contributions.reduce((s, c) => s + c.amountPaise, 0);
+  const addedPaise = contributions.reduce((s, c) => s + Math.max(0, c.amountPaise), 0);
+  const spentPaise = contributions.reduce((s, c) => s + Math.max(0, -c.amountPaise), 0);
+  const savedPaise = Math.max(addedPaise, spentPaise);
   const remainingPaise = Math.max(0, goal.targetPaise - savedPaise);
   const percent = goal.targetPaise > 0 ? Math.round((savedPaise / goal.targetPaise) * 1000) / 10 : 0;
   const daysLeft = goal.targetDate ? Math.max(0, dayNumber(goal.targetDate) - dayNumber(today)) : null;
   let monthlyNeededPaise: number | null = null;
   if (daysLeft !== null) monthlyNeededPaise = remainingPaise === 0 ? 0 : daysLeft === 0 ? remainingPaise : Math.ceil(remainingPaise / Math.max(1, daysLeft / 30.4375));
-  return { savedPaise, remainingPaise, percent, daysLeft, monthlyNeededPaise, reached: savedPaise >= goal.targetPaise && goal.targetPaise > 0 };
+  return { savedPaise, addedPaise, spentPaise, balancePaise: addedPaise - spentPaise, remainingPaise, percent, daysLeft, monthlyNeededPaise, reached: savedPaise >= goal.targetPaise && goal.targetPaise > 0 };
 }
 
 /** Checks a goal typed in the form. */

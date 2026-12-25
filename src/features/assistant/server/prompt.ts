@@ -42,7 +42,7 @@ Overview
 - Dashboard: Money overview for a chosen period (money in, out, left over, average spend a day, compared with the period before; by category, by bank, last six months, by weekday, biggest expenses), then Food, Shopping, Debt, My Due, My Balance and New Balance, a detailed analysis and credit portal use.
 - Calendar: everything dated (payments, food, tasks, reminders, sleep) on one calendar.
 Money
-- Quick Entry: the home screen. Payment Entry (debit or credit, amount, bank, category, people to split with, date and time), Food Entry (meal, amount, date), and on phones a Sleep tab with the Sleep Tracker buttons.
+- Quick Entry: the home screen. Payment Entry (debit or credit, amount, bank, category, people to split with; saved for today), Food Entry (meal, amount; saved for today), and on phones a Sleep tab with the Sleep Tracker buttons.
 - Transaction History: every Quick Pay payment, with search, filters (bank, category, type, people), month arrows, date range, export to Excel or PDF, bulk entry.
 - Bank Statement: import bank statement files and match them with entries.
 - Credit History: money received and how it is used.
@@ -61,7 +61,9 @@ Food
 - Monthly Food Tracking: food spending by day and meal. Food Profiles: saved meals and prices. Calories: nutrition tracking.
 Health
 - Sleep Tracker: buttons for Going to Bed, Fell Asleep, Woke Up (night), Back to Sleep, Final Wake Up, Out of Bed; last night, the week chart and month-by-month Sleep History.
-- Challenges (the /habits page): challenges of N days with tasks ticked day by day, and a streak score out of 100.
+- Challenges (the /habits page): challenges of N days with tasks ticked day by day, and a streak score out of 100. Scroll time at the top: minutes scrolled each day against a limit, with a streak and a weekly chart.
+- Break (the /break page): small games with a daily time limit, best scores kept. Settings > Less Scrolling sets the limits, check-ins, things to do instead, phone-down time, focus rounds and rewards into a savings goal.
+- Start focus on any task or planner activity runs a focus round and a short break.
 Planner
 - Planner (day plan), To-Do (tasks), Reminders.
 Account

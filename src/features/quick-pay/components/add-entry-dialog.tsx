@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -11,21 +11,20 @@ import { TOOL_BUTTON } from "./tool-button";
 
 /**
  * Add on Transaction History: the Quick Entry form in a pop-up, so adding a transaction never leaves the page. It uses Quick
- * Entry's own settings (fetched each time it opens, so it always matches the Quick Entry page), and closes once an entry is
- * saved; the list behind it refreshes.
+ * Entry's own settings, and closes once an entry is saved; the list behind it refreshes. The form opens at once with the options
+ * that came with the page, and the latest are read behind it, so it always matches the Quick Entry page.
  */
-export function AddEntryDialog({ actions }: { actions: QuickPayActions & QuickAddActions }) {
+export function AddEntryDialog({ initialOptions, actions }: { /** Quick Entry's options as the page loaded them. */ initialOptions: QuickPayOptions; actions: QuickPayActions & QuickAddActions }) {
   const [open, setOpen] = useState(false);
-  const [options, setOptions] = useState<QuickPayOptions | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [latest, setLatest] = useState<QuickPayOptions | null>(null);
+  const options = latest ?? initialOptions;
   // A fresh form each time the pop-up opens.
   const [round, setRound] = useState(0);
 
   async function load() {
-    setError(null);
-    const result = await actions.getOptions().catch(() => ({ ok: false as const, error: "Could not reach the server. Check your connection and try again." }));
-    if (result.ok) setOptions(result.options);
-    else setError(result.error);
+    // If this fails the form still works with the options it has; saving says so if the server cannot be reached.
+    const result = await actions.getOptions().catch(() => null);
+    if (result?.ok) setLatest(result.options);
   }
 
   return (
@@ -48,20 +47,7 @@ export function AddEntryDialog({ actions }: { actions: QuickPayActions & QuickAd
           <DialogTitle>Add transaction</DialogTitle>
           <DialogDescription className="sr-only">The Quick Entry form. Save to add it to Transaction History.</DialogDescription>
         </DialogHeader>
-        {options ? (
-          <QuickEntryForm key={round} initialOptions={options} initialEntry={null} actions={actions} onSaved={() => setOpen(false)} />
-        ) : error ? (
-          <div className="space-y-2 py-6 text-center text-sm">
-            <p role="alert" className="text-destructive">{error}</p>
-            <button type="button" onClick={() => void load()} className="font-medium text-primary underline-offset-4 hover:underline">
-              Try again
-            </button>
-          </div>
-        ) : (
-          <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" aria-hidden /> Loading Quick Entry…
-          </p>
-        )}
+        <QuickEntryForm key={round} initialOptions={options} initialEntry={null} actions={actions} onSaved={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );

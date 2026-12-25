@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { istDateOf, istInstant } from "@/features/quick-pay/datetime";
+import { SCROLL_SOURCES } from "@/features/less-scroll/model";
 import { isDueNow, missedMovesTo, nextDue, type ReminderInput, type ReminderRow, type Repeat } from "../model";
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -33,8 +34,8 @@ export async function rollMissedRepeats(db: PrismaClient, userId: string, now = 
 }
 
 export async function listReminders(db: PrismaClient, userId: string): Promise<ReminderRow[]> {
-  // My Schedule's reminders are set from the schedule entry, so they are not listed (or changed) here.
-  const rows = await db.userReminder.findMany({ where: { userId, deletedAt: null, OR: [{ sourceType: null }, { sourceType: { not: "schedule" } }] }, orderBy: [{ dueAt: "asc" }], take: 2000 });
+  // My Schedule's reminders are set from the schedule entry, and Less Scrolling's from its settings, so they are not listed (or changed) here.
+  const rows = await db.userReminder.findMany({ where: { userId, deletedAt: null, OR: [{ sourceType: null }, { sourceType: { notIn: ["schedule", ...SCROLL_SOURCES] } }] }, orderBy: [{ dueAt: "asc" }], take: 2000 });
   return rows.map(toReminder);
 }
 

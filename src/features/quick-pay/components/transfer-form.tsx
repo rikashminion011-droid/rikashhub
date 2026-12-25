@@ -160,8 +160,8 @@ export function TransferForm({
           <label htmlFor="tr-amount" className={labelClass}>
             Amount{fixedAmount !== undefined ? <span className="ml-1 font-normal">· from the row</span> : null}
           </label>
-          <div className="flex overflow-hidden rounded-xl border border-amber-300 bg-amber-50/60 focus-within:ring-3 focus-within:ring-amber-300/40 aria-[invalid=true]:border-destructive" aria-invalid={!!errors.amount}>
-            <span aria-hidden className="flex w-9 items-center justify-center bg-amber-100/60 text-base">
+          <div className="flex overflow-hidden rounded-xl border border-amber-300 dark:border-amber-500/50 bg-amber-50/60 dark:bg-amber-500/15 focus-within:ring-3 focus-within:ring-amber-300/40 aria-[invalid=true]:border-destructive" aria-invalid={!!errors.amount}>
+            <span aria-hidden className="flex w-9 items-center justify-center bg-amber-100/60 dark:bg-amber-500/15 text-base">
               ₹
             </span>
             <Input
@@ -198,7 +198,7 @@ export function TransferForm({
         </p>
       ) : null}
 
-      <Button type="submit" size="lg" className="h-11 w-full rounded-xl bg-primary text-base text-white hover:bg-primary/90" disabled={saving}>
+      <Button type="submit" size="lg" className="h-11 w-full rounded-xl bg-primary text-base text-primary-foreground hover:bg-primary/90" disabled={saving}>
         {saving ? <Loader2 className="animate-spin" /> : <Check />}
         {saving ? "Saving…" : onChoose ? "Add to the sheet" : "Save Transfer"}
       </Button>

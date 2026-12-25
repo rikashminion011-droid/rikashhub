@@ -6,8 +6,8 @@ import { formatINR } from "@/lib/finance";
 import type { getFoodTotalAction } from "@/features/food/actions";
 import type { getPeriodTotalsAction } from "../actions";
 import { periodRange, type Period } from "../period";
-import type { TxTotals } from "../types";
-import { DATA_CHANGED_EVENT } from "./period-context";
+import type { DayList, TxTotals } from "../types";
+import { DATA_CHANGED_EVENT, readyList } from "./period-context";
 import { PeriodNavigator } from "./period-navigator";
 
 /**
@@ -21,10 +21,8 @@ export function PeriodHeader({
   food,
   getTotals,
   getFoodTotal,
-  navigator = true,
+  todayList,
 }: {
-  /** False where the page below shows "‹ Today ›" itself, beside the entry's date (Payment Entry and Food Entry). */
-  navigator?: boolean;
   period: Period;
   onPeriod: (next: Period) => void;
   today: string;
@@ -32,10 +30,13 @@ export function PeriodHeader({
   food: boolean;
   getTotals: typeof getPeriodTotalsAction;
   getFoodTotal: typeof getFoodTotalAction;
+  /** Today's list, sent with the page: its totals are shown until the first read is back. */
+  todayList?: DayList | null;
 }) {
-  const [money, setMoney] = useState<TxTotals | null>(null);
+  const [loadedMoney, setMoney] = useState<TxTotals | null>(null);
   const [meals, setMeals] = useState<{ totalPaise: number; count: number } | null>(null);
   const latest = useRef(0);
+  const money = loadedMoney ?? readyList(todayList, period)?.totals ?? null;
 
   const load = useCallback(() => {
     const mine = ++latest.current;
@@ -72,25 +73,23 @@ export function PeriodHeader({
         ) : (
           <dl className="grid flex-1 grid-cols-2 text-center sm:flex sm:flex-none sm:gap-6 sm:text-left">
             <div className={stat}>
-              <dt className="text-xs font-semibold text-muted-foreground max-sm:text-[11px]">Total Credit</dt>
-              <dd className="text-base font-bold tracking-tight text-green-600 tabular-nums sm:text-xl" aria-live="polite">
+              <dt className="sr-only">Total Credit</dt>
+              <dd className="text-base font-bold tracking-tight text-green-600 dark:text-green-400 tabular-nums sm:text-xl" aria-live="polite">
                 {money ? formatINR(money.creditPaise) : "…"} <ArrowUp className="inline size-4 align-[-2px]" aria-hidden />
               </dd>
             </div>
             <div className={stat}>
-              <dt className="text-xs font-semibold text-muted-foreground max-sm:text-[11px]">Total Debit</dt>
-              <dd className="text-base font-bold tracking-tight text-red-600 tabular-nums sm:text-xl" aria-live="polite">
+              <dt className="sr-only">Total Debit</dt>
+              <dd className="text-base font-bold tracking-tight text-red-600 dark:text-red-400 tabular-nums sm:text-xl" aria-live="polite">
                 <ArrowDown className="inline size-4 align-[-2px]" aria-hidden /> {money ? formatINR(money.debitPaise) : "…"}
               </dd>
             </div>
           </dl>
         )}
       </div>
-      {navigator ? (
-        <div className="flex justify-center sm:justify-end">
-          <PeriodNavigator value={period} onChange={onPeriod} today={today} />
-        </div>
-      ) : null}
+      <div className="flex justify-center sm:justify-end">
+        <PeriodNavigator value={period} onChange={onPeriod} today={today} />
+      </div>
     </div>
   );
 }

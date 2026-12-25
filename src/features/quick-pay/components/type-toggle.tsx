@@ -42,7 +42,7 @@ export function TypeToggle({
   };
   useEffect(() => stop, []);
 
-  const box = size === "sm" ? "size-8 rounded-lg" : "size-9 rounded-lg max-sm:size-8";
+  const box = size === "sm" ? "size-8 rounded-lg" : "size-9 rounded-lg";
   const base = cn("relative flex shrink-0 items-center justify-center border transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 [-webkit-touch-callout:none]", box);
 
   return (
@@ -78,7 +78,7 @@ export function TypeToggle({
         onContextMenu={(e) => {
           if (onDebitHistory) e.preventDefault();
         }}
-        className={cn(base, value === "DEBIT" ? "border-red-500 bg-red-500 text-white shadow-sm" : "border-red-200 bg-red-50 text-red-600 hover:bg-red-100")}
+        className={cn(base, value === "DEBIT" ? "border-red-500 bg-red-500 text-white shadow-sm" : "border-red-200 dark:border-red-500/50 bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/25")}
       >
         <Minus className="size-4" strokeWidth={2.6} aria-hidden />
         {historyOn ? <span aria-hidden className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-white bg-amber-400" /> : null}
@@ -90,7 +90,7 @@ export function TypeToggle({
         aria-label="Credit (money in)"
         title="Credit"
         onClick={() => onChange("CREDIT")}
-        className={cn(base, value === "CREDIT" ? "border-green-500 bg-green-500 text-white shadow-sm" : "border-green-200 bg-green-50 text-green-600 hover:bg-green-100")}
+        className={cn(base, value === "CREDIT" ? "border-green-500 bg-green-500 text-white shadow-sm" : "border-green-200 dark:border-green-500/50 bg-green-50 dark:bg-green-500/15 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-500/25")}
       >
         <Plus className="size-4" strokeWidth={2.6} aria-hidden />
       </button>
@@ -109,8 +109,8 @@ export function SelfTransferButton({ onClick, size = "md", className, active }: 
       title="Self Transfer: move money between your own banks"
       className={cn(
         "flex shrink-0 items-center justify-center border transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        active ? "border-yellow-500 bg-yellow-400 text-yellow-950 shadow-sm" : "border-yellow-300 bg-yellow-50 text-yellow-700 hover:bg-yellow-100",
-        size === "sm" ? "size-8 rounded-lg" : "size-9 rounded-lg max-sm:size-8",
+        active ? "border-yellow-500 bg-yellow-400 text-yellow-950 shadow-sm" : "border-yellow-300 dark:border-yellow-500/50 bg-yellow-50 dark:bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 hover:bg-yellow-100 dark:hover:bg-yellow-500/25",
+        size === "sm" ? "size-8 rounded-lg" : "size-9 rounded-lg",
         className,
       )}
     >

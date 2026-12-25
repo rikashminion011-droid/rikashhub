@@ -57,6 +57,8 @@ function Body({ reason, categories, currentId, onAssign, onClose }: { reason: st
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
+        // This pop-up sits inside the entry form: its own Save must not save the entry as well.
+        e.stopPropagation();
         void save();
       }}
       className="space-y-4"

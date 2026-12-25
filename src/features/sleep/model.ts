@@ -14,9 +14,9 @@ export function sleepStatus(minutes: number): SleepStatus {
 
 /** One set of names and colours for the records, the chart and every report. */
 export const STATUS: Record<SleepStatus, { label: string; /** text */ text: string; /** soft background */ soft: string; /** solid fill of a bar */ bar: string }> = {
-  INSUFFICIENT: { label: "Insufficient Sleep", text: "text-red-600", soft: "bg-red-50 text-red-700", bar: "bg-red-500" },
-  NORMAL: { label: "Normal Sleep", text: "text-green-600", soft: "bg-green-50 text-green-700", bar: "bg-green-500" },
-  OVERTIME: { label: "Overtime Sleep", text: "text-orange-600", soft: "bg-orange-50 text-orange-700", bar: "bg-orange-500" },
+  INSUFFICIENT: { label: "Insufficient Sleep", text: "text-red-600 dark:text-red-400", soft: "bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400", bar: "bg-red-500" },
+  NORMAL: { label: "Normal Sleep", text: "text-green-600 dark:text-green-400", soft: "bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-400", bar: "bg-green-500" },
+  OVERTIME: { label: "Overtime Sleep", text: "text-orange-600 dark:text-orange-400", soft: "bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-400", bar: "bg-orange-500" },
 };
 
 /** 445 minutes as "7 hours 25 minutes"; "45 minutes" and "2 hours" are written without the empty part. */

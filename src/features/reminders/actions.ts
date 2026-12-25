@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import type { Label } from "@/features/life/labels";
 import { parseOr, runLife, type LifeResult } from "@/features/life/server";
 import { reminderInputSchema, type ReminderRow, type RemindersSettings } from "./model";
 import { rollReminders } from "@/features/schedule/server/service";
@@ -50,13 +51,13 @@ export async function dismissReminderAction(raw: unknown): Res {
   });
 }
 
-/** For the pop-up watcher: the reminders due now, marked as announced so another tab does not show them again. */
-export async function dueRemindersAction(): Promise<LifeResult<{ due: ReminderRow[]; prefs: RemindersSettings }>> {
+/** For the pop-up watcher: the reminders due now (and the alternatives a scroll check-in suggests), marked as announced so another tab does not show them again. */
+export async function dueRemindersAction(): Promise<LifeResult<{ due: ReminderRow[]; prefs: RemindersSettings; swaps: Label[] }>> {
   return runLife("reminders due", [], async (ctx) => {
     await rollMissedRepeats(ctx.db, ctx.user.id);
     await rollReminders(ctx.db, ctx.user.id);
     const due = await dueReminders(ctx.db, ctx.user.id);
     await markNotified(ctx.db, ctx.user.id, due.map((r) => r.id));
-    return { due, prefs: ctx.settings.reminders };
+    return { due, prefs: ctx.settings.reminders, swaps: ctx.settings.scroll.swaps };
   });
 }

@@ -91,31 +91,32 @@ export async function deletePaymentAction(raw: unknown): Promise<DebtResult<{ hi
   }
 }
 
-const debtSchema = z.object({ partyId: id, date: z.string().max(10).optional(), rows: z.array(z.object({ reason: z.string().max(400), amount: z.string().max(20) })).max(60) });
+const debtSchema = z.object({
+  partyId: id,
+  rows: z.array(z.object({ reason: z.string().max(400), amount: z.string().max(20), date: z.string().max(10), time: z.string().max(5), categoryId: id.nullable() })).max(60),
+});
 
-/** Adds debts by hand (a reason and an amount per row) to one person's total. */
+/** Adds debts by hand (a reason, amount, date and time, and category per row) to one person's total. */
 export async function addDebtEntriesAction(raw: unknown): Promise<DebtResult> {
   try {
     const parsed = debtSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, error: "The debts could not be read." };
-    const rows: { reason: string; amountPaise: number }[] = [];
+    const rows: { reason: string; amountPaise: number; occurredAt: Date; categoryId: string | null }[] = [];
     for (const r of parsed.data.rows) {
       if (r.reason.trim() === "" && r.amount.trim() === "") continue;
       // A minus amount takes away from the debt.
       const amountPaise = parseSignedAmountInput(r.amount);
       if (amountPaise === null || amountPaise === 0) return { ok: false, error: `Enter the amount for ${r.reason.trim() || "each row"} like 500, 250.50 or -500.` };
-      rows.push({ reason: r.reason, amountPaise });
-    }
-    let occurredAt = new Date();
-    if (parsed.data.date) {
+      let occurredAt: Date;
       try {
-        occurredAt = istInstant(parsed.data.date, "12:00");
+        occurredAt = istInstant(r.date, r.time);
       } catch {
-        return { ok: false, error: "Choose a valid date." };
+        return { ok: false, error: `Choose the date and time for ${r.reason.trim() || "each row"}.` };
       }
+      rows.push({ reason: r.reason, amountPaise, occurredAt, categoryId: r.categoryId });
     }
     const { user, db } = await context();
-    await addDebtEntries(db, user.id, { partyId: parsed.data.partyId, rows, occurredAt });
+    await addDebtEntries(db, user.id, { partyId: parsed.data.partyId, rows, occurredAt: new Date() });
     revalidatePath("/debt", "layout");
     revalidatePath("/monthly-due", "layout");
     revalidatePath("/dashboard", "layout");

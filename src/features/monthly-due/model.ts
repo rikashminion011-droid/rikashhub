@@ -41,8 +41,34 @@ export function monthsOfRange(from: string, to: string): string[] {
   return out;
 }
 
+/** The exact date of a row ("2026-11-05"), or "" when only its month was chosen. */
+export const itemDate = (row: { month: string; day?: number | null }) => (row.day ? `${row.month}-${String(row.day).padStart(2, "0")}` : "");
+
+const lastDay = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+
+/** Whether the month has this day (31 November is not a date). */
+export const dayInMonth = (month: string, day: number) => Number.isInteger(day) && day >= 1 && day <= lastDay(month);
+
 /** The key a monthly bill is ticked by: its month and name, so it keeps its tick when the list is saved again. */
 export const billKey = (row: { month: string; name: string }) => `${row.month}:${row.name.trim().replace(/\s+/g, " ").toLowerCase()}`;
+
+/** The boxes of Monthly Due that can have their own dates. */
+export const DUE_BOXES = ["myDue", "bills", "debt"] as const;
+export type DueBox = (typeof DUE_BOXES)[number];
+
+export interface BoxPeriod {
+  from: string;
+  to: string;
+  all: boolean;
+  /** Whether the box has dates of its own (else it follows the page). */
+  own: boolean;
+}
+
+/** A dated row counts on its date; a row with only a month counts when the period touches that month. */
+export const inPeriod = (row: { month: string; day?: number | null }, range: { from: string; to: string }) => {
+  const date = itemDate(row);
+  return date ? date >= range.from && date <= range.to : row.month >= range.from.slice(0, 7) && row.month <= range.to.slice(0, 7);
+};
 
 export interface DueTickState {
   myDue: { food: boolean; hdfc: boolean; shopping: boolean; expenses: boolean };

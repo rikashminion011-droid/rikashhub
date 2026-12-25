@@ -9,7 +9,7 @@ import { shoppingShares } from "@/features/shopping/server/service";
 import { listFoodEntriesRange } from "@/features/food/server/service";
 import { getBalances } from "@/features/quick-pay/server/entries";
 import { paiseToDecimalString, toPaise } from "@/lib/finance";
-import { MAX_EXPENSE_ROWS, computeBalances, monthsOfRange } from "../model";
+import { MAX_EXPENSE_ROWS, computeBalances, dayInMonth, inPeriod, monthsOfRange, type DueBox } from "../model";
 
 /**
  * Monthly Due: the month's typed expenses (Room Rent and others), My Due (everything that is yours), the Debt Amount, My
@@ -29,6 +29,8 @@ export interface ExpenseRow {
   amountPaise: number;
   /** The month it belongs to ("2026-11"). It shows only when the date filter covers that month. */
   month: string;
+  /** The day of that month when an exact date was chosen. It then counts on that date. */
+  day: number | null;
 }
 
 // ───────────────────────── Who is "me" ─────────────────────────
@@ -81,7 +83,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 export async function listMonthlyItems(db: PrismaClient, userId: string, kind: ExpenseKind, months: readonly string[]): Promise<ExpenseRow[]> {
   if (months.length === 0) return [];
   const rows = await db.monthlyExpense.findMany({ where: { userId, kind, month: { in: [...months] }, deletedAt: null }, orderBy: [{ month: "asc" }, { position: "asc" }, { createdAt: "asc" }] });
-  return rows.map((r) => ({ id: r.id, name: r.name, amountPaise: paiseOf(r.amount), month: r.month }));
+  return rows.map((r) => ({ id: r.id, name: r.name, amountPaise: paiseOf(r.amount), month: r.month, day: r.day }));
 }
 
 /**
@@ -93,10 +95,10 @@ export async function saveMonthlyItems(
   userId: string,
   kind: ExpenseKind,
   scopeMonths: readonly string[],
-  rows: readonly { name: string; amountPaise: number; month: string }[],
+  rows: readonly { name: string; amountPaise: number; month: string; day?: number | null }[],
 ): Promise<ExpenseRow[]> {
   const clean = rows
-    .map((r) => ({ name: r.name.trim().replace(/\s+/g, " "), amountPaise: r.amountPaise, month: r.month }))
+    .map((r) => ({ name: r.name.trim().replace(/\s+/g, " "), amountPaise: r.amountPaise, month: r.month, day: r.day ?? null }))
     .filter((r) => r.name !== "" || r.amountPaise !== 0);
   if (clean.length > MAX_EXPENSE_ROWS) throw new ExpenseError(`At most ${MAX_EXPENSE_ROWS} rows.`);
   for (const r of clean) {
@@ -104,11 +106,12 @@ export async function saveMonthlyItems(
     if (r.name.length > 60) throw new ExpenseError("Use at most 60 characters in a name.");
     if (!Number.isSafeInteger(r.amountPaise) || r.amountPaise < 0 || r.amountPaise > MAX_PAISE) throw new ExpenseError(`Enter an amount of zero or more for ${r.name}.`);
     if (!MONTH.test(r.month)) throw new ExpenseError(`Choose the month for ${r.name}.`);
+    if (r.day !== null && !dayInMonth(r.month, r.day)) throw new ExpenseError(`Choose a real date for ${r.name}.`);
   }
   const scope = scopeMonths.filter((m) => MONTH.test(m));
   await db.$transaction(async (tx) => {
     if (scope.length > 0) await tx.monthlyExpense.updateMany({ where: { userId, kind, month: { in: scope }, deletedAt: null }, data: { deletedAt: new Date() } });
-    if (clean.length > 0) await tx.monthlyExpense.createMany({ data: clean.map((r, position) => ({ userId, kind, month: r.month, name: r.name, amount: paiseToDecimalString(r.amountPaise), position })) });
+    if (clean.length > 0) await tx.monthlyExpense.createMany({ data: clean.map((r, position) => ({ userId, kind, month: r.month, day: r.day, name: r.name, amount: paiseToDecimalString(r.amountPaise), position })) });
   });
   return listMonthlyItems(db, userId, kind, scope);
 }
@@ -184,22 +187,29 @@ export interface DueOverview {
   newBalancePaise: number;
 }
 
-/** `hdfcRange` is the Credit Portal > HDFC > Statement date; it is used only for the HDFC statement lines, and the general `range` for everything else. */
-export async function getDueOverview(db: PrismaClient, userId: string, range: { from: string; to: string }, hdfcPeriod?: { from: string; to: string }): Promise<DueOverview> {
+/** `hdfcRange` is the Credit Portal > HDFC > Statement date; it is used only for the HDFC statement lines, and the general `range` for everything else, unless a box has its own dates. A box set to All time takes every HDFC statement line too, so it agrees with All time in Debt Management. */
+export async function getDueOverview(db: PrismaClient, userId: string, range: { from: string; to: string }, hdfcPeriod?: { from: string; to: string }, own: Partial<Record<DueBox, { from: string; to: string; all?: boolean; own?: boolean }>> = {}): Promise<DueOverview> {
   const personalPartyId = await getPersonalPartyId(db, userId);
-  const months = monthsOfRange(range.from, range.to);
-  const hdfcRange = hdfcPeriod ?? hdfcCycle(range.to);
+  const mine = own.myDue ?? range;
+  const billsRange = own.bills ?? range;
+  const debtRange = own.debt ?? range;
+  const pageHdfc = hdfcPeriod ?? hdfcCycle(range.to);
+  const hdfcOfBox = (box: "myDue" | "debt") => {
+    const b = own[box];
+    return b?.own && b.all ? { from: b.from, to: b.to } : pageHdfc;
+  };
+  const hdfcRange = hdfcOfBox("myDue");
   const chosen = await getDebtRecipients(db, userId);
 
   const [foodData, debtSummary, updateBalance, otherRows, billRows, personName, hdfcShares, shopShares] = await Promise.all([
-    listFoodEntriesRange(db, userId, range.from, range.to),
-    getDebtSummary(db, userId, { from: range.from, to: range.to, hdfc: hdfcRange, excludePartyIds: personalPartyId ? [personalPartyId] : [] }),
+    listFoodEntriesRange(db, userId, mine.from, mine.to),
+    getDebtSummary(db, userId, { from: debtRange.from, to: debtRange.to, hdfc: hdfcOfBox("debt"), excludePartyIds: personalPartyId ? [personalPartyId] : [] }),
     getUpdateBalances(db, userId),
-    listMonthlyItems(db, userId, "OTHER", months),
-    listMonthlyItems(db, userId, "BILL", months),
+    listMonthlyItems(db, userId, "OTHER", monthsOfRange(mine.from, mine.to)).then((rows) => rows.filter((r) => inPeriod(r, mine))),
+    listMonthlyItems(db, userId, "BILL", monthsOfRange(billsRange.from, billsRange.to)).then((rows) => rows.filter((r) => inPeriod(r, billsRange))),
     personalPartyId ? db.expenseParty.findFirst({ where: { id: personalPartyId, userId }, select: { name: true } }) : Promise.resolve(null),
     personalPartyId ? hdfcStatementShares(db, userId, personalPartyId, hdfcRange) : Promise.resolve([]),
-    personalPartyId ? shoppingShares(db, userId, { from: range.from, to: range.to }) : Promise.resolve([]),
+    personalPartyId ? shoppingShares(db, userId, { from: mine.from, to: mine.to }) : Promise.resolve([]),
   ]);
 
   const days = buildGrid(foodData.rows, "asc").map((d) => ({ date: d.date, totalPaise: d.totalPaise }));

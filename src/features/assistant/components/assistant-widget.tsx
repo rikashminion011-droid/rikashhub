@@ -139,7 +139,7 @@ export function AssistantWidget({ defaultShown = false }: { /** Settings > Gener
             height: BUTTON,
           }}
           className={cn(
-            "fixed z-[60] flex touch-none items-center justify-center rounded-full bg-violet-600 text-white shadow-lg ring-4 ring-violet-600/20 outline-none select-none hover:bg-violet-700 focus-visible:ring-violet-400",
+            "fixed z-[60] flex touch-none items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-violet-600/20 outline-none select-none hover:bg-primary/85 focus-visible:ring-violet-400",
             live ? "cursor-grabbing" : "cursor-grab",
           )}
           onPointerDown={(e) => {
@@ -323,11 +323,11 @@ function ChatPanel({
       style={panelStyle(at)}
       className="fixed inset-x-2 top-16 bottom-2 z-[60] flex flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl sm:inset-auto"
     >
-      <header className="flex items-center gap-2 border-b bg-violet-600 px-3 py-2.5 text-white">
+      <header className="flex items-center gap-2 border-b bg-primary px-3 py-2.5 text-primary-foreground">
         <Bot className="size-5" aria-hidden />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">Assistant</h2>
-          <p className="truncate text-[11px] text-white/80">
+          <p className="truncate text-[11px] opacity-80">
             Ask about your records, reports or any page
           </p>
         </div>
@@ -337,7 +337,7 @@ function ChatPanel({
           disabled={busy || messages.length === 0}
           title="New chat"
           aria-label="Start a new chat"
-          className="rounded-md p-1.5 hover:bg-white/15 disabled:opacity-40"
+          className="rounded-md p-1.5 hover:bg-current/15 disabled:opacity-40"
         >
           <RotateCcw className="size-4" aria-hidden />
         </button>
@@ -346,7 +346,7 @@ function ChatPanel({
           onClick={onHide}
           title="Hide the bot button"
           aria-label="Hide the assistant button"
-          className="rounded-md px-1.5 py-1 text-[11px] font-medium hover:bg-white/15"
+          className="rounded-md px-1.5 py-1 text-[11px] font-medium hover:bg-current/15"
         >
           Hide
         </button>
@@ -355,7 +355,7 @@ function ChatPanel({
           onClick={onClose}
           title="Close"
           aria-label="Close the chat"
-          className="rounded-md p-1.5 hover:bg-white/15"
+          className="rounded-md p-1.5 hover:bg-current/15"
         >
           <X className="size-4" aria-hidden />
         </button>
@@ -444,7 +444,7 @@ function ChatPanel({
           type="submit"
           disabled={busy || !text.trim()}
           aria-label="Send"
-          className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-40"
+          className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:bg-primary/85 disabled:opacity-40"
         >
           <SendHorizontal className="size-4" aria-hidden />
         </button>
@@ -475,9 +475,9 @@ function Bubble({
         className={cn(
           "max-w-[88%] min-w-0 space-y-2 rounded-2xl px-3 py-2 text-sm",
           mine
-            ? "rounded-br-md bg-violet-600 text-white"
+            ? "rounded-br-md bg-primary text-primary-foreground"
             : m.error
-              ? "rounded-bl-md border border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+              ? "rounded-bl-md border border-amber-300 dark:border-amber-500/50 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
               : "rounded-bl-md bg-muted",
         )}
       >
@@ -532,7 +532,7 @@ function FileChip({ file }: { file: ChatFile }) {
   const kb = Math.max(1, Math.round((file.base64.length * 3) / 4 / 1024));
   return (
     <div className="flex items-center gap-2 rounded-xl border bg-background p-2 text-foreground">
-      <FileText className="size-5 shrink-0 text-violet-600" aria-hidden />
+      <FileText className="size-5 shrink-0 text-violet-600 dark:text-violet-300" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-medium">{file.name}</p>
         <p className="text-[10px] text-muted-foreground">{kb} KB</p>
@@ -540,7 +540,7 @@ function FileChip({ file }: { file: ChatFile }) {
       <button
         type="button"
         onClick={download}
-        className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-violet-700"
+        className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/85"
       >
         <Download className="size-3.5" aria-hidden /> Download
       </button>

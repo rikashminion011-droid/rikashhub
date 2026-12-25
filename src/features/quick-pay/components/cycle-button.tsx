@@ -16,7 +16,7 @@ export function CycleButton({ label, onClick, disabled = false, className }: { l
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-lg border border-input bg-background text-primary transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40 max-sm:size-8",
+        "flex size-9 shrink-0 items-center justify-center rounded-lg border border-input bg-background text-primary transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40",
         className,
       )}
     >

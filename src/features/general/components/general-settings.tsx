@@ -16,7 +16,7 @@ import type { SettingsFormActions } from "@/features/quick-pay/components/settin
 import type { QuickPaySettingsData } from "@/features/quick-pay/settings-model";
 import { cn } from "@/lib/utils";
 import type { saveProfileAction } from "../actions";
-import { DATE_FORMATS, DATE_FORMAT_LABEL, DEFAULT_PRIMARY, DEFAULT_SURFACE, MAX_LOGO_LENGTH, formatDateWith, formatTimeWith, type GeneralSettings } from "../model";
+import { DATE_FORMATS, DATE_FORMAT_LABEL, DEFAULT_PRIMARY, DEFAULT_SURFACE, MAX_LOGO_LENGTH, formatDateWith, formatTimeWith, type GeneralSettings, themeColors } from "../model";
 import type { ProfileData } from "../server";
 
 export interface GeneralPage {
@@ -262,6 +262,8 @@ function ProfileCard({ initial, saveProfile }: { initial: ProfileData; saveProfi
 }
 
 function ThemeCard({ theme, onChange }: { theme: GeneralSettings["theme"]; onChange: (t: GeneralSettings["theme"]) => void }) {
+  // The same colours the app itself will use, so the preview is what you get.
+  const look = themeColors(theme);
   return (
     <Card>
       <CardHeader>
@@ -304,18 +306,21 @@ function ThemeCard({ theme, onChange }: { theme: GeneralSettings["theme"]; onCha
         </div>
         {/* A small preview drawn with the chosen colours */}
         <div className="overflow-hidden rounded-xl border" style={{ background: theme.surface }} aria-label="Preview">
-          <div className="flex items-center gap-2 px-3 py-2" style={{ background: `color-mix(in oklab, ${theme.primary} 12%, ${theme.surface})` }}>
-            <span className="size-5 rounded-md" style={{ background: theme.primary }} />
-            <span className="text-sm font-semibold" style={{ color: `color-mix(in oklab, ${theme.primary} 22%, #111111)` }}>
+          <div className="flex items-center gap-2 px-3 py-2" style={{ background: look.header }}>
+            <span className="size-5 rounded-md" style={{ background: look.primary }} />
+            <span className="text-sm font-semibold" style={{ color: look.ink }}>
               Preview
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2 p-3">
-            <span className="rounded-lg px-3 py-1.5 text-sm font-semibold text-white" style={{ background: theme.primary }}>
+            <span className="rounded-lg px-3 py-1.5 text-sm font-semibold" style={{ background: look.primary, color: look.onPrimary }}>
               Save
             </span>
-            <span className="rounded-lg px-3 py-1.5 text-sm" style={{ background: `color-mix(in oklab, ${theme.primary} 10%, ${theme.surface})`, color: `color-mix(in oklab, ${theme.primary} 22%, #111111)` }}>
+            <span className="rounded-lg px-3 py-1.5 text-sm" style={{ background: look.accent, color: look.ink }}>
               Selected item
+            </span>
+            <span className="text-sm" style={{ color: look.mutedInk }}>
+              Small words
             </span>
           </div>
         </div>

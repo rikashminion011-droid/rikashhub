@@ -152,11 +152,11 @@ export function StatementTab({
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm" aria-live="polite">
         <span>
           <span className="text-muted-foreground">Total debit </span>
-          <span className="font-semibold text-red-600 tabular-nums">{formatINR(totals.debitPaise)}</span>
+          <span className="font-semibold text-red-600 dark:text-red-400 tabular-nums">{formatINR(totals.debitPaise)}</span>
         </span>
         <span>
           <span className="text-muted-foreground">Total credit </span>
-          <span className="font-semibold text-green-600 tabular-nums">{formatINR(totals.creditPaise)}</span>
+          <span className="font-semibold text-green-600 dark:text-green-400 tabular-nums">{formatINR(totals.creditPaise)}</span>
         </span>
         <span className="text-muted-foreground">{rows.length} line{rows.length === 1 ? "" : "s"}</span>
       </div>
@@ -217,13 +217,13 @@ export function StatementTab({
                     </td>
                     <td className="px-3 py-2 break-words text-muted-foreground">
                       {r.details}
-                      {r.settledUnbilled ? <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Settled unbilled</span> : null}
+                      {r.settledUnbilled ? <span className="ml-2 rounded-full bg-emerald-100 dark:bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">Settled unbilled</span> : null}
                     </td>
                     <td className="px-3 py-1.5" data-label="Reason" data-stack>
                       <Input aria-label={`Reason for ${r.details}`} placeholder="Reason" maxLength={200} defaultValue={r.reason} onBlur={(e) => e.target.value.trim() !== r.reason && void save(r, { reason: e.target.value })} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} className="h-8 w-full min-w-0 text-base sm:text-sm" />
                     </td>
-                    <td className="px-3 py-2.5 text-right font-medium text-red-600 tabular-nums" data-label="Debit">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
-                    <td className="px-3 py-2.5 text-right font-medium text-green-600 tabular-nums" data-label="Credit">{credit ? formatINR(r.creditPaise) : ""}</td>
+                    <td className="px-3 py-2.5 text-right font-medium text-red-600 dark:text-red-400 tabular-nums" data-label="Debit">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
+                    <td className="px-3 py-2.5 text-right font-medium text-green-600 dark:text-green-400 tabular-nums" data-label="Credit">{credit ? formatINR(r.creditPaise) : ""}</td>
                     <td className="px-3 py-1.5" data-label="Recipients" data-stack>
                       <RecipientEditor ariaLabel={`Recipients of ${r.details}`} people={people} value={r.recipientIds} amountPaise={credit ? r.creditPaise : r.debitPaise} customShares={r.customShares} onSave={(ids, customShares) => save(r, { recipientIds: ids, customShares })} onAddPerson={onAddPerson} />
                     </td>
@@ -347,7 +347,7 @@ function ImportBody({ portalId, byFile, actions, onClose, onDone }: { portalId: 
     return (
       <div className="space-y-4">
         <p className="flex items-start gap-2 text-sm">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
           <span>
             <span className="font-semibold">{done.imported} line{done.imported === 1 ? "" : "s"} imported{byFile ? ` to ${statementLabel(done.month)}` : ""}.</span>
             {done.duplicates > 0 ? ` ${done.duplicates} were already there and were skipped.` : ""}
@@ -402,7 +402,7 @@ function ImportBody({ portalId, byFile, actions, onClose, onDone }: { portalId: 
             </p>
           ) : null}
           {preview.skipped.length > 0 ? (
-            <div role="alert" className="space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <div role="alert" className="space-y-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
               <p className="flex items-start gap-2 font-medium">
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {preview.skipped.length} line{preview.skipped.length === 1 ? "" : "s"} could not be read and will be left out. Add {preview.skipped.length === 1 ? "it" : "them"} by hand:
               </p>
@@ -434,8 +434,8 @@ function ImportBody({ portalId, byFile, actions, onClose, onDone }: { portalId: 
                         {t.date}, {t.time}
                       </td>
                       <td className="px-3 py-1.5 break-words">{l.details}</td>
-                      <td className="px-3 py-1.5 text-right text-red-600 tabular-nums">{l.debitPaise ? formatINR(l.debitPaise) : ""}</td>
-                      <td className="px-3 py-1.5 text-right text-green-600 tabular-nums">{l.creditPaise ? formatINR(l.creditPaise) : ""}</td>
+                      <td className="px-3 py-1.5 text-right text-red-600 dark:text-red-400 tabular-nums">{l.debitPaise ? formatINR(l.debitPaise) : ""}</td>
+                      <td className="px-3 py-1.5 text-right text-green-600 dark:text-green-400 tabular-nums">{l.creditPaise ? formatINR(l.creditPaise) : ""}</td>
                       <td className="px-3 py-1.5 text-xs">{old ? "Already imported" : "New"}</td>
                     </tr>
                   );
@@ -554,8 +554,8 @@ function RecipientTotals({ rows, people, recipientPage }: { rows: StatementRow[]
                       </Link>
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" data-label="Lines">{p.lines}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-red-600" data-label="Debit">{p.debit ? formatINR(p.debit) : ""}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-green-600" data-label="Credit">{p.credit ? formatINR(p.credit) : ""}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-red-600 dark:text-red-400" data-label="Debit">{p.debit ? formatINR(p.debit) : ""}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-green-600 dark:text-green-400" data-label="Credit">{p.credit ? formatINR(p.credit) : ""}</td>
                     <td className="px-3 py-2.5 text-right font-semibold tabular-nums" data-label="Net">{formatINR(p.debit - p.credit)}</td>
                   </tr>
                 ))
@@ -584,8 +584,8 @@ function RecipientTotals({ rows, people, recipientPage }: { rows: StatementRow[]
                             <span className="block text-xs text-muted-foreground">{r.reason ? `${r.details} · ` : ""}{t.date}, {t.time}</span>
                           </button>
                         </td>
-                        <td className="px-3 py-2 text-right text-red-600 tabular-nums" data-label="Debit">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
-                        <td className="px-3 py-2 text-right text-green-600 tabular-nums" data-label="Credit">{r.creditPaise ? formatINR(r.creditPaise) : ""}</td>
+                        <td className="px-3 py-2 text-right text-red-600 dark:text-red-400 tabular-nums" data-label="Debit">{r.debitPaise ? formatINR(r.debitPaise) : ""}</td>
+                        <td className="px-3 py-2 text-right text-green-600 dark:text-green-400 tabular-nums" data-label="Credit">{r.creditPaise ? formatINR(r.creditPaise) : ""}</td>
                         <td />
                       </tr>
                     );

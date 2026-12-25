@@ -142,7 +142,7 @@ export function ShoppingView({
           type="button"
           aria-pressed={pendingOnly}
           onClick={() => go({ pending: pendingOnly ? "" : "1" })}
-          className={cn("rounded-full border px-3 py-1 text-xs font-semibold", pendingOnly ? "border-amber-500 bg-amber-100 text-amber-900" : "bg-card hover:bg-muted", pendingCount === 0 && !pendingOnly && "text-muted-foreground")}
+          className={cn("rounded-full border px-3 py-1 text-xs font-semibold", pendingOnly ? "border-amber-500 bg-amber-100 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200" : "bg-card hover:bg-muted", pendingCount === 0 && !pendingOnly && "text-muted-foreground")}
         >
           {pendingCount} Pending
         </button>
@@ -170,7 +170,7 @@ export function ShoppingView({
                 <div className="flex items-start justify-between gap-2">
                   <Link href={`/shopping/${r.id}`} className="min-w-0 font-semibold underline-offset-4 hover:underline">
                     {r.platformName} {r.number}
-                    {r.pending ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[11px] font-semibold text-amber-900">Pending</span> : null}
+                    {r.pending ? <span className="ml-2 rounded-full bg-amber-100 dark:bg-amber-500/15 px-2 py-0.5 align-middle text-[11px] font-semibold text-amber-900 dark:text-amber-200">Pending</span> : null}
                   </Link>
                   <div className="flex shrink-0 items-center gap-1">
                     <p className="font-semibold tabular-nums">{formatINR(r.amountPaise)}</p>

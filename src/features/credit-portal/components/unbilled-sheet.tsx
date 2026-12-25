@@ -157,7 +157,7 @@ function SheetBody({ portalId, people, onAddPerson, saveUnbilledBulk, onSaved, o
             <DatePicker compact ariaLabel={`Row ${i + 1} date`} value={r.date} max={today} onChange={(d) => update(r.key, { date: d })} />
             <TimePicker compact ariaLabel={`Row ${i + 1} time`} value={r.time} onChange={(t) => update(r.key, { time: t })} />
             <Input data-field="reason" aria-label={`Row ${i + 1} reason`} placeholder="Reason" maxLength={200} value={r.reason} onChange={(e) => update(r.key, { reason: e.target.value })} onKeyDown={(e) => onKey(e, i, "reason")} className="h-8 text-base sm:text-sm sm:col-span-2 lg:col-span-1" />
-            <SearchSelect aria-label={`Row ${i + 1} debit or credit`} value={r.kind} onChange={(e) => update(r.key, { kind: e.target.value as "DEBIT" | "CREDIT" })} className={cn(select, "h-8", r.kind === "CREDIT" ? "text-green-700" : "text-red-700")}>
+            <SearchSelect aria-label={`Row ${i + 1} debit or credit`} value={r.kind} onChange={(e) => update(r.key, { kind: e.target.value as "DEBIT" | "CREDIT" })} className={cn(select, "h-8", r.kind === "CREDIT" ? "text-green-700 dark:text-green-400" : "text-red-700 dark:text-red-400")}>
               <option value="DEBIT">Debit</option>
               <option value="CREDIT">Credit</option>
             </SearchSelect>

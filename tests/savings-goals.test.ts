@@ -37,4 +37,18 @@ describe("My Savings counting", () => {
     expect(saved(m, "dental")).toBe(5000);
     expect(goalSummary(goal("dental", "bank"), m.get("dental")!, "2026-03-01").percent).toBe(5);
   });
+
+  it("counts a debit as spent for the goal, without counting money twice", () => {
+    const food = goal("food", null, { targetPaise: 300_000 });
+    const entries: GoalEntry[] = [
+      { id: "e1", goalId: "food", kind: "ASSIGN", amountPaise: 0, date: "2026-02-01", transactionId: "c1", note: null },
+      { id: "e2", goalId: "food", kind: "ASSIGN", amountPaise: 0, date: "2026-02-01", transactionId: "d1", note: null },
+    ];
+    const credited = goalContributions([food], entries.slice(0, 1), [tx("c1", "credit", 200_000, null, "bank")], rules).get("food")!;
+    expect(goalSummary(food, credited, "2026-03-01")).toMatchObject({ savedPaise: 200_000, remainingPaise: 100_000, balancePaise: 200_000 });
+    const debited = goalContributions([food], entries.slice(1), [tx("d1", "debit", 300_000, "bank", null)], rules).get("food")!;
+    expect(goalSummary(food, debited, "2026-03-01")).toMatchObject({ savedPaise: 300_000, spentPaise: 300_000, reached: true });
+    const both = goalContributions([food], entries, [tx("c1", "credit", 200_000, null, "bank"), tx("d1", "debit", 200_000, "bank", null)], rules).get("food")!;
+    expect(goalSummary(food, both, "2026-03-01")).toMatchObject({ savedPaise: 200_000, addedPaise: 200_000, spentPaise: 200_000, balancePaise: 0 });
+  });
 });

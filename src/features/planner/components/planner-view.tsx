@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { DayNav } from "@/features/life/components/day-nav";
 import { Field, selectClass, textareaClass } from "@/features/life/components/fields";
+import { StartFocusButton } from "@/features/focus/components/start-focus-button";
 import { LabelPicker } from "@/features/life/components/label-picker";
 import { formatTime, minutesOf, timeOfMinutes } from "@/features/life/dates";
 import { defaultLabelId, labelOf } from "@/features/life/labels";
@@ -155,6 +156,7 @@ export function PlannerView({ today, nowTime, settings, initialDate, initial, ac
                       {a.status === "DONE" ? <Check className="size-3" /> : null}
                     </button>
                     <p className="min-w-0 flex-1 truncate font-semibold">{a.title}</p>
+                    {a.status === "PLANNED" ? <StartFocusButton target={{ title: a.title, sourceType: "planner", sourceId: a.id }} className="-mt-0.5 -mr-1 size-5" /> : null}
                   </div>
                   {h > 34 ? (
                     <p className="truncate text-muted-foreground">
@@ -181,6 +183,7 @@ export function PlannerView({ today, nowTime, settings, initialDate, initial, ac
                   <button type="button" onClick={() => setEditing(a)} className={cn("min-w-0 flex-1 truncate text-left", a.status === "DONE" && "line-through text-muted-foreground")}>
                     {a.title}
                   </button>
+                  {a.status === "PLANNED" ? <StartFocusButton target={{ title: a.title, sourceType: "planner", sourceId: a.id }} /> : null}
                 </li>
               ))}
             </ul>
@@ -202,6 +205,7 @@ export function PlannerView({ today, nowTime, settings, initialDate, initial, ac
                         void actions.day({ date }).then((x) => x.ok && setDay(x.day));
                       }} className="size-4" />
                       <span className={cn("min-w-0 flex-1 truncate", t.done && "line-through text-muted-foreground")}>{t.title}</span>
+                      {!t.done ? <StartFocusButton target={{ title: t.title, sourceType: "todo", sourceId: t.id }} /> : null}
                       {!planned ? (
                         <Button size="icon-sm" variant="ghost" aria-label={`Put ${t.title} on the timeline`} title="Put on the planner" onClick={() => void run(actions.plan, { taskId: t.id }, "Added to the planner.")}>
                           <CalendarPlus />
@@ -343,7 +347,8 @@ function ActivityDialog({ activity, startTime, date: defaultDate, settings, onCl
           </Field>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter className="flex-wrap gap-2 sm:justify-between">
-            <div className="flex gap-1">
+            <div className="flex flex-wrap gap-1">
+              {activity?.status === "PLANNED" ? <StartFocusButton label className="h-8" target={{ title: activity.title, sourceType: "planner", sourceId: activity.id }} /> : null}
               {onDelete ? (
                 <Button type="button" variant="ghost" onClick={onDelete}>
                   <Trash2 /> Delete

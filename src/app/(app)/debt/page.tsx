@@ -11,7 +11,7 @@ import { AddDebtDialog } from "@/features/debt/components/add-debt-dialog";
 import { HdfcPeriodFilter } from "@/features/debt/components/hdfc-period-filter";
 import { DebtTable } from "@/features/debt/components/debt-table";
 import { RecipientFilter } from "@/features/debt/components/recipient-filter";
-import { getDebtSummary } from "@/features/debt/server/service";
+import { getDebtSummary, listDebtCategories } from "@/features/debt/server/service";
 import type { DebtRow, DebtSummary } from "@/features/debt/types";
 import { totals } from "@/features/debt/view";
 import { ensureUserSetup } from "@/features/expenses/server/service";
@@ -45,6 +45,7 @@ export default async function DebtPage({ searchParams }: PageProps<"/debt">) {
   let everyone: { id: string; name: string }[];
   let picked: string[] = fromAddress;
   let rikash: DebtRow | null = null;
+  let categories: { id: string; name: string }[] = [];
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
@@ -56,6 +57,7 @@ export default async function DebtPage({ searchParams }: PageProps<"/debt">) {
     hdfc = hdfcFromParams(params, today, dates.hdfc === "all", customHdfcDefault(dates));
     if (fromAddress.length === 0) picked = await getDebtRecipients(db, user.id);
     const full = await getDebtSummary(db, user.id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to }, excludePartyIds: personal ? [personal] : [] });
+    if (picked.length === 1) categories = await listDebtCategories(db, user.id);
     summary = picked.length > 0 ? totals(full.rows.filter((r) => picked.includes(r.partyId))) : full;
     // Rikash is shown on his own at the top. He is found by his recipient id (the one chosen in Monthly Due, else the recipient named Rikash), never by his name in the list, so he is never shown twice.
     if (personal) rikash = (await getDebtSummary(db, user.id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to } })).rows.find((r) => r.partyId === personal) ?? null;
@@ -95,7 +97,7 @@ export default async function DebtPage({ searchParams }: PageProps<"/debt">) {
         }
       />
       <div className="space-y-5">
-        {chosenOne ? <AddDebtDialog partyId={chosenOne.id} name={chosenOne.name} add={addDebtEntriesAction} /> : null}
+        {chosenOne ? <AddDebtDialog partyId={chosenOne.id} name={chosenOne.name} categories={categories} add={addDebtEntriesAction} /> : null}
         <PeriodFilter today={today} defaultAll={dates.general === "all"} defaultRange={customDefault(dates)} defaultLabel="Default dates">
           <RecipientFilter key={picked.join(",")} people={everyone} selected={picked} save={setDebtRecipientsAction} />
         </PeriodFilter>

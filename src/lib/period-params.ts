@@ -77,6 +77,16 @@ export function hdfcFromParams(params: Record<string, string | string[] | undefi
   return { ...hdfcCycle(today), custom: false, all: false };
 }
 
+/** One box's own dates, from ?<box>From=…&<box>To=… or ?<box>All=1. Without them it follows the page's period. */
+export function boxFromParams(params: Record<string, string | string[] | undefined>, box: string, page: PagePeriod, today: string): { from: string; to: string; all: boolean; own: boolean } {
+  if (one(params[`${box}All`]) === "1") return { ...allTimeRange(today), all: true, own: true };
+  const [a, b] = [one(params[`${box}From`]), one(params[`${box}To`])];
+  if (!isDate(a) && !isDate(b)) return { from: page.from, to: page.to, all: page.all, own: false };
+  const from = isDate(a) ? a : b;
+  const to = isDate(b) ? b : a;
+  return from <= to ? { from, to, all: false, own: true } : { from: to, to: from, all: false, own: true };
+}
+
 /** The address parts that carry a chosen period (general and HDFC) to another page, so it shows the same dates. */
 export function carryPeriod(period: PagePeriod, hdfc?: HdfcPeriod): URLSearchParams {
   const q = new URLSearchParams();

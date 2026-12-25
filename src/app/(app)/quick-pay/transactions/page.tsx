@@ -31,6 +31,7 @@ import { TransactionsToolbar } from "@/features/quick-pay/components/transaction
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { effectiveRange, filtersToQuery, hasActiveFilters, parseTxFilters, type TxFilters } from "@/features/quick-pay/filters";
 import { getTxBalances, listTransactions } from "@/features/quick-pay/server/entries";
+import { getSettings } from "@/features/quick-pay/server/prefs";
 import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
 import type { QuickPayOptions } from "@/features/quick-pay/types";
 import { ensureUserSetup } from "@/features/expenses/server/service";
@@ -74,6 +75,7 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
 
   let result: Awaited<ReturnType<typeof listTransactions>>;
   let options: QuickPayOptions;
+  let quickEntrySettings: QuickPayOptions["settings"];
   let draftCount = 0;
   let previous: { label: string; debitPaise: number; creditPaise: number } | undefined;
   let everything = 0;
@@ -82,12 +84,13 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
-    [result, options, draftCount, everything, missing] = await Promise.all([
+    [result, options, draftCount, everything, missing, quickEntrySettings] = await Promise.all([
       listTransactions(db, user.id, filters),
       getQuickPayOptions(db, user.id, "gpay"),
       getBulkDraftCount(db, user.id).catch(() => 0),
       db.transaction.count({ where: { userId: user.id, quickPay: true, deletedAt: null } }),
       listNotEntered(db, user.id, effectiveRange(filters)).catch(() => ({ rows: [], totals: { debitPaise: 0, creditPaise: 0 }, reviewCount: 0 })),
+      getSettings(db, user.id),
     ]);
     balances = await getTxBalances(db, user.id, result.rows.map((r) => r.id)).catch((error) => {
       console.error("[quick-pay] could not work out the balances", error);
@@ -130,7 +133,7 @@ export default async function TransactionHistoryPage({ searchParams }: PageProps
           slots={{
             // Each has a key: the toolbar places these server-made elements beside others, where React asks for one.
             // Add opens Quick Entry in a pop-up on this page, with Quick Entry's own settings.
-            add: <AddEntryDialog key="add" actions={{ saveEntry: saveEntryAction, deleteEntry: deleteEntryAction, getEntry: getEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getOptionsAction, saveTransfer: saveTransferAction, addCategory: addCategoryAction, addPerson: addPersonAction, assignReason: assignReasonAction }} />,
+            add: <AddEntryDialog key="add" initialOptions={{ ...options, settings: quickEntrySettings }} actions={{ saveEntry: saveEntryAction, deleteEntry: deleteEntryAction, getEntry: getEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getOptionsAction, saveTransfer: saveTransferAction, addCategory: addCategoryAction, addPerson: addPersonAction, assignReason: assignReasonAction }} />,
             notEntered: missing.rows.length > 0 ? <NotEnteredDialog key="notEntered" rows={missing.rows} totals={missing.totals} reviewCount={missing.reviewCount} options={options} actions={{ saveEntry: saveEntryAction, getRecentCredits: getRecentCreditsAction, getOptions: getGpayOptionsAction, addCategory: addCategoryAction, addPerson: addPersonAction, link: linkBankRowAction }} /> : undefined,
             draft: <DraftLink key="draft" iconOnly savedCount={draftCount} />,
             report: <ExportReportDialog key="report" query={query} filters={describeFilters(filters, options)} count={totals.count} defaultName={`transaction-history-${todayIst}`} labelled />,

@@ -113,49 +113,141 @@ export function luminance(color: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-const mix = (a: string, b: string, aPercent: number) => `color-mix(in oklab, ${a} ${aPercent}%, ${b})`;
+/** How far apart two colours are for the eye: 1 (the same) to 21 (black on white). 4.5 is the least for comfortable reading. */
+export function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** `a` with the given percentage kept, the rest `b`. */
+function mix(a: string, b: string, aPercent: number): string {
+  const [x, y] = [rgbOf(a), rgbOf(b)];
+  return `#${x.map((v, i) => Math.round((v * aPercent + y[i]! * (100 - aPercent)) / 100).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The colour moved towards `end`, only as far as it needs to stand out from every one of the backgrounds. */
+function clear(color: string, end: string, backgrounds: string[], least: number): string {
+  for (let keep = 100; keep > 0; keep -= 4) {
+    const c = mix(color, end, keep);
+    if (backgrounds.every((b) => contrast(c, b) >= least)) return c;
+  }
+  return end;
+}
+
+/** The chosen colour made light enough to read on the night page. Words on it are always dark. Even black comes out clear. */
+export function nightPrimary(color: string): string {
+  for (let keep = 100; keep > 0; keep -= 5) {
+    const c = mix(color, "#ffffff", keep);
+    if (luminance(c) >= 0.32) return c;
+  }
+  return "#ffffff";
+}
+
+/** The reds, greens and other fixed colours used for amounts and notices, which must stay readable on any background. */
+const FIXED_INKS = {
+  "red-600": "#e7000b",
+  "red-700": "#c10007",
+  "red-400": "#ff6467",
+  "green-600": "#00a63e",
+  "green-700": "#008236",
+  "green-400": "#05df72",
+  "emerald-600": "#009966",
+  "emerald-700": "#007a55",
+  "emerald-400": "#00d492",
+  "amber-600": "#e17100",
+  "amber-700": "#bb4d00",
+  "amber-400": "#ffb900",
+} as const;
 
 /**
- * The CSS that recolours the app from the two chosen colours. Every surface, border and soft fill is mixed from them, so the
- * whole app (and the violet shades used here and there) follows. With the built-in colours nothing is written, so the app looks
- * exactly as designed.
+ * Every colour of the app worked out from the two chosen ones. Whatever is chosen, words keep a clear difference from what is
+ * behind them: dark words on a light background, light words on a dark one, and pale colours deepened only where they are used
+ * for words.
+ */
+export function themeColors(theme: Pick<GeneralSettings["theme"], "primary" | "surface">) {
+  const chosen = theme.primary.toLowerCase();
+  const surface = theme.surface.toLowerCase();
+  const darkSurface = contrast(surface, "#ffffff") > contrast(surface, "#000000");
+  const end = darkSurface ? "#ffffff" : "#000000";
+  const ink = clear(darkSurface ? mix(chosen, "#ffffff", 8) : mix(chosen, "#111111", 22), end, [surface], 10);
+  // Soft fills are the main colour thinned over the background; thinned further where words on them would fade.
+  const soft = (percent: number) => {
+    for (let p = percent; p > 0; p--) {
+      const fill = mix(chosen, surface, p);
+      if (contrast(ink, fill) >= Math.min(7, contrast(ink, surface) * 0.9)) return fill;
+    }
+    return surface;
+  };
+  // A main colour almost the same as the background would make buttons vanish.
+  const primary = clear(chosen, end, [surface], 1.5);
+  const onPrimary = contrast(primary, "#ffffff") >= 4.5 || contrast(primary, "#ffffff") > contrast(primary, "#111111") ? "#ffffff" : "#111111";
+  const header = soft(12);
+  const accent = soft(10);
+  const muted = soft(6);
+  const behind = [surface, muted, accent, header];
+  return {
+    darkSurface,
+    surface,
+    ink,
+    soft,
+    primary,
+    onPrimary,
+    header,
+    accent,
+    muted,
+    primaryInk: clear(chosen, end, behind, 4.5),
+    mutedInk: clear(mix(ink, surface, 62), ink, behind, 5.5),
+    border: clear(soft(16), ink, [surface], 1.35),
+    input: clear(soft(20), ink, [surface], 1.6),
+    fixed: Object.fromEntries(Object.entries(FIXED_INKS).map(([name, color]) => [name, clear(color, end, [surface, muted], name.endsWith("400") || surface !== DEFAULT_SURFACE ? 4.5 : 3)])),
+    destructive: clear(darkSurface ? "#ff6467" : "#e7000b", end, [surface, muted], 4.5),
+  };
+}
+
+/** Whether the chosen background is dark enough for light words (the app's night-time shades of red, green… are then used). */
+export const hasDarkSurface = (theme: Pick<GeneralSettings["theme"], "surface" | "primary">) => themeColors(theme).darkSurface;
+
+/**
+ * The CSS that recolours the app from the two chosen colours, so the whole app (and the violet shades used here and there)
+ * follows. With the built-in colours nothing is written, so the app looks exactly as designed.
  */
 export function themeCss(theme: GeneralSettings["theme"]): string {
-  const primary = theme.primary.toLowerCase();
-  const surface = theme.surface.toLowerCase();
-  if (primary === DEFAULT_PRIMARY && surface === DEFAULT_SURFACE) return "";
-  const onPrimary = luminance(primary) > 0.45 ? "#111111" : "#ffffff";
-  const darkSurface = luminance(surface) < 0.3;
-  const ink = darkSurface ? mix(primary, "#ffffff", 8) : mix(primary, "#111111", 22);
-  const soft = (p: number) => mix(primary, surface, p);
+  const chosen = theme.primary.toLowerCase();
+  if (chosen === DEFAULT_PRIMARY && theme.surface.toLowerCase() === DEFAULT_SURFACE) return "";
+  const c = themeColors(theme);
   const light = [
-    `--background:${surface}`,
-    `--card:${surface}`,
-    `--popover:${surface}`,
-    `--foreground:${ink}`,
-    `--card-foreground:${ink}`,
-    `--popover-foreground:${ink}`,
-    `--primary:${primary}`,
-    `--primary-foreground:${onPrimary}`,
-    `--secondary:${soft(7)}`,
-    `--secondary-foreground:${ink}`,
-    `--muted:${soft(6)}`,
-    `--muted-foreground:${mix(ink, surface, 62)}`,
-    `--accent:${soft(10)}`,
-    `--accent-foreground:${ink}`,
-    `--header:${soft(12)}`,
-    `--border:${soft(16)}`,
-    `--input:${soft(20)}`,
-    `--ring:${mix(primary, surface, 75)}`,
-    `--sidebar:${soft(5)}`,
-    `--sidebar-foreground:${ink}`,
-    `--sidebar-primary:${primary}`,
-    `--sidebar-primary-foreground:${onPrimary}`,
-    `--sidebar-accent:${soft(12)}`,
-    `--sidebar-accent-foreground:${ink}`,
-    `--sidebar-border:${soft(16)}`,
-    `--sidebar-ring:${mix(primary, surface, 75)}`,
+    `--background:${c.surface}`,
+    `--card:${c.surface}`,
+    `--popover:${c.surface}`,
+    `--foreground:${c.ink}`,
+    `--card-foreground:${c.ink}`,
+    `--popover-foreground:${c.ink}`,
+    `--primary:${c.primary}`,
+    `--primary-foreground:${c.onPrimary}`,
+    `--primary-ink:${c.primaryInk}`,
+    `--secondary:${c.soft(7)}`,
+    `--secondary-foreground:${c.ink}`,
+    `--muted:${c.muted}`,
+    `--muted-foreground:${c.mutedInk}`,
+    `--accent:${c.accent}`,
+    `--accent-foreground:${c.ink}`,
+    `--header:${c.header}`,
+    `--border:${c.border}`,
+    `--input:${c.input}`,
+    `--ring:${c.primaryInk}`,
+    `--destructive:${c.destructive}`,
+    `--sidebar:${c.soft(5)}`,
+    `--sidebar-foreground:${c.ink}`,
+    `--sidebar-primary:${c.primary}`,
+    `--sidebar-primary-foreground:${c.onPrimary}`,
+    `--sidebar-accent:${c.header}`,
+    `--sidebar-accent-foreground:${c.ink}`,
+    `--sidebar-border:${c.border}`,
+    `--sidebar-ring:${c.primaryInk}`,
+    ...Object.entries(c.fixed).map(([name, color]) => `--ink-${name}:${color}`),
+    ...(c.darkSurface ? ["color-scheme:dark!important"] : []),
   ];
-  const dark = [`--primary:${mix(primary, "#ffffff", 80)}`, `--primary-foreground:${onPrimary}`, `--sidebar-primary:${mix(primary, "#ffffff", 80)}`, `--ring:${mix(primary, "#000000", 70)}`, `--header:${mix(primary, "#111111", 18)}`];
-  return `:root:not(.dark){${light.join(";")}}.dark{${dark.join(";")}}:root,.dark{--brand:${primary}}`;
+  const night = nightPrimary(chosen);
+  const dark = [`--primary:${night}`, "--primary-foreground:#111111", `--sidebar-primary:${night}`, "--sidebar-primary-foreground:#111111", `--ring:${night}`, `--header:${mix(chosen, "#111111", 18)}`];
+  return `:root:not(.dark){${light.join(";")}}.dark{${dark.join(";")}}:root,.dark{--brand:${chosen}}`;
 }

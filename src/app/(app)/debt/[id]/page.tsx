@@ -14,7 +14,7 @@ import { addPersonAction } from "@/features/users/actions";
 import { resetRecipientColumnsAction, saveRecipientColumnsAction } from "@/features/debt/actions";
 import type { ColumnPrefs } from "@/features/debt/recipient-view";
 import type { QuickPayOptions } from "@/features/quick-pay/types";
-import { getDebtHistory } from "@/features/debt/server/service";
+import { getDebtHistory, listDebtCategories } from "@/features/debt/server/service";
 import type { DebtHistory } from "@/features/debt/types";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { istDateOf } from "@/features/quick-pay/datetime";
@@ -47,6 +47,7 @@ export default async function RecipientDebtPage({ params, searchParams }: PagePr
   let history: DebtHistory;
   let columns: ColumnPrefs;
   let options: QuickPayOptions;
+  let categories: { id: string; name: string }[];
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
@@ -54,7 +55,7 @@ export default async function RecipientDebtPage({ params, searchParams }: PagePr
     defaults = (await getSettings(db, user.id)).dates.debt;
     period = periodFromParams(sp, today, defaults.general === "all", customDefault(defaults));
     hdfc = hdfcFromParams(sp, today, defaults.hdfc === "all", customHdfcDefault(defaults));
-    [history, columns, options] = await Promise.all([getDebtHistory(db, user.id, id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to } }), getRecipientColumns(db, user.id, id), getQuickPayOptions(db, user.id)]);
+    [history, columns, options, categories] = await Promise.all([getDebtHistory(db, user.id, id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to } }), getRecipientColumns(db, user.id, id), getQuickPayOptions(db, user.id), listDebtCategories(db, user.id)]);
   } catch (error) {
     if (error instanceof Error && error.message === "That person no longer exists.") notFound();
     console.error("[debt] recipient could not load", error);
@@ -90,7 +91,7 @@ export default async function RecipientDebtPage({ params, searchParams }: PagePr
         description="Everything recorded for this person in the chosen period, and every payment or credit from them, traceable to the original entry."
         actions={
           <div className="flex gap-2">
-            <AddDebtDialog partyId={row.partyId} name={row.name} add={addDebtEntriesAction} />
+            <AddDebtDialog partyId={row.partyId} name={row.name} categories={categories} add={addDebtEntriesAction} />
           <Link href="/debt" className={cn(buttonVariants({ variant: "outline" }))}>
             <ChevronLeft /> Back
           </Link>

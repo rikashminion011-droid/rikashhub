@@ -70,11 +70,11 @@ export default async function RecipientPage({ params, searchParams }: PageProps<
         <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <span>
             <span className="text-muted-foreground">Debit </span>
-            <span className="font-semibold text-red-600 tabular-nums">{formatINR(debit)}</span>
+            <span className="font-semibold text-red-600 dark:text-red-400 tabular-nums">{formatINR(debit)}</span>
           </span>
           <span>
             <span className="text-muted-foreground">Credit </span>
-            <span className="font-semibold text-green-600 tabular-nums">{formatINR(credit)}</span>
+            <span className="font-semibold text-green-600 dark:text-green-400 tabular-nums">{formatINR(credit)}</span>
           </span>
           <span>
             <span className="text-muted-foreground">Net </span>
@@ -95,7 +95,7 @@ export default async function RecipientPage({ params, searchParams }: PageProps<
                     <p className="text-xs text-muted-foreground">{when(r.occurredAt)}</p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className={cn("font-semibold tabular-nums", r.creditPaise > 0 ? "text-green-600" : "text-red-600")}>
+                    <p className={cn("font-semibold tabular-nums", r.creditPaise > 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>
                       {r.creditPaise > 0 ? "+" : "−"}
                       {formatINR(r.creditPaise > 0 ? r.creditPaise : r.debitPaise)}
                     </p>
@@ -120,7 +120,7 @@ export default async function RecipientPage({ params, searchParams }: PageProps<
                     <p className="text-xs text-muted-foreground">{when(r.occurredAt)}</p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className={cn("font-semibold tabular-nums", r.kind === "CREDIT" ? "text-green-600" : "text-red-600")}>
+                    <p className={cn("font-semibold tabular-nums", r.kind === "CREDIT" ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>
                       {r.kind === "CREDIT" ? "+" : "−"}
                       {formatINR(r.amountPaise)}
                     </p>

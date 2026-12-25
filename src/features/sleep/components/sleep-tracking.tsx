@@ -148,7 +148,7 @@ export function SleepTracking({ today, settings, initial, actions }: { today: st
 const Metric = ({ k, v, good, box }: { k: string; v: string; good?: boolean; box?: boolean }) => (
   <div className={cn(box && "rounded-xl border bg-card p-3")}>
     <dt className="text-xs text-muted-foreground">{k}</dt>
-    <dd className={cn("font-semibold tabular-nums", good && "text-emerald-600")}>{v}</dd>
+    <dd className={cn("font-semibold tabular-nums", good && "text-emerald-600 dark:text-emerald-400")}>{v}</dd>
   </div>
 );
 
@@ -195,7 +195,7 @@ export function ActionButton({ action, interaction, prominent, onFire }: { actio
       onPointerUp={() => interaction === "hold" && (clear(), setHolding(false))}
       onPointerLeave={() => interaction === "hold" && (clear(), setHolding(false))}
       className={cn("relative flex h-16 flex-col items-center justify-center overflow-hidden rounded-xl border-2 px-2 text-sm font-semibold transition-transform select-none active:scale-95 disabled:opacity-60", prominent ? "text-white shadow-md" : "bg-background")}
-      style={prominent ? { backgroundColor: action.color, borderColor: action.color } : { borderColor: action.color, color: action.color }}
+      style={prominent ? { backgroundColor: action.color, borderColor: action.color } : { borderColor: action.color, color: `color-mix(in oklab, ${action.color} 60%, var(--foreground))` }}
     >
       {holding ? <span aria-hidden className="absolute inset-y-0 left-0 bg-white/30" style={{ width: "100%", transformOrigin: "left", animation: "sleep-hold 0.8s linear forwards" }} /> : null}
       <span className="relative">{action.name}</span>
@@ -239,7 +239,7 @@ function Timeline({ night, settings, now }: { night: Night; settings: SleepTrack
       <div className="mt-1 flex gap-3 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-indigo-800" /> asleep</span>
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-amber-400" /> awake</span>
-        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-indigo-100" /> in bed</span>
+        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-indigo-100 dark:bg-indigo-500/15" /> in bed</span>
       </div>
     </div>
   );

@@ -662,7 +662,7 @@ export function BulkEntry({
                   <td data-col={5} className="border-r border-border/60 px-1 py-1 align-top max-lg:block max-lg:border-0 max-lg:p-0 max-lg:col-span-2">
                     <span className="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">Through</span>
                     {row.transfer ? (
-                      <div className="flex h-8 items-center gap-1.5 rounded-md bg-yellow-100 px-2 text-sm text-yellow-900" title="Self transfer, saved with Save All">
+                      <div className="flex h-8 items-center gap-1.5 rounded-md bg-yellow-100 dark:bg-yellow-500/15 px-2 text-sm text-yellow-900 dark:text-yellow-200" title="Self transfer, saved with Save All">
                         <SwapArrowsIcon className="size-4 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">
                           {bankName(options, row.transfer.fromId)} → {bankName(options, row.transfer.toId)}

@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 
-/** Paths reachable without a session. Cron endpoints authenticate themselves with CRON_SECRET. */
-const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth", "/api/cron"];
+/** Paths reachable without a session (/play is the Break games with no records in it, kept for when there is no internet). Cron endpoints authenticate themselves with CRON_SECRET. */
+const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth", "/api/cron", "/play"];
 const AUTH_PAGES = ["/login", "/signup"];
 
 function matches(pathname: string, paths: readonly string[]) {
@@ -34,5 +34,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // The files that make this an installable app are public too: phones fetch them without signing in.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest$|sw\\.js$|offline\\.html$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

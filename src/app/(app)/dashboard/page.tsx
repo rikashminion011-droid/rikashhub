@@ -8,6 +8,9 @@ import { MonthColumns, Panel } from "@/features/dashboard/components/money-overv
 import { CHART_VIEWS, PALETTE, dashboardPeriodFromParams, type Slice, spendingSeries, type ChartSeries, type ChartView, type DashboardPeriod } from "@/features/dashboard/model";
 import { loadOverview, type MoneyOverview as Overview } from "@/features/dashboard/overview";
 import { foodSeries, savingsSeries } from "@/features/dashboard/server";
+import { focusTotals } from "@/features/focus/server/service";
+import { formatDuration } from "@/features/life/dates";
+import { scrolledOn } from "@/features/less-scroll/server/service";
 import { listPortals } from "@/features/credit-portal/server/service";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { getDueOverview, type DueOverview } from "@/features/monthly-due/server/service";
@@ -36,6 +39,8 @@ interface DashboardData {
   shoppingPaise: number;
   shoppingCount: number;
   pendingShopping: number;
+  /** Hours focused and minutes scrolled today; null when they cannot be read. */
+  focus: { today: number; week: number; scrolled: number | null; limit: number } | null;
   portals: { id: string; name: string; totalPaise: number; usedPaise: number; cardInfoSaved: boolean }[];
 }
 
@@ -66,7 +71,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     const bounds = rangeToInstants(period.from, period.to);
     const when = bounds.gte || bounds.lt ? { occurredAt: bounds } : {};
     const query = `from=${period.from}&to=${period.to}`;
-    const [overview, money, purchases, portals, balances, food, savings] = await Promise.all([
+    const [overview, money, purchases, portals, balances, food, savings, focus] = await Promise.all([
       // The one filter covers the HDFC statement lines too.
       getDueOverview(db, user.id, range, range),
       loadOverview(db, user.id, range, today),
@@ -75,6 +80,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       getBalances(db, user.id),
       foodSeries(db, user.id, range),
       savingsSeries(db, user.id, saved, today),
+      Promise.all([focusTotals(db, user.id, today), scrolledOn(db, user.id, today)])
+        .then(([f, scrolled]) => ({ ...f, scrolled, limit: saved.scroll.limitMinutes }))
+        .catch((error) => {
+          console.error("[dashboard] could not load focus", error);
+          return null;
+        }),
     ]);
     const spend = spendingSeries(money.spent, money.from, money.to, query);
     const people = overview.debt.people.filter((p) => p.totalDebtPaise !== 0 || p.paidPaise !== 0);
@@ -97,6 +108,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       shoppingCount: purchases.length,
       pendingShopping: purchases.filter((p) => !p.detailsSaved || !p.imageType || p.recipientIds.length === 0).length,
       portals,
+      focus,
     };
   } catch (error) {
     console.error("[dashboard] could not load", error);
@@ -171,6 +183,27 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           ))}
         </div>
 
+        {d.focus ? (
+          <section className="space-y-3" aria-labelledby="focus">
+            <h2 id="focus" className="text-base font-semibold">
+              Focus and screen time
+            </h2>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+              {[
+                { label: "Focused today", value: formatDuration(d.focus.today), note: "Start focus on any task", href: "/todo" },
+                { label: "Focused this week", value: formatDuration(d.focus.week), note: "Since Monday", href: "/planner" },
+                { label: "Scrolled today", value: d.focus.scrolled === null ? "–" : formatDuration(d.focus.scrolled), note: d.focus.scrolled === null ? "Not typed in yet" : `Limit ${formatDuration(d.focus.limit)}`, href: "/habits", tone: d.focus.scrolled === null ? undefined : d.focus.scrolled > d.focus.limit ? "text-destructive" : "text-emerald-700 dark:text-emerald-400" },
+              ].map((t) => (
+                <Link key={t.label} href={t.href} className="rounded-xl border bg-card px-4 py-3 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50">
+                  <p className="text-xs text-muted-foreground">{t.label}</p>
+                  <p className={cn("text-xl font-semibold tabular-nums", t.tone)}>{t.value}</p>
+                  <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{t.note}</p>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <Panel title="Last six months" note="Money in and out">
           <MonthColumns months={m.months} />
         </Panel>
@@ -190,7 +223,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                     </Link>
                     <span className="text-xs text-muted-foreground tabular-nums">{p.cardInfoSaved ? `${formatINR(p.usedPaise)} of ${formatINR(p.totalPaise)}` : "Card information not entered"}</span>
                   </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-emerald-100" role="img" aria-label={p.cardInfoSaved ? `${used}% used` : "No card information"}>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-emerald-100 dark:bg-emerald-500/15" role="img" aria-label={p.cardInfoSaved ? `${used}% used` : "No card information"}>
                     <div className="h-full bg-amber-500" style={{ width: `${p.cardInfoSaved ? used : 0}%` }} />
                   </div>
                 </li>

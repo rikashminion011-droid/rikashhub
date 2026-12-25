@@ -9,6 +9,7 @@ import { PeriodHeader } from "@/features/quick-pay/components/period-header";
 import { SHOW_TRANSACTIONS_EVENT } from "@/features/quick-pay/components/transactions-panel";
 import { periodFor, type Period } from "@/features/quick-pay/period";
 import type { getPeriodTotalsAction, QuickAddActions, QuickPayActions } from "@/features/quick-pay/actions";
+import type { DayList } from "@/features/quick-pay/types";
 import type { SwitchSettings } from "@/features/quick-pay/settings-model";
 import { FoodEntryForm } from "./food-entry-form";
 
@@ -56,6 +57,7 @@ export function EntryModeSwitch({
   foodNotesSwitch,
   foodNames,
   today,
+  todayList: todayListPromise,
   getTotals,
   transactionActions,
 }: {
@@ -72,10 +74,21 @@ export function EntryModeSwitch({
   foodNames?: { builtInName: string; nilLabel: string };
   /** Today's date, YYYY-MM-DD in India time. */
   today: string;
+  /** Today's transactions, on their way with the page. */
+  todayList: Promise<DayList | null>;
   getTotals: typeof getPeriodTotalsAction;
 }) {
   // One period for the whole page: the totals above the tabs and the Transactions list both follow it.
   const [period, setPeriod] = useState<Period>(() => periodFor("day", today));
+  // Kept here once it arrives, so the totals and the Transactions tab show it the moment they are opened.
+  const [todayList, setTodayList] = useState<DayList | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void todayListPromise.then((list) => !cancelled && list && setTodayList(list));
+    return () => {
+      cancelled = true;
+    };
+  }, [todayListPromise]);
   const desktop = useIsDesktop();
   const wide = useIsWide();
   const [active, setActive] = useState<Panel>("payment");
@@ -164,7 +177,7 @@ export function EntryModeSwitch({
       onClick={onClick}
       className={cn(
         "flex h-10 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition-colors max-sm:h-8 max-sm:gap-1 max-sm:px-2.5 max-sm:text-xs sm:flex-none sm:px-5",
-        selected ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground",
+        selected ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground",
       )}
     >
       {icon}
@@ -183,7 +196,7 @@ export function EntryModeSwitch({
   // staying in the middle. Everything is on screen at once, so there is no tab bar.
   if (wide) {
     return (
-      <PeriodContext.Provider value={{ period, today, onPeriod: setPeriod }}>
+      <PeriodContext.Provider value={{ period, today, onPeriod: setPeriod, todayList }}>
         <div className="mx-auto grid w-full max-w-[112rem] grid-cols-[minmax(0,1fr)_minmax(0,38rem)_minmax(0,1fr)] items-start gap-x-12">
           <aside aria-label="Transactions" className="min-w-0 space-y-3">
             <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
@@ -192,14 +205,14 @@ export function EntryModeSwitch({
             {transactions}
           </aside>
           <div className="min-w-0 space-y-4">
-            <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={false} navigator={false} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
+            <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={false} todayList={todayList} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
             {payment}
           </div>
           <aside aria-label="Food Entry" className="min-w-0 space-y-3">
             <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
               <Soup className="size-4" aria-hidden /> Food Entry
             </h2>
-            <PeriodHeader period={period} onPeriod={setPeriod} today={today} food navigator={false} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
+            <PeriodHeader period={period} onPeriod={setPeriod} today={today} food getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
             <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} transactionActions={transactionActions} />
           </aside>
         </div>
@@ -208,7 +221,7 @@ export function EntryModeSwitch({
   }
 
   return (
-    <PeriodContext.Provider value={{ period, today, onPeriod: setPeriod }}>
+    <PeriodContext.Provider value={{ period, today, onPeriod: setPeriod, todayList }}>
     <div className="mx-auto w-full max-w-3xl space-y-5 max-sm:space-y-1.5">
       {/* One tab bar for all the pages; on a phone it scrolls, with room at both ends so even the first and last tab can reach the middle */}
       <div
@@ -222,8 +235,10 @@ export function EntryModeSwitch({
         ))}
       </div>
 
-      {/* Totals under the tabs. Payment Entry and Food Entry show "‹ Today ›" themselves, beside their date. */}
-      <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={active === "food"} navigator={active === "transactions" || active === "sleep"} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
+      {/* Totals and "‹ Today ›" under the tabs. Sleep has no use for them; hidden (not removed) so they are ready when you leave it. */}
+      <div className={cn(active === "sleep" && "hidden")}>
+        <PeriodHeader period={period} onPeriod={setPeriod} today={today} food={active === "food"} todayList={todayList} getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
+      </div>
 
       <div
         ref={frame}

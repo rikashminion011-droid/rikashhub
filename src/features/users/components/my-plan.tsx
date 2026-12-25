@@ -69,7 +69,7 @@ export function MyPlanCard({ plan, request }: { plan: MyPlan; request: (raw: { t
         </div>
         {free ? null : pending ? (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-2.5">
-            <Clock className="size-4 text-amber-600" />
+            <Clock className="size-4 text-amber-600 dark:text-amber-400" />
             <span className="flex-1">
               Asked to move to <b>{pending.name}</b> ({inr(pending.pricePaise)}/month). Waiting for the admin.
             </span>
@@ -154,7 +154,7 @@ export function MyPlanCard({ plan, request }: { plan: MyPlan; request: (raw: { t
             </div>
           ) : (
             <div className="space-y-3 text-center text-sm">
-              <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
+              <CheckCircle2 className="mx-auto size-10 text-emerald-600 dark:text-emerald-400" />
               <p className="font-semibold">Request sent</p>
               <p className="text-muted-foreground">Pay {chosen ? inr(chosen.pricePaise) : "the new price"} to the admin. Once they record it and approve, the new pages open for you.</p>
               <Button onClick={() => setOpen(false)}>Done</Button>

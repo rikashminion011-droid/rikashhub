@@ -44,7 +44,7 @@ interface Row {
   legacy: boolean;
 }
 
-const EMPTY_SUMMARY: GoalSummary = { savedPaise: 0, remainingPaise: 0, percent: 0, daysLeft: null, monthlyNeededPaise: null, reached: false };
+const EMPTY_SUMMARY: GoalSummary = { savedPaise: 0, addedPaise: 0, spentPaise: 0, balancePaise: 0, remainingPaise: 0, percent: 0, daysLeft: null, monthlyNeededPaise: null, reached: false };
 
 /** Whether the person asked for less motion. */
 function useReducedMotion() {
@@ -140,7 +140,8 @@ export function SavingsView({ today, settings, initial, actions }: { today: stri
 
   const totals = rows.reduce((t, r) => ({ saved: t.saved + r.summary.savedPaise, target: t.target + (r.goal?.targetPaise ?? 0) }), { saved: 0, target: 0 });
   const thisMonth = monthOf(today);
-  const monthChange = rows.reduce((s, r) => s + r.contributions.filter((c) => monthOf(c.date) === thisMonth).reduce((a, c) => a + c.amountPaise, 0), 0);
+  const monthIn = rows.reduce((s, r) => s + r.contributions.filter((c) => monthOf(c.date) === thisMonth && c.amountPaise > 0).reduce((a, c) => a + c.amountPaise, 0), 0);
+  const monthOut = rows.reduce((s, r) => s - r.contributions.filter((c) => monthOf(c.date) === thisMonth && c.amountPaise < 0).reduce((a, c) => a + c.amountPaise, 0), 0);
   const overallPercent = totals.target > 0 ? Math.max(0, Math.min(100, (totals.saved / totals.target) * 100)) : 0;
   const reachedCount = rows.filter((r) => r.summary.reached).length;
 
@@ -181,7 +182,7 @@ export function SavingsView({ today, settings, initial, actions }: { today: stri
           </div>
           <div className="grid grid-cols-3 gap-2 text-center sm:gap-3">
             <MiniStat label="Still to save" value={formatINR(Math.max(0, totals.target - totals.saved))} />
-            <MiniStat label="This month" value={`${monthChange > 0 ? "+" : ""}${formatINR(monthChange)}`} tone={monthChange < 0 ? "down" : monthChange > 0 ? "up" : undefined} />
+            <MiniStat label="This month" value={`+${formatINR(monthIn)}`} hint={monthOut > 0 ? `${formatINR(monthOut)} spent` : undefined} tone={monthIn > 0 ? "up" : undefined} />
             <MiniStat label="Goals reached" value={`${reachedCount} / ${rows.filter((r) => (r.goal?.targetPaise ?? 0) > 0).length}`} />
           </div>
         </div>
@@ -277,11 +278,12 @@ export function SavingsView({ today, settings, initial, actions }: { today: stri
   );
 }
 
-function MiniStat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
+function MiniStat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "up" | "down" }) {
   return (
     <div className="rounded-xl border bg-background/70 px-2.5 py-2 backdrop-blur-sm">
       <p className="text-[11px] text-muted-foreground">{label}</p>
       <p className={cn("text-sm font-semibold tabular-nums", tone === "up" && "text-emerald-600 dark:text-emerald-400", tone === "down" && "text-destructive")}>{value}</p>
+      {hint ? <p className="text-[11px] text-amber-700 tabular-nums dark:text-amber-400">{hint}</p> : null}
     </div>
   );
 }
@@ -329,6 +331,19 @@ function SavingBar({ row, index, shown, settings, account, historyOpen, onHistor
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span>
+          Added <b className="font-medium text-emerald-700 tabular-nums dark:text-emerald-400">{formatINR(s.addedPaise)}</b>
+        </span>
+        {s.spentPaise > 0 ? (
+          <>
+            <span>
+              Spent <b className="font-medium text-amber-700 tabular-nums dark:text-amber-400">{formatINR(s.spentPaise)}</b>
+            </span>
+            <span>
+              Balance <b className={cn("font-medium tabular-nums", s.balancePaise < 0 ? "text-destructive" : "text-foreground")}>{formatINR(s.balancePaise)}</b>
+            </span>
+          </>
+        ) : null}
         {m.remaining && target > 0 ? (
           <span>
             Remaining <b className="font-medium text-foreground tabular-nums">{formatINR(s.remainingPaise)}</b>
@@ -379,20 +394,20 @@ function SavingBar({ row, index, shown, settings, account, historyOpen, onHistor
   );
 }
 
-const SOURCE_LABEL: Record<Contribution["source"], string> = { auto: "Bank account", assigned: "Save to", opening: "Saved before", manual: "Added by you", withdrawal: "Withdrawn by you" };
+const SOURCE_LABEL: Record<Contribution["source"], string> = { auto: "Bank account", assigned: "Save to", opening: "Saved before", manual: "Added by you", withdrawal: "Spent / withdrawn by you" };
 
 function HistoryRow({ row, c, index, run, actions }: { row: Row; c: Contribution; index: number; run: (a: Act, raw: unknown, ok?: string) => Promise<string | null>; actions: SavingsActions }) {
   const goalId = row.goal?.id;
   const up = c.amountPaise >= 0;
   return (
     <li className="flex items-center gap-3 px-3 py-2 text-sm animate-in fade-in slide-in-from-left-1 fill-mode-both" style={{ animationDelay: `${Math.min(index, 15) * 30}ms`, animationDuration: "350ms" }}>
-      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", up ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-destructive/10 text-destructive")} aria-hidden>
+      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", up ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400")} aria-hidden>
         {up ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />}
       </span>
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2">
-          <span className={cn("font-semibold tabular-nums", up ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>
-            {up ? "+" : "−"}
+          <span className={cn("font-semibold tabular-nums", up ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400")}>
+            {up ? "+" : "Spent "}
             {formatINR(Math.abs(c.amountPaise))}
           </span>
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -400,7 +415,7 @@ function HistoryRow({ row, c, index, run, actions }: { row: Row; c: Contribution
           </span>
         </p>
         <p className="truncate text-xs text-muted-foreground">
-          {formatDay(c.date)} · {c.source === "auto" ? (up ? "Credited to the bank account" : "Debited from the bank account") : c.source === "assigned" ? (up ? "Saved here from Quick Entry" : "Taken from here in Quick Entry") : SOURCE_LABEL[c.source]}
+          {formatDay(c.date)} · {c.source === "auto" ? (up ? "Credited to the bank account" : "Spent from the bank account") : c.source === "assigned" ? (up ? "Added from Quick Entry (Save to)" : "Spent from Quick Entry (Save to)") : SOURCE_LABEL[c.source]}
           {c.fullPaise && c.fullPaise !== Math.abs(c.amountPaise) ? ` (share of ${formatINR(c.fullPaise)})` : ""}
           {c.note && c.source !== "opening" ? ` · ${c.note}` : ""}
         </p>

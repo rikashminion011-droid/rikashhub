@@ -1,8 +1,8 @@
 "use client";
 
-import { Loader2, LogOut, UserRound } from "lucide-react";
+import { Download, Loader2, LogOut, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +15,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { logout } from "@/features/auth/actions";
+import { askToInstall, useInstallState } from "@/features/install-app/install";
+import { InstallHelp } from "@/features/install-app/install-help";
 
 function initialsOf(name: string | null, email: string) {
   const source = (name ?? email).trim();
@@ -26,8 +28,11 @@ function initialsOf(name: string | null, email: string) {
 export function UserMenu({ name, email }: { name: string | null; email: string }) {
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const install = useInstallState();
+  const [helpOpen, setHelpOpen] = useState(false);
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         render={<Button variant="ghost" size="icon" className="rounded-full" aria-label="Account menu" />}
@@ -49,11 +54,24 @@ export function UserMenu({ name, email }: { name: string | null; email: string }
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        {/* Gone once My Hub is open as an app. */}
+        {install === "installed" ? null : (
+          <DropdownMenuItem
+            onClick={async () => {
+              if (!(await askToInstall())) setHelpOpen(true);
+            }}
+          >
+            <Download />
+            Install app
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem disabled={pending} onClick={() => startTransition(() => logout())}>
           {pending ? <Loader2 className="animate-spin" /> : <LogOut />}
           Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <InstallHelp open={helpOpen} onOpenChange={setHelpOpen} />
+    </>
   );
 }

@@ -2,7 +2,7 @@
 
 import { SearchSelect } from "@/components/shared/search-select";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, EllipsisVertical, Flame, NotebookPen, Plus, Trophy } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { DatePicker } from "@/components/shared/date-picker";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
@@ -59,7 +59,7 @@ type Deleting = { kind: "task"; task: HabitRow } | { kind: "challenge"; challeng
  * weekdays have no column), and a streak score out of 100 for each task. On a phone there is no grid: one day at a time, ticked or
  * written task by task. Pressing the box again closes it.
  */
-export function HabitsView({ today, settings, initial, actions }: { today: string; settings: HabitsSettings; initial: HabitsData; actions: HabitActions }) {
+export function HabitsView({ today, settings, initial, actions, top }: { today: string; settings: HabitsSettings; initial: HabitsData; actions: HabitActions; /** Shown above the challenges (Scroll time). */ top?: ReactNode }) {
   const [data, setData] = useState(initial);
   const [category, setCategory] = useState("");
   const [editingChallenge, setEditingChallenge] = useState<ChallengeRow | "new" | null>(null);
@@ -107,6 +107,7 @@ export function HabitsView({ today, settings, initial, actions }: { today: strin
           </>
         }
       />
+      {top}
       {challenges.length === 0 ? (
         <Empty>No challenges yet. Add one: a 21 days challenge, 30 days of walking, 100 days of reading…</Empty>
       ) : (
@@ -233,7 +234,7 @@ function ChallengeBox({ challenge: c, index, today, settings, data, category, op
               <span className="font-semibold tabular-nums">{progress.done}</span>
               <span className="text-muted-foreground">{c.id === "legacy" ? ` of ${total} days done` : ` / ${total} days completed`}</span>
             </span>
-            <span className="text-xs font-semibold tabular-nums" style={{ color: band.color }}>
+            <span className="text-xs font-semibold tabular-nums" style={{ color: `color-mix(in oklab, ${band.color} 60%, var(--foreground))` }}>
               {overall}/100 · {band.label}
             </span>
           </div>

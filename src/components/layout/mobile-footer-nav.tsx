@@ -48,7 +48,7 @@ export function MobileFooterNav({ pages, layout, blocked }: { pages: readonly st
               const active = item.href === current;
               return (
                 <li key={item.href}>
-                  <Link href={item.href} aria-current={active ? "page" : undefined} className={cn("flex h-14 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-medium", active ? "text-primary" : "text-muted-foreground")}>
+                  <Link href={item.href} prefetch={item.href === "/quick-pay" ? true : undefined /* fetched in full ahead of time, so it opens at once */} aria-current={active ? "page" : undefined} className={cn("flex h-14 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-medium", active ? "text-primary" : "text-muted-foreground")}>
                     <span className={cn("flex h-7 w-11 items-center justify-center rounded-full transition-colors", active && "bg-primary/15")}>
                       <Icon className="size-5" />
                     </span>

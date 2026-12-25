@@ -22,6 +22,8 @@ function NavLink({ id, title, pathname, onNavigate }: { id: string; title: strin
     <li>
       <Link
         href={id}
+        // Quick Entry is fetched in full ahead of time, so it opens the moment it is pressed.
+        prefetch={id === "/quick-pay" ? true : undefined}
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(

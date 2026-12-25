@@ -141,7 +141,7 @@ function ImportBody({ actions, onClose }: { actions: ImportActions; onClose: () 
   if (done && preview && plan) {
     return (
       <div className="min-w-0 space-y-4">
-        <div className="flex items-start gap-3 rounded-xl bg-green-50 p-4 text-green-900">
+        <div className="flex items-start gap-3 rounded-xl bg-green-50 dark:bg-green-500/15 p-4 text-green-900 dark:text-green-200">
           <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden />
           <div>
             <p className="font-semibold">{done.imported} transaction{done.imported === 1 ? "" : "s"} imported</p>
@@ -216,8 +216,8 @@ function ImportBody({ actions, onClose }: { actions: ImportActions; onClose: () 
         <Stat label="Problems" value={problems} tone={problems ? "bad" : undefined} />
       </div>
 
-      <p className={cn("flex items-start gap-2 text-sm", reconciled === false ? "text-amber-700" : "text-muted-foreground")}>
-        {reconciled === true ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" aria-hidden /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
+      <p className={cn("flex items-start gap-2 text-sm", reconciled === false ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
+        {reconciled === true ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600 dark:text-green-400" aria-hidden /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
         <span>
           Debits {formatINR(debit)} · Credits {formatINR(credit)}
           {reconciled === true ? " · matches the Sent and Received totals printed on the statement." : null}
@@ -246,7 +246,7 @@ function ImportBody({ actions, onClose }: { actions: ImportActions; onClose: () 
             </li>
           ))}
         </ul>
-        {unmatched.length > 0 ? <p className="text-xs text-amber-700">{unmatched.length} account{unmatched.length === 1 ? " has" : "s have"} no bank chosen, so their transactions will be skipped.</p> : null}
+        {unmatched.length > 0 ? <p className="text-xs text-amber-700 dark:text-amber-400">{unmatched.length} account{unmatched.length === 1 ? " has" : "s have"} no bank chosen, so their transactions will be skipped.</p> : null}
         {selfCount > 0 ? (
           <label className="flex cursor-pointer items-start gap-2 pt-1 text-sm">
             <input type="checkbox" checked={includeSelf} onChange={(e) => setIncludeSelf(e.target.checked)} className="mt-1 size-4" />
@@ -333,7 +333,7 @@ function ResultTabs({
             role="tab"
             aria-selected={filter === t.id}
             onClick={() => setFilter(t.id)}
-            className={cn("rounded-full border px-3 py-1 text-xs font-medium", filter === t.id ? "border-primary bg-primary text-white" : "text-muted-foreground hover:bg-muted")}
+            className={cn("rounded-full border px-3 py-1 text-xs font-medium", filter === t.id ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}
           >
             {t.label} <span className="tabular-nums">{t.count}</span>
           </button>
@@ -398,6 +398,6 @@ function ResultTabs({
 function StatusChip({ status, done }: { status: RowStatus; done: boolean }) {
   const label =
     status.state === "new" ? (done ? "Imported" : "New") : status.state === "duplicate" ? "Already imported" : status.state === "skipped" ? status.why : status.why;
-  const tone = status.state === "new" ? "bg-green-50 text-green-700" : status.state === "invalid" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground";
+  const tone = status.state === "new" ? "bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-400" : status.state === "invalid" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground";
   return <span className={cn("rounded-md px-1.5 py-0.5 text-xs", tone)}>{label}</span>;
 }

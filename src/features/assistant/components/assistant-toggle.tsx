@@ -27,7 +27,7 @@ export function AssistantToggle({ onDone }: { onDone?: () => void }) {
       }}
       className={cn(
         "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-        on ? "bg-violet-600 text-white hover:bg-violet-700" : "border border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-700 dark:text-violet-300 dark:hover:bg-violet-950/40",
+        on ? "bg-primary text-primary-foreground hover:bg-primary/85" : "border border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-700 dark:text-violet-300 dark:hover:bg-violet-950/40",
       )}
     >
       <Bot className="size-4" aria-hidden />

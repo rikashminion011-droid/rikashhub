@@ -6,42 +6,27 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatTime } from "@/features/life/dates";
+import type { Label } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
+import { ScrollCheckin } from "@/features/less-scroll/components/scroll-checkin";
+import { CHECKIN_SOURCE, MORE_MINUTES, SCROLL_SOURCES, type CheckinAnswer } from "@/features/less-scroll/model";
 import { istTimeOf } from "@/features/quick-pay/datetime";
+import { chime } from "@/lib/chime";
 import { snoozeLabel, type ReminderRow, type RemindersSettings } from "../model";
 
 type Act = (raw: unknown) => Promise<LifeResult<{ reminders: ReminderRow[] }>>;
 const POLL_MS = 30_000;
 
-/** A short two-tone chime, made in the browser (no sound file). */
-function chime() {
-  try {
-    const ctx = new AudioContext();
-    [880, 660].forEach((f, i) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.18);
-      g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + i * 0.18 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.18 + 0.3);
-      o.connect(g).connect(ctx.destination);
-      o.start(ctx.currentTime + i * 0.18);
-      o.stop(ctx.currentTime + i * 0.18 + 0.32);
-    });
-    setTimeout(() => void ctx.close(), 1000);
-  } catch {
-    // No sound available: the pop-up still shows.
-  }
-}
-
 /**
  * Runs on every page while the app is open: every 30 seconds it asks for reminders that are due, then shows them one at a
  * time in a pop-up (Done, Snooze, Dismiss), with a browser notification and a chime when Settings allow. Reminders cannot
- * reach you while the app is closed. If the reminders table cannot be read (not set up yet), it stops asking.
+ * reach you while the app is closed. A scroll check-in has its own answers. If the reminders table cannot be read (not set up yet), it stops asking.
  */
-export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss }: { due: () => Promise<LifeResult<{ due: ReminderRow[]; prefs: RemindersSettings }>>; complete: Act; snooze: Act; dismiss: Act }) {
+export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss, checkin }: { due: () => Promise<LifeResult<{ due: ReminderRow[]; prefs: RemindersSettings; swaps: Label[] }>>; complete: Act; snooze: Act; dismiss: Act; checkin: (raw: unknown) => Promise<LifeResult> }) {
   const [queue, setQueue] = useState<ReminderRow[]>([]);
   const [prefs, setPrefs] = useState<RemindersSettings | null>(null);
+  const [swaps, setSwaps] = useState<Label[]>([]);
+  const [answering, setAnswering] = useState(false);
   const failures = useRef(0);
 
   const poll = useCallback(async () => {
@@ -60,6 +45,7 @@ export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss }: { 
     }
     failures.current = 0;
     setPrefs(result.prefs);
+    setSwaps(result.swaps);
     if (result.due.length === 0) return;
     setQueue((q) => [...q, ...result.due.filter((r) => !q.some((x) => x.id === r.id))]);
     if (result.prefs.sound) chime();
@@ -93,10 +79,22 @@ export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss }: { 
     next();
   }
 
+  /** Logs the answer, then ends the pop-up (or brings it back in 10 minutes). */
+  async function answer(id: string, a: CheckinAnswer, swap: string | null) {
+    setAnswering(true);
+    const logged = await checkin({ answer: a, swap });
+    if (!logged.ok) toast.error(logged.error);
+    else if (a === "MORE") await act(snooze, { reminderId: id, minutes: MORE_MINUTES }, `I will ask again in ${MORE_MINUTES} minutes.`);
+    else await act(complete, { reminderId: id, done: true }, a === "SWAP" ? `${swap}: that is a win.` : "Good. Phone down.");
+    setAnswering(false);
+  }
+
   return (
-    <Dialog open={!!current} onOpenChange={(o) => !o && current && void act(dismiss, { reminderId: current.id }, current.sourceType === "schedule" ? "Dismissed." : "Dismissed. It stays on your Reminders list.")}>
+    <Dialog open={!!current} onOpenChange={(o) => !o && current && void act(dismiss, { reminderId: current.id }, current.sourceType === "schedule" || SCROLL_SOURCES.includes(current.sourceType ?? "") ? "Dismissed." : "Dismissed. It stays on your Reminders list.")}>
       <DialogContent className="sm:max-w-md">
-        {current ? (
+        {current?.sourceType === CHECKIN_SOURCE ? (
+          <ScrollCheckin key={current.id} title={current.title} swaps={swaps} busy={answering} onAnswer={(a, swap) => void answer(current.id, a, swap)} />
+        ) : current ? (
           <>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">

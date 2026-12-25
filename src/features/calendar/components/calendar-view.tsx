@@ -157,7 +157,7 @@ export function CalendarView({ today, settings, initial, initialFailed, load, sa
                         ) : null}
                         <span className="hidden min-h-0 flex-1 flex-col gap-0.5 overflow-hidden sm:flex">
                           {list.slice(0, 4).map((i) => (
-                            <span key={i.id} className={cn("shrink-0 truncate rounded px-1 text-[11px] leading-4", i.done && i.source !== "transactions" && i.source !== "food" && "line-through opacity-60")} style={{ backgroundColor: `${color(i.source)}22`, color: color(i.source) }}>
+                            <span key={i.id} className={cn("shrink-0 truncate rounded px-1 text-[11px] leading-4", i.done && i.source !== "transactions" && i.source !== "food" && "line-through opacity-60")} style={{ backgroundColor: `${color(i.source)}22`, color: `color-mix(in oklab, ${color(i.source)} 60%, var(--foreground))` }}>
                               {i.time ? `${formatTime(i.time).replace(":00", "")} ` : ""}
                               {i.title}
                             </span>
@@ -318,7 +318,7 @@ function DayList({ date, today, items, color, compact, className }: { date: stri
                   <span className="block text-[11px] text-muted-foreground">{formatTime(i.time)}</span>
                 ) : null}
               </span>
-              {i.done && i.source !== "transactions" && i.source !== "food" ? <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" /> : null}
+              {i.done && i.source !== "transactions" && i.source !== "food" ? <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> : null}
             </Link>
           </li>
         ))}

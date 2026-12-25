@@ -32,12 +32,12 @@ const HOWTOS: HowTo[] = [
   {
     keys: /\b(add|record|enter|log|create|make)\b.*\b(payment|expense|transaction|debit|credit|income|salary|spend)\b|\bquick entry\b/,
     answer:
-      "**Recording a payment**\n- Open [Quick Entry](/quick-pay) and use **Payment Entry**.\n- Choose debit (money out) or credit (money in), type the amount, pick the bank and category, add a reason, and the people to split with if any.\n- Change the date and time if it happened earlier, then save. It shows in [Transaction History](/quick-pay/transactions).",
+      "**Recording a payment**\n- Open [Quick Entry](/quick-pay) and use **Payment Entry**.\n- Choose debit (money out) or credit (money in), type the amount, pick the bank and category, add a reason, and the people to split with if any.\n- Save. It is saved for today and shows in [Transaction History](/quick-pay/transactions).\n- For an earlier day, use **Add Transaction** in Transaction History, which asks for the date.",
   },
   {
     keys: /\b(add|record|enter|log)\b.*\b(food|meal|tiffin|breakfast|lunch|dinner)\b|\bfood entry\b/,
     answer:
-      "**Recording food**\n- Open [Quick Entry](/quick-pay) and switch to **Food Entry**.\n- Pick the meal and amount; change the **date** if it was another day; then save.\n- Each day's meals are in [Monthly Food Tracking](/food). For a whole month at once use [Add Bulk Meals](/food/bulk).",
+      "**Recording food**\n- Open [Quick Entry](/quick-pay) and switch to **Food Entry**.\n- Pick the meal and amount, then save. It is saved for today.\n- Each day's meals are in [Monthly Food Tracking](/food), where you can also fill in another day. For a whole month at once use [Add Bulk Meals](/food/bulk).",
   },
   {
     keys: /\b(track|record|log|add|use)\b.*\b(sleep|bed ?time|wake)\b|\bsleep (buttons?|tracker)\b/,
@@ -69,6 +69,10 @@ const HOWTOS: HowTo[] = [
   {
     keys: /\b(tasks?|to-?dos?)\b/,
     answer: "**Tasks**\n- Open [To-Do List](/todo) to add tasks as sticky notes with a date, priority and category.\n- They also appear in the [Daily Planner](/planner) and [My Calendar](/calendar).",
+  },
+  {
+    keys: /\b(scroll(ing)?|screen ?time|focus|pomodoro|break games?|wind ?down)\b/,
+    answer: "**Scrolling less**\n- Type in your scroll minutes at the top of [Challenges](/habits).\n- Press the timer button on any task in [To-Do List](/todo) or [Daily Planner](/planner) to start a focus round.\n- [Break](/break) has small games with a daily time limit.\n- Limits, check-ins, phone-down time and rewards are in [Settings › Less Scrolling](/quick-pay/settings?page=scroll).",
   },
   {
     keys: /\bhabits?\b/,

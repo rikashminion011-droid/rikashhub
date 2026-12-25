@@ -277,7 +277,7 @@ export function TransactionsTable({
               {show("category") ? <th scope="col" className={cn(TH, "w-44")}><span className="inline-flex items-center gap-1.5"><LayoutGrid className={TH_ICON} aria-hidden />{labels.category} <ColumnFilter label={labels.category} options={categoryFilter} selected={listOf(params.get("cats"))} onApply={(v) => go({ cats: v.join(",") })} /></span></th> : null}
               {show("through") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><Landmark className={TH_ICON} aria-hidden />Through <ColumnFilter label="Through" options={bankFilter} selected={listOf(params.get("banks"))} onApply={(v) => go({ banks: v.join(",") })} /></span></th> : null}
               {show("debit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowDown className={cn(TH_ICON, "text-red-500")} aria-hidden />Debit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th> : null}
-              {show("credit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowUp className={cn(TH_ICON, "text-green-600")} aria-hidden />Credit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th> : null}
+              {show("credit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowUp className={cn(TH_ICON, "text-green-600 dark:text-green-400")} aria-hidden />Credit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th> : null}
               {show("balances") ? (
                 <th scope="col" className={cn(TH, "text-right")}>
                   <span className="inline-flex items-center justify-end gap-1.5"><Wallet className={TH_ICON} aria-hidden />Balances</span>
@@ -306,7 +306,7 @@ export function TransactionsTable({
                   {show("reason") ? <td className="max-w-60 px-2 py-1">{c.reason}</td> : null}
                   {show("category") ? <td className="px-3 py-1">{c.category}</td> : null}
                   {show("through") ? <td className="px-3 py-1 whitespace-nowrap">{row.bankName ? <span className="font-medium">{row.bankName}</span> : <span className="text-muted-foreground">–</span>}</td> : null}
-                  {show("debit") ? <td className={cn("px-3 py-1 text-right font-semibold whitespace-nowrap tabular-nums", row.type !== "DEBIT" ? "text-muted-foreground" : row.transfer ? "text-yellow-700" : "text-destructive")}>{row.type === "DEBIT" ? `${row.transfer ? "⇄ " : ""}${formatINR(row.amountPaise)}` : "–"}</td> : null}
+                  {show("debit") ? <td className={cn("px-3 py-1 text-right font-semibold whitespace-nowrap tabular-nums", row.type !== "DEBIT" ? "text-muted-foreground" : row.transfer ? "text-yellow-700 dark:text-yellow-400" : "text-destructive")}>{row.type === "DEBIT" ? `${row.transfer ? "⇄ " : ""}${formatINR(row.amountPaise)}` : "–"}</td> : null}
                   {show("credit") ? <td className={cn("px-3 py-1 text-right font-semibold whitespace-nowrap tabular-nums", row.type === "CREDIT" && !row.transfer ? "text-success" : "text-muted-foreground")}>{row.type === "CREDIT" && !row.transfer ? formatINR(row.amountPaise) : "–"}</td> : null}
                   {show("balances") ? <td className="px-3 py-1 text-right whitespace-nowrap tabular-nums"><BalancesCell balance={balances[row.id]} /></td> : null}
                   {show("split") ? <td className="px-3 py-1">{c.split}</td> : null}
@@ -338,7 +338,7 @@ export function TransactionsTable({
             <li key={row.id} className={cn("space-y-2 rounded-xl border p-3", rowTone(row))}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className={cn("text-lg font-semibold tabular-nums", row.transfer ? "text-yellow-700" : debit ? "text-destructive" : "text-success")}>
+                  <p className={cn("text-lg font-semibold tabular-nums", row.transfer ? "text-yellow-700 dark:text-yellow-400" : debit ? "text-destructive" : "text-success")}>
                     {row.transfer ? "⇄ " : debit ? "−" : "+"}
                     {formatINR(row.amountPaise)}
                   </p>

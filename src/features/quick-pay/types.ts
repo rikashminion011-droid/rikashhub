@@ -140,6 +140,15 @@ export interface TxTotals {
   count: number;
 }
 
+/** One day's transactions and totals, sent with the Quick Entry page so its Transactions tab has them already. */
+export interface DayList {
+  /** YYYY-MM-DD, India time. */
+  date: string;
+  rows: TxRow[];
+  totals: TxTotals;
+  truncated: boolean;
+}
+
 export interface RecentCredit {
   id: string;
   /** CREDIT for money in; DEBIT appears when Credits Added is set to show recent transactions. */

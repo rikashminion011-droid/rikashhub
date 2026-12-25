@@ -10,6 +10,8 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: { default: "My Hub", template: "%s · My Hub" },
   description: "Personal finance management: accounts, cards, dues, debts, savings and goals in ₹.",
+  // On an iPhone: full screen from the Home Screen, with this name under the icon.
+  appleWebApp: { capable: true, title: "My Hub", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

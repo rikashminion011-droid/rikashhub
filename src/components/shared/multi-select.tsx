@@ -46,7 +46,7 @@ export function MultiSelect({
       >
         <span className="truncate">{label}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-          {chosen.length > 0 ? <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-white tabular-nums">{chosen.length}</span> : null}
+          {chosen.length > 0 ? <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums">{chosen.length}</span> : null}
           <ChevronsUpDown className="size-3.5" aria-hidden />
         </span>
       </Popover.Trigger>

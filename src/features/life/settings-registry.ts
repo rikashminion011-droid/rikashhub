@@ -1,6 +1,7 @@
 import { calendarSchema } from "@/features/calendar/model";
 import { caloriesSchema } from "@/features/calories/model";
 import { habitsSchema } from "@/features/habits/model";
+import { scrollSchema } from "@/features/less-scroll/model";
 import { plannerSchema } from "@/features/planner/model";
 import { sleepTrackSchema } from "@/features/sleep/tracking";
 import { todoSchema } from "@/features/todo/model";
@@ -20,4 +21,5 @@ export const LIFE_SCHEMAS = {
   calories: caloriesSchema,
   sleepTrack: sleepTrackSchema,
   calendar: calendarSchema,
+  scroll: scrollSchema,
 } as const;

@@ -268,7 +268,7 @@ function CardInfoDialog({ open, onOpenChange, portal, setCardInfo, onSaved }: { 
 function UtilizationBar({ portal, balancePaise, onSetUp }: { portal: PortalRow; balancePaise: number; onSetUp: () => void }) {
   if (!portal.cardInfoSaved) {
     return (
-      <button type="button" onClick={onSetUp} className="w-full rounded-2xl border border-dashed border-[#C4B5FD] py-4 text-sm text-[#5B21B6] hover:bg-[#EDE9FE]/50">
+      <button type="button" onClick={onSetUp} className="w-full rounded-2xl border border-dashed border-violet-300 dark:border-violet-500/50 py-4 text-sm text-violet-800 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-500/25">
         Enter the card information to see the credit bar
       </button>
     );
@@ -281,26 +281,26 @@ function UtilizationBar({ portal, balancePaise, onSetUp }: { portal: PortalRow; 
   const shownPercent = (Math.round(rawPercent * 10) / 10).toFixed(1);
   const stat = (label: string, value: string, strong = false) => (
     <p className="flex items-baseline gap-1.5 text-sm">
-      <span className="text-[#5B21B6]/80">{label}</span>
-      <span className={strong ? "text-base font-semibold text-[#5B21B6] tabular-nums" : "font-semibold tabular-nums"}>{value}</span>
+      <span className="text-violet-800 dark:text-violet-300">{label}</span>
+      <span className={strong ? "text-base font-semibold text-violet-800 dark:text-violet-300 tabular-nums" : "font-semibold tabular-nums"}>{value}</span>
     </p>
   );
   return (
-    <div className="space-y-3 rounded-2xl border border-[#C4B5FD]/70 bg-white p-4" aria-label="Credit utilization">
+    <div className="space-y-3 rounded-2xl border border-violet-300 bg-card dark:border-violet-500/50 p-4" aria-label="Credit utilization">
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1.5">
         {stat("Total Credit Limit", formatINR(total))}
         {stat("Used", formatINR(used), true)}
         {stat("Balance", over ? `−${formatINR(used - total)}` : formatINR(balancePaise))}
         {stat("Utilization", `${shownPercent}%`)}
       </div>
-      <div className="flex h-9 w-full overflow-hidden rounded-full bg-[#EDE9FE]" role="img" aria-label={`Used ${formatINR(used)} of ${formatINR(total)}, ${shownPercent} percent${over ? ", over the limit" : ""}`}>
-        <div className="flex min-w-0 items-center rounded-full bg-[#7C3AED] px-4 text-sm font-semibold whitespace-nowrap text-white tabular-nums" style={{ width: `${usedPercent}%`, minWidth: used > 0 ? "0.75rem" : 0 }}>
+      <div className="flex h-9 w-full overflow-hidden rounded-full bg-violet-100 dark:bg-violet-500/25" role="img" aria-label={`Used ${formatINR(used)} of ${formatINR(total)}, ${shownPercent} percent${over ? ", over the limit" : ""}`}>
+        <div className="flex min-w-0 items-center rounded-full bg-primary px-4 text-sm font-semibold whitespace-nowrap text-primary-foreground tabular-nums" style={{ width: `${usedPercent}%`, minWidth: used > 0 ? "0.75rem" : 0 }}>
           {usedPercent >= 30 ? `${formatINR(used)} Used` : null}
         </div>
-        <div className="flex min-w-0 flex-1 items-center justify-end px-4 text-sm font-semibold whitespace-nowrap text-[#5B21B6] tabular-nums">{100 - usedPercent >= 18 ? `${(100 - usedPercent).toFixed(1)}%` : null}</div>
+        <div className="flex min-w-0 flex-1 items-center justify-end px-4 text-sm font-semibold whitespace-nowrap text-violet-800 dark:text-violet-300 tabular-nums">{100 - usedPercent >= 18 ? `${(100 - usedPercent).toFixed(1)}%` : null}</div>
       </div>
       {usedPercent < 30 || 100 - usedPercent < 18 || over ? (
-        <p className="flex flex-wrap gap-x-4 text-xs text-[#5B21B6] tabular-nums">
+        <p className="flex flex-wrap gap-x-4 text-xs text-violet-800 dark:text-violet-300 tabular-nums">
           <span>Used {formatINR(used)}</span>
           <span>Balance {over ? "0 (over the limit)" : formatINR(balancePaise)}</span>
         </p>

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addDebtEntries, deleteDebtEntry, getDebtHistory, syncCreditedBy } from "@/features/debt/server/service";
+import { addDebtEntries, deleteDebtEntry, getDebtHistory, listDebtCategories, syncCreditedBy } from "@/features/debt/server/service";
 import { ensureUserSetup } from "@/features/expenses/server/service";
-import { computeBalances, monthsOfRange } from "@/features/monthly-due/model";
+import { computeBalances, itemDate, monthsOfRange } from "@/features/monthly-due/model";
 import { getDueOverview, getUpdateBalances, listMonthlyItems, saveMonthlyItems, setPersonalParty } from "@/features/monthly-due/server/service";
 import { createFromQuickEntry, createPurchase, listPlatforms, saveItems } from "@/features/shopping/server/service";
 import { addPortal, importStatement, saveUnbilledBulk, syncQuickEntryUnbilled } from "@/features/credit-portal/server/service";
@@ -65,6 +65,14 @@ describe("my other expenses and my monthly bills", () => {
     await expect(saveMonthlyItems(db, ME.id, "OTHER", nov, [{ name: "", amountPaise: 100, month: "2026-11" }])).rejects.toThrow(/name/);
     await expect(saveMonthlyItems(db, ME.id, "OTHER", nov, [{ name: "X", amountPaise: -1, month: "2026-11" }])).rejects.toThrow(/zero or more/);
     await expect(saveMonthlyItems(db, ME.id, "OTHER", nov, [{ name: "X", amountPaise: 1, month: "" }])).rejects.toThrow(/month/);
+
+    // An exact date is optional, is kept, and must exist in its month.
+    const dated = await saveMonthlyItems(db, ME.id, "BILL", nov, [{ name: "Electricity", amountPaise: 100, month: "2026-11", day: 5 }, { name: "Water", amountPaise: 100, month: "2026-11" }]);
+    expect(dated.map((r) => r.day)).toEqual([5, null]);
+    expect(dated.map(itemDate)).toEqual(["2026-11-05", ""]);
+    await expect(saveMonthlyItems(db, ME.id, "BILL", nov, [{ name: "X", amountPaise: 1, month: "2026-11", day: 31 }])).rejects.toThrow(/real date/);
+    expect(await listMonthlyItems(db, ME.id, "BILL", nov)).toHaveLength(2);
+    await saveMonthlyItems(db, ME.id, "BILL", nov, []);
   });
 });
 
@@ -304,6 +312,44 @@ describe("two date filters, Add Debt and Update Balance", () => {
     expect((await getDebtSummary(db, ME.id, { from: "2026-09-01", to: "2026-09-30" })).rows.find((r) => r.partyId === dhanush)?.manualPaise ?? 0).toBe(0);
     await deleteDebtEntry(db, ME.id, added[0]!.id.replace("manual:", ""));
     expect((await getDebtSummary(db, ME.id, range)).rows.find((r) => r.partyId === dhanush)!.manualPaise).toBeLessThan(175050);
+  });
+
+  it("keeps each added debt's own date, time and category", async () => {
+    const [category] = await listDebtCategories(db, ME.id);
+    const at = istInstant("2026-11-12", "18:45");
+    await addDebtEntries(db, ME.id, { partyId: dhanush, occurredAt: istInstant("2026-11-10", "12:00"), rows: [{ reason: "Dated", amountPaise: 1000, occurredAt: at, categoryId: category!.id }, { reason: "Plain", amountPaise: 2000 }] });
+    const items = (await getDebtHistory(db, ME.id, dhanush, range)).items;
+    const dated = items.find((i) => i.reason === "Dated")!;
+    expect(dated).toMatchObject({ occurredAt: at.toISOString(), category: category!.name });
+    expect(items.find((i) => i.reason === "Plain")).toMatchObject({ occurredAt: istInstant("2026-11-10", "12:00").toISOString(), category: "" });
+    await expect(addDebtEntries(db, ME.id, { partyId: dhanush, occurredAt: at, rows: [{ reason: "X", amountPaise: 1, categoryId: "00000000-0000-4000-8000-000000000000" }] })).rejects.toThrow(/category/);
+    for (const i of items.filter((x) => ["Dated", "Plain"].includes(x.reason))) await deleteDebtEntry(db, ME.id, i.id.replace("manual:", ""));
+  });
+
+  it("lets each box have its own dates, and counts a dated bill on its date", async () => {
+    const month = { from: "2026-11-01", to: "2026-11-30" };
+    const kept = await listMonthlyItems(db, ME.id, "BILL", ["2026-11"]);
+    await saveMonthlyItems(db, ME.id, "BILL", ["2026-11"], [{ name: "Early", amountPaise: 100, month: "2026-11", day: 5 }, { name: "Late", amountPaise: 200, month: "2026-11", day: 25 }, { name: "Any day", amountPaise: 400, month: "2026-11" }]);
+    const whole = await getDueOverview(db, ME.id, month);
+    expect(whole.bills.totalPaise).toBe(700);
+    const early = await getDueOverview(db, ME.id, month, undefined, { bills: { from: "2026-11-01", to: "2026-11-10" } });
+    expect(early.bills.totalPaise).toBe(500);
+    // The other boxes stay on the page's dates.
+    expect(early.food.totalPaise).toBe(whole.food.totalPaise);
+    expect(early.debtAmountPaise).toBe(whole.debtAmountPaise);
+    const september = { from: "2026-09-01", to: "2026-09-30" };
+    expect((await getDueOverview(db, ME.id, month, undefined, { myDue: september })).food.totalPaise).toBe(0);
+    const hdfc = { from: "2026-10-15", to: "2026-11-15" };
+    expect((await getDueOverview(db, ME.id, month, hdfc, { debt: september })).debtAmountPaise).toBe((await getDueOverview(db, ME.id, september, hdfc)).debtAmountPaise);
+    // All time in a box takes every HDFC line too, so Debt Amount agrees with All time in Debt Management.
+    const all = { from: "2000-01-01", to: "2026-12-31" };
+    const narrow = { from: "2026-11-07", to: "2026-11-09" };
+    const box = await getDueOverview(db, ME.id, month, narrow, { debt: { ...all, all: true, own: true }, myDue: { ...all, all: true, own: true } });
+    const page = await getDueOverview(db, ME.id, all, all);
+    expect(box.debtAmountPaise).toBe(page.debtAmountPaise);
+    expect(box.hdfc.totalPaise).toBe(page.hdfc.totalPaise);
+    expect(box.hdfc.totalPaise).not.toBe((await getDueOverview(db, ME.id, month, narrow)).hdfc.totalPaise);
+    await saveMonthlyItems(db, ME.id, "BILL", ["2026-11"], kept);
   });
 
   it("refuses a debt with no reason or no amount", async () => {

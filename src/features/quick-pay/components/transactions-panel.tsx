@@ -14,7 +14,7 @@ import { formatTransactionWhen } from "../datetime";
 import { periodRange, type Period } from "../period";
 import type { QuickPayOptions, TxRow, TxTotals } from "../types";
 import { EditEntryDialog, type EditActions } from "./edit-entry-dialog";
-import { DATA_CHANGED_EVENT, notifyDataChanged, usePeriod } from "./period-context";
+import { DATA_CHANGED_EVENT, notifyDataChanged, readyList, usePeriod } from "./period-context";
 
 /** Sent by the page's tab bar when this tab is opened, so the list is read again and shows what was saved elsewhere. */
 export const SHOW_TRANSACTIONS_EVENT = "quickpay:show-transactions";
@@ -32,14 +32,16 @@ export interface TransactionsPanelActions extends EditActions {
 export function TransactionsPanel({ today, options, actions }: { today: string; options: QuickPayOptions; actions: TransactionsPanelActions }) {
   const router = useRouter();
   // The period is chosen in the header above the tabs.
-  const { period } = usePeriod(today);
-  const [data, setData] = useState<{ rows: TxRow[]; totals: TxTotals; truncated: boolean } | null>(null);
+  const { period, todayList } = usePeriod(today);
+  const [loaded, setLoaded] = useState<{ rows: TxRow[]; totals: TxTotals; truncated: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Newest first to begin with; the button beside the list turns it round.
   const [oldestFirst, setOldestFirst] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TxRow | null>(null);
   const latest = useRef(0);
+  // Until the first read is back, today's list that came with the page is shown, so the tab never opens on "Loading…".
+  const data = loaded ?? readyList(todayList, period);
 
   const load = useCallback(
     (next: Period) => {
@@ -50,7 +52,7 @@ export function TransactionsPanel({ today, options, actions }: { today: string; 
         .then((result) => {
           if (mine !== latest.current) return; // a newer choice is already on its way
           if (result.ok) {
-            setData({ rows: result.rows, totals: result.totals, truncated: result.truncated });
+            setLoaded({ rows: result.rows, totals: result.totals, truncated: result.truncated });
             setError(null);
           } else setError(result.error);
         })
@@ -112,7 +114,7 @@ export function TransactionsPanel({ today, options, actions }: { today: string; 
               <li key={row.id} className="rounded-xl border bg-card px-4 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <p className="min-w-0 truncate font-semibold">{title}</p>
-                  <p className={cn("shrink-0 font-semibold tabular-nums", row.transfer ? "text-sky-600" : row.type === "DEBIT" ? "text-red-600" : "text-green-600")}>
+                  <p className={cn("shrink-0 font-semibold tabular-nums", row.transfer ? "text-sky-600 dark:text-sky-400" : row.type === "DEBIT" ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400")}>
                     {row.transfer ? "" : row.type === "DEBIT" ? "−" : "+"}
                     {formatINR(row.amountPaise)}
                   </p>
@@ -124,7 +126,7 @@ export function TransactionsPanel({ today, options, actions }: { today: string; 
                   </p>
                 </div>
                 {row.shares.length > 0 ? (
-                  <p className="mt-0.5 truncate text-xs text-amber-700">
+                  <p className="mt-0.5 truncate text-xs text-amber-700 dark:text-amber-400">
                     {row.splitKind === "DEBT" ? "Debt" : "Split"}: {row.shares.map((s) => `${s.name} ${formatINR(s.sharePaise)}`).join(", ")}
                   </p>
                 ) : null}

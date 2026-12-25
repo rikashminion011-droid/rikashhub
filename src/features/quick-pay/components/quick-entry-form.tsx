@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
+import { DatePicker } from "@/components/shared/date-picker";
 import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/finance";
 import { rememberChoice } from "../recent-choices";
@@ -15,7 +16,6 @@ import { defaultCreditSelection, emptyState, fromEntry, toQuickPayInput, type Fo
 import type { EntryDetails, QuickPayOptions, RecentCredit } from "../types";
 import { validateQuickPayInput, type QuickPayErrors } from "../validation";
 import { EntryFields } from "./entry-fields";
-import { PeriodDateRow } from "./period-date-row";
 import { notifyDataChanged } from "./period-context";
 import { SelfTransferDialog } from "./transfer-dialog";
 import { useQuickAdd } from "./use-quick-add";
@@ -48,6 +48,12 @@ export function QuickEntryForm({
   actions: QuickPayActions & QuickAddActions;
 }) {
   const [options, setOptions] = useState(initialOptions);
+  // Newer options from the page (or the Add pop-up) are taken in without touching what has been typed.
+  const [given, setGiven] = useState(initialOptions);
+  if (given !== initialOptions) {
+    setGiven(initialOptions);
+    setOptions(initialOptions);
+  }
   const [form, setFormState] = useState<FormState>(() =>
     initialEntry
       ? fromEntry(initialEntry, initialOptions.settings)
@@ -59,7 +65,7 @@ export function QuickEntryForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [requestId, setRequestId] = useState(newRequestId);
-  // The day a new entry is for. Today to begin with; the calendar picks any earlier day.
+  // The day a new entry is for: today, unless an earlier day is picked in the Add pop-up.
   const [today] = useState(() => istDateOf(new Date()));
   const [entryDate, setEntryDate] = useState(prefill?.date && prefill.date <= today ? prefill.date : today);
 
@@ -244,8 +250,8 @@ export function QuickEntryForm({
           }}
         >
           <EntryFields
-            // "‹ Today ›" (what the totals cover) and the date of this entry. In a pop-up there are no totals: the date alone.
-            top={current ? undefined : <PeriodDateRow ariaLabel="Choose the date of this entry" date={entryDate} onDate={setEntryDate} today={today} dateOnly={onSaved !== undefined} />}
+            // Quick Entry saves on today. Only the Add pop-ups, where an earlier transaction can be added, ask for the date.
+            top={current || !onSaved ? undefined : <DatePicker shortText ariaLabel="Choose the date of this entry" value={entryDate} max={today} onChange={(d) => setEntryDate(d || today)} className="h-9" />}
             form={form}
             setForm={setForm}
             errors={errors}

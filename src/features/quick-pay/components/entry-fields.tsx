@@ -1,10 +1,12 @@
 "use client";
 
-import { ChevronDown, Plus } from "lucide-react";
+import { HandCoins, PiggyBank, Plus, ShoppingBag, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { Popover } from "@base-ui/react/popover";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { CascadingSelect } from "@/components/shared/cascading-select";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { flattenGroups, groupBanks, groupCategories } from "../cascade";
@@ -40,25 +42,34 @@ function AddLink({ href, children }: { href: string; children: React.ReactNode }
 }
 
 const labelClass = "text-xs font-semibold text-muted-foreground max-sm:text-[11px]";
-/** The box height used by every field here: a little lower on a phone so the form is not clumsy. */
-const boxClass = "h-9 max-sm:h-8";
+/** The box height used by every field here, so the boxes of a line are level with each other and with the buttons beside them. */
+const boxClass = "h-9";
 
-/** Keeps the people chosen above and folds the options away. (Nothing is lost: Save Entry saves the whole entry.) */
-function SaveChoice({ onClick }: { onClick: () => void }) {
+/** What an option icon opens. */
+type Choice = "SAVE" | "DEBT" | "SPLIT" | "CREDITED" | "SHOPPING";
+
+/**
+ * One option under Amount, as an icon alone (its name is in the tooltip and for screen readers). Pressing it puts the option on
+ * and opens its pop-up; it is lit while on, and pressing it again opens the pop-up, where Remove takes it off.
+ */
+function OptionIcon({ on, disabled = false, label, detail, icon: Icon, onAdd, onOpen }: { on: boolean; disabled?: boolean; label: string; detail: string; icon: LucideIcon; onAdd: () => void; onOpen: () => void }) {
+  const name = on ? `${label}: ${detail}` : label;
   return (
-    <button type="button" onClick={onClick} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm max-sm:text-xs font-semibold text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50">
-      Save
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-haspopup="dialog"
+      aria-label={name}
+      title={name}
+      disabled={disabled}
+      onClick={on ? onOpen : onAdd}
+      className={cn(
+        "flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg border transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-40 sm:h-9",
+        on ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+      )}
+    >
+      <Icon className="size-5" aria-hidden />
     </button>
-  );
-}
-
-/** One tick box beside Amount. */
-function OptionRow({ checked, disabled = false, label, onChange }: { checked: boolean; disabled?: boolean; label: string; onChange: (on: boolean) => void }) {
-  return (
-    <label className={cn("flex min-h-9 min-w-0 cursor-pointer items-center gap-1.5 text-sm leading-tight font-semibold max-sm:gap-1 max-sm:text-xs", disabled && "cursor-not-allowed opacity-50")}>
-      <Checkbox checked={checked} disabled={disabled} aria-label={label} onCheckedChange={(next) => onChange(next === true)} />
-      {label}
-    </label>
   );
 }
 
@@ -66,8 +77,8 @@ function OptionRow({ checked, disabled = false, label, onChange }: { checked: bo
  * The fields of an entry, laid out compactly so they fit a phone with little scrolling:
  *   the date (from the page, via `top`)
  *   Through, its switch icon and the banks used last
- *   Amount with − Debit, + Credit, ⇄ Self Transfer · Save to, Debt to (Credited By for a Credit), Split, Shopping Portals
- *   the people, saving or portal of whatever is ticked
+ *   Amount with − Debit, + Credit, ⇄ Self Transfer
+ *   Save to, Debt to (Credited By for a Credit), Split, Shopping Portals: one line of icons, each opening a pop-up
  *   Reason (with its Category tick) · Category, then the category switch and the categories used last
  * Credit History is no longer a tick box: double-click the Debit (−) button, or press and hold it on a phone.
  * Used by Quick Entry and by the edit pop-up.
@@ -131,26 +142,26 @@ export function EntryFields({
   const isDebit = form.type === "DEBIT";
   const [reasonFocus, setReasonFocus] = useState(false);
   const [reasonDialog, setReasonDialog] = useState(false);
-  // The details of the ticked options start open when the entry already uses one (for example when editing).
-  const [moreOpen, setMoreOpen] = useState(() => form.splitKind !== null || form.shoppingPlatformId !== null || form.creditedById !== null || !!form.saveToGoalId);
+  // The pop-up that is open: what an option asks for.
+  // It keeps its contents while it fades away, so it never flashes empty.
+  const [choice, setShownChoice] = useState<Choice | null>(null);
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  const setChoice = (next: Choice | null) => {
+    if (next) setShownChoice(next);
+    setChoiceOpen(next !== null);
+  };
   const [creditsOpen, setCreditsOpen] = useState(false);
   // Credited By is ticked when a person (or what "Others" was) is on the entry, or while it is being chosen.
   const [creditedTick, setCreditedTick] = useState(false);
   const creditedOpen = !isDebit && (creditedTick || form.creditedById !== null || !!form.others?.creditedBy);
   const hasGoals = (options.savingsGoals?.length ?? 0) > 0;
-  // When a Split or Debt appears (for example Office picks its Debt), the options open so it can be seen.
-  const [seenKind, setSeenKind] = useState(form.splitKind);
-  if (form.splitKind !== seenKind) {
-    setSeenKind(form.splitKind);
-    if (form.splitKind) setMoreOpen(true);
-  }
   const debitRef = useRef<HTMLButtonElement>(null);
   // A mistake in the people or their shares is shown where it can be fixed.
   const splitProblem = errors.split || errors.splitValue;
   const [shownProblem, setShownProblem] = useState(false);
   if (Boolean(splitProblem) !== shownProblem) {
     setShownProblem(Boolean(splitProblem));
-    if (splitProblem && form.splitKind) setMoreOpen(true);
+    if (splitProblem && form.splitKind) setChoice(form.splitKind);
   }
   // Reasons used often, narrowed by what is typed. A reason that is already typed in full is not offered again.
   const suggestions = useMemo(() => {
@@ -159,28 +170,35 @@ export function EntryFields({
   }, [options.frequentReasons, form.reason]);
   const id = (name: string) => `${idPrefix}-${name}`;
 
-  const setKind = (kind: "SPLIT" | "DEBT", on: boolean) => {
-    setForm((f) => withKind(f, on ? kind : null, options.settings, options.settings.split.defaultPartyId));
-    clearError("split");
-    clearError("splitValue");
-    if (on) setMoreOpen(true);
-  };
-
-  /** Ticks or unticks one of the options beside Amount; ticking opens its details. */
-  const tick = (on: boolean, change: (f: FormState) => FormState) => {
+  /** Changes an option; putting it on opens its pop-up, taking it off closes it. */
+  const tick = (which: Choice, on: boolean, change: (f: FormState) => FormState) => {
     setForm(change);
-    if (on) setMoreOpen(true);
+    if (which === "DEBT" || which === "SPLIT") {
+      clearError("split");
+      clearError("splitValue");
+    }
+    setChoice(on ? which : null);
   };
-  const anyTicked = creditedOpen || (!!form.saveToGoalId && hasGoals) || form.splitKind !== null || (isDebit && form.shoppingPlatformId !== null);
+  const setKind = (kind: "SPLIT" | "DEBT", on: boolean) => tick(kind, on, (f) => withKind(f, on ? kind : null, options.settings, options.settings.split.defaultPartyId));
+  /** Puts an option on (and opens its pop-up), or takes it off. */
+  const toggle = (which: Choice, on: boolean) => {
+    if (which === "DEBT" || which === "SPLIT") return setKind(which, on);
+    if (which === "SAVE") return tick(which, on, (f) => ({ ...f, saveToGoalId: on ? (f.saveToGoalId ?? options.savingsGoals![0]!.id) : null }));
+    if (which === "SHOPPING") return tick(which, on, (f) => ({ ...f, shoppingPlatformId: on ? (f.shoppingPlatformId ?? options.shoppingPlatforms[0]!.id) : null }));
+    setCreditedTick(on);
+    tick(which, on, (f) => (on ? f : { ...f, creditedById: null, others: { ...f.others, creditedBy: "" } }));
+  };
+  /** Closing a pop-up keeps what was chosen; a Split, Debt or Credited By with nobody chosen is taken off again. */
+  const closeChoice = () => {
+    if (form.splitKind !== null && choice === form.splitKind && form.shares.length === 0) setKind(form.splitKind, false);
+    if (choice === "CREDITED" && !form.creditedById && !form.others?.creditedBy?.trim()) setCreditedTick(false);
+    setChoice(null);
+  };
   const personName = (personId: string) => options.persons.find((p) => p.id === personId)?.name ?? "Person";
-  const chosenText = [
-    creditedOpen ? `Credited by ${form.creditedById ? personName(form.creditedById) : form.others?.creditedBy || "Others"}` : null,
-    form.saveToGoalId && hasGoals ? `Save to ${options.savingsGoals!.find((g) => g.id === form.saveToGoalId)?.name ?? ""}` : null,
-    form.splitKind ? `${form.splitKind === "DEBT" ? "Debt to" : labels.split} ${form.shares.map((x) => personName(x.partyId)).join(", ") || "(choose people)"}` : null,
-    isDebit && form.shoppingPlatformId ? `Shopping: ${options.shoppingPlatforms.find((p) => p.id === form.shoppingPlatformId)?.name ?? ""}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const goalName = options.savingsGoals?.find((g) => g.id === form.saveToGoalId)?.name ?? "";
+  const sharedWith = form.shares.map((x) => personName(x.partyId)).join(", ") || "Choose people";
+  const portalName = options.shoppingPlatforms.find((p) => p.id === form.shoppingPlatformId)?.name ?? "";
+  const choiceTitle = choice === null ? "" : { SAVE: "Save to", DEBT: "Debt to", SPLIT: labels.split, CREDITED: "Credited By", SHOPPING: "Shopping Portals" }[choice];
 
   /** Double-click (or hold) on Debit: the recent credits to attach. Works from Credit too, by switching to Debit first. */
   const openHistory = () => {
@@ -257,33 +275,15 @@ export function EntryFields({
         </p>
       ) : null}
 
-      {/* Amount, with Debit (−), Credit (+) and Self Transfer beside its name; what else the entry is for on the right */}
-      <div className="grid grid-cols-2 items-start gap-3 max-sm:gap-2">
-        <div id={id("field-amount")} className="min-w-0 scroll-mt-24 space-y-1">
-          <div className="flex items-center gap-1.5 max-sm:gap-1" role="group" aria-label="Amount, Debit or Credit, Self Transfer">
-            <label htmlFor={id("amount")} className={cn(labelClass, "min-w-0 flex-1 truncate")}>
-              {labels.amount}
-            </label>
-            <div inert={lock?.type} className={lock?.type ? "opacity-60" : undefined}>
-            <TypeToggle
-              value={form.type}
-              debitRef={debitRef}
-              historyOn={isDebit && form.creditIds.length > 0}
-              onDebitHistory={openHistory}
-              onChange={(t) =>
-                setForm((f) => ({
-                  ...f,
-                  type: t,
-                  // A Credit has no Debt, no Credit History and no shopping portal.
-                  ...(t === "CREDIT" ? { creditsAdded: false, creditIds: [], shoppingPlatformId: null, ...(f.splitKind === "DEBT" ? { splitKind: null, shares: [] } : {}) } : {}),
-                }))
-              }
-            />
-            </div>
-            {onSelfTransfer ? <SelfTransferButton onClick={onSelfTransfer} /> : null}
-          </div>
+      {/* Amount with Debit (−), Credit (+) and Self Transfer beside it; what else the entry is for is an icon each */}
+      <div className="grid items-start gap-2 sm:grid-cols-2 sm:gap-3">
+        <div id={id("field-amount")} className="min-w-0 scroll-mt-24 space-y-1 max-sm:space-y-0.5">
+          <label htmlFor={id("amount")} className={labelClass}>
+            {labels.amount}
+          </label>
+          <div className="flex items-center gap-1.5" role="group" aria-label="Amount, Debit or Credit, Self Transfer">
           <div
-            className="flex min-w-0 overflow-hidden rounded-lg border border-primary/40 bg-white focus-within:ring-3 focus-within:ring-primary/25 aria-[invalid=true]:border-destructive"
+            className="flex min-w-0 flex-1 overflow-hidden rounded-lg border border-primary/40 bg-background focus-within:ring-3 focus-within:ring-primary/25 aria-[invalid=true]:border-destructive"
             aria-invalid={!!errors.amount}
           >
             <span aria-hidden className="flex w-8 items-center justify-center bg-muted text-sm text-primary">
@@ -303,8 +303,26 @@ export function EntryFields({
                 setForm((f) => ({ ...f, amount: value }));
                 clearError("amount");
               }}
-              className="h-9 min-w-0 rounded-none border-0 bg-transparent px-2 text-base font-semibold max-sm:h-8 tabular-nums shadow-none focus-visible:ring-0"
+              className="h-9 min-w-0 rounded-none border-0 bg-transparent px-2 text-base font-semibold tabular-nums shadow-none focus-visible:ring-0"
             />
+          </div>
+            <div inert={lock?.type} className={lock?.type ? "opacity-60" : undefined}>
+            <TypeToggle
+              value={form.type}
+              debitRef={debitRef}
+              historyOn={isDebit && form.creditIds.length > 0}
+              onDebitHistory={openHistory}
+              onChange={(t) =>
+                setForm((f) => ({
+                  ...f,
+                  type: t,
+                  // A Credit has no Debt, no Credit History and no shopping portal.
+                  ...(t === "CREDIT" ? { creditsAdded: false, creditIds: [], shoppingPlatformId: null, ...(f.splitKind === "DEBT" ? { splitKind: null, shares: [] } : {}) } : {}),
+                }))
+              }
+            />
+            </div>
+            {onSelfTransfer ? <SelfTransferButton onClick={onSelfTransfer} /> : null}
           </div>
           {errors.amount ? (
             <p id={id("error-amount")} role="alert" className="text-xs text-destructive">
@@ -312,94 +330,73 @@ export function EntryFields({
             </p>
           ) : null}
         </div>
-        <div role="group" aria-label="More options" className="grid grid-cols-2 gap-x-2 max-sm:gap-x-1">
-          {hasGoals ? <OptionRow label="Save to" checked={!!form.saveToGoalId} onChange={(on) => tick(on, (f) => ({ ...f, saveToGoalId: on ? (f.saveToGoalId ?? options.savingsGoals![0]!.id) : null }))} /> : null}
+        <div role="group" aria-label="More options" className="flex gap-1.5 sm:mt-6">
+          {hasGoals ? <OptionIcon label="Save to" icon={PiggyBank} detail={goalName} on={!!form.saveToGoalId} onOpen={() => setChoice("SAVE")} onAdd={() => toggle("SAVE", true)} /> : null}
           {isDebit ? (
-            <OptionRow label="Debt to" checked={form.splitKind === "DEBT"} disabled={form.splitKind === "SPLIT"} onChange={(on) => setKind("DEBT", on)} />
+            <OptionIcon label="Debt to" icon={HandCoins} detail={sharedWith} on={form.splitKind === "DEBT"} disabled={form.splitKind === "SPLIT"} onOpen={() => setChoice("DEBT")} onAdd={() => toggle("DEBT", true)} />
           ) : (
-            <OptionRow
-              label="Credited By"
-              checked={creditedOpen}
-              onChange={(on) => {
-                setCreditedTick(on);
-                tick(on, (f) => (on ? f : { ...f, creditedById: null, others: { ...f.others, creditedBy: "" } }));
-              }}
-            />
+            <OptionIcon label="Credited By" icon={UserCheck} detail={form.creditedById ? personName(form.creditedById) : form.others?.creditedBy || "Others"} on={creditedOpen} onOpen={() => setChoice("CREDITED")} onAdd={() => toggle("CREDITED", true)} />
           )}
-          <OptionRow label={labels.split} checked={form.splitKind === "SPLIT"} disabled={form.splitKind === "DEBT"} onChange={(on) => setKind("SPLIT", on)} />
-          {isDebit && options.shoppingPlatforms.length > 0 ? <OptionRow label="Shopping Portals" checked={form.shoppingPlatformId !== null} onChange={(on) => tick(on, (f) => ({ ...f, shoppingPlatformId: on ? (f.shoppingPlatformId ?? options.shoppingPlatforms[0]!.id) : null }))} /> : null}
+          <OptionIcon label={labels.split} icon={Users} detail={sharedWith} on={form.splitKind === "SPLIT"} disabled={form.splitKind === "DEBT"} onOpen={() => setChoice("SPLIT")} onAdd={() => toggle("SPLIT", true)} />
+          {isDebit && options.shoppingPlatforms.length > 0 ? <OptionIcon label="Shopping Portals" icon={ShoppingBag} detail={portalName} on={form.shoppingPlatformId !== null} onOpen={() => setChoice("SHOPPING")} onAdd={() => toggle("SHOPPING", true)} /> : null}
         </div>
       </div>
 
-      {/* The people, saving or portal of what is ticked above. Save folds them away; pressing the line opens them again. */}
-      {anyTicked ? (
-        moreOpen ? (
-          <div className="space-y-3 rounded-lg border bg-card/70 p-2.5 max-sm:p-2">
-            {creditedOpen ? (
-              <div className="space-y-2">
-                <p className="text-sm font-semibold">Credited By</p>
+      {/* The pop-up of the icon just pressed: its people, saving or portal */}
+      <Dialog open={choiceOpen} onOpenChange={(open) => !open && closeChoice()}>
+        <DialogContent className="sm:max-w-md [&>*]:min-w-0">
+          <DialogHeader>
+            <DialogTitle>{choiceTitle}</DialogTitle>
+            {choice === "SAVE" ? <DialogDescription>{isDebit ? "This debit counts as spent for this saving on My Savings, so its goal moves forward (and no other)." : "This credit is added to this saving on My Savings (and no other)."}</DialogDescription> : null}
+            {choice === "SHOPPING" ? <DialogDescription>Saving the entry adds this purchase to Shopping Records as Pending. Add the image, recipients and items there.</DialogDescription> : null}
+          </DialogHeader>
+          {choice === "CREDITED" ? (
+            <div className="space-y-2">
+              <PersonChips
+                ariaLabel="Credited by"
+                single
+                noneLabel="Others"
+                people={options.persons}
+                selected={form.creditedById ? [form.creditedById] : []}
+                onChange={(ids) => setForm((f) => ({ ...f, creditedById: ids[0] ?? null }))}
+                onAddPerson={onAddPerson}
+              />
+              {!form.creditedById ? <OthersInput label="Credited by" placeholder="Others – who? e.g. Local Vegetable Shop" value={form.others?.creditedBy ?? ""} onChange={(v) => setForm((f) => ({ ...f, others: { ...f.others, creditedBy: v } }))} /> : null}
+            </div>
+          ) : null}
+          {choice === "SAVE" && form.saveToGoalId && hasGoals ? <PersonChips ariaLabel="Save to savings" single people={options.savingsGoals!} selected={[form.saveToGoalId]} onChange={(ids) => setForm((f) => ({ ...f, saveToGoalId: ids[0] ?? f.saveToGoalId }))} /> : null}
+          {(choice === "DEBT" || choice === "SPLIT") && form.splitKind ? <SplitControl chips form={form} setForm={setForm} options={options} errors={errors} clearError={clearError} idPrefix={idPrefix} onAddPerson={onAddPerson} /> : null}
+          {choice === "SHOPPING" && form.shoppingPlatformId !== null ? (
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
                 <PersonChips
-                  ariaLabel="Credited by"
+                  ariaLabel="Shopping platform"
                   single
-                  noneLabel="Others"
-                  people={options.persons}
-                  selected={form.creditedById ? [form.creditedById] : []}
-                  onChange={(ids) => setForm((f) => ({ ...f, creditedById: ids[0] ?? null }))}
-                  onAddPerson={onAddPerson}
+                  people={options.shoppingPlatforms}
+                  selected={[form.shoppingPlatformId]}
+                  // One portal stays chosen while this is ticked: tapping the chosen one again changes nothing.
+                  onChange={(ids) => setForm((f) => ({ ...f, shoppingPlatformId: ids[0] ?? f.shoppingPlatformId }))}
                 />
-                {!form.creditedById ? <OthersInput label="Credited by" placeholder="Others – who? e.g. Local Vegetable Shop" value={form.others?.creditedBy ?? ""} onChange={(v) => setForm((f) => ({ ...f, others: { ...f.others, creditedBy: v } }))} className="max-w-sm" /> : null}
-                <SaveChoice onClick={() => setMoreOpen(false)} />
               </div>
-            ) : null}
-            {form.saveToGoalId && hasGoals ? (
-              <div className="space-y-2">
-                <p className="text-sm font-semibold">Save to</p>
-                <PersonChips ariaLabel="Save to savings" single people={options.savingsGoals!} selected={[form.saveToGoalId]} onChange={(ids) => setForm((f) => ({ ...f, saveToGoalId: ids[0] ?? f.saveToGoalId }))} />
-                <p className="text-xs text-muted-foreground">{isDebit ? "This debit is taken off this saving on My Savings (and no other)." : "This credit is added to this saving on My Savings (and no other)."}</p>
-                <SaveChoice onClick={() => setMoreOpen(false)} />
-              </div>
-            ) : null}
-            {form.splitKind ? (
-              <div className="space-y-2">
-                <p className="text-sm font-semibold">{form.splitKind === "DEBT" ? "Debt to" : labels.split}</p>
-                <SplitControl chips form={form} setForm={setForm} options={options} errors={errors} clearError={clearError} idPrefix={idPrefix} onAddPerson={onAddPerson} />
-                {form.shares.length > 0 ? <SaveChoice onClick={() => setMoreOpen(false)} /> : null}
-              </div>
-            ) : null}
-            {isDebit && form.shoppingPlatformId !== null ? (
-              <div className="space-y-2">
-                <p className="text-sm font-semibold">Shopping Portals</p>
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <PersonChips
-                      ariaLabel="Shopping platform"
-                      single
-                      people={options.shoppingPlatforms}
-                      selected={[form.shoppingPlatformId]}
-                      // One portal stays chosen while this is ticked: tapping the chosen one again changes nothing.
-                      onChange={(ids) => setForm((f) => ({ ...f, shoppingPlatformId: ids[0] ?? f.shoppingPlatformId }))}
-                    />
-                  </div>
-                  {switches.shopping.enabled ? (
-                    <CycleButton
-                      label="Switch to the next shopping platform"
-                      disabled={options.shoppingPlatforms.length < 2}
-                      onClick={() => setForm((f) => ({ ...f, shoppingPlatformId: nextSwitch(switches.shopping, options.shoppingPlatforms.map((p) => p.id), f.shoppingPlatformId) }))}
-                    />
-                  ) : null}
-                </div>
-                <p className="text-xs text-muted-foreground">Saving adds this purchase to Shopping Records as Pending. Add the image, recipients and items there.</p>
-                <SaveChoice onClick={() => setMoreOpen(false)} />
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <button type="button" aria-expanded={false} onClick={() => setMoreOpen(true)} className="flex min-h-8 w-full items-center gap-1.5 rounded-lg border bg-card/70 px-2.5 py-1 text-left text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
-            <span className="min-w-0 flex-1 truncate">{chosenText}</span>
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          </button>
-        )
-      ) : null}
+              {switches.shopping.enabled ? (
+                <CycleButton
+                  label="Switch to the next shopping platform"
+                  disabled={options.shoppingPlatforms.length < 2}
+                  onClick={() => setForm((f) => ({ ...f, shoppingPlatformId: nextSwitch(switches.shopping, options.shoppingPlatforms.map((p) => p.id), f.shoppingPlatformId) }))}
+                />
+              ) : null}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => choice && toggle(choice, false)}>
+              Remove
+            </Button>
+            <Button type="button" onClick={closeChoice}>
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Reason (its Category tick beside the name) and Category on one line; the category switch and the ones used last below */}
       <div className="grid grid-cols-2 gap-2">
@@ -408,9 +405,9 @@ export function EntryFields({
             <label htmlFor={id("reason")} className={labelClass}>
               {labels.reason}
             </label>
-            {onAssignReason ? (
+            {onAssignReason && (reasonDialog || form.reason.trim() !== "") ? (
               <span title="Choose which category this reason belongs to" className="flex">
-                <Checkbox checked={reasonDialog} disabled={form.reason.trim() === ""} onCheckedChange={(next) => setReasonDialog(next === true)} aria-label="Put this reason under a category" />
+                <Checkbox checked={reasonDialog} onCheckedChange={(next) => setReasonDialog(next === true)} aria-label="Put this reason under a category" />
               </span>
             ) : null}
           </div>

@@ -467,7 +467,7 @@ export function DebtItems({ items, flat = false }: { items: DebtItem[]; flat?: b
             {shownItems.map((i) => {
               const payment = i.source === "PAYMENT";
               return (
-                <tr key={i.id} className={payment ? "bg-green-50/60" : undefined}>
+                <tr key={i.id} className={payment ? "bg-green-50/60 dark:bg-green-500/15" : undefined}>
                   <td className="px-3 py-2 whitespace-nowrap">{when.format(new Date(i.occurredAt))}</td>
                   <td className="px-3 py-2 whitespace-nowrap" data-label="Type">{SOURCE_LABEL[i.source]}</td>
                   <td className="max-w-52 px-3 py-2 break-words max-md:max-w-none" data-label="Reason">

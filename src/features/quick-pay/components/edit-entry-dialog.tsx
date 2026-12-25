@@ -267,8 +267,8 @@ function EditBody({ entryId, options: initialOptions, actions, onClose, onSaved 
                   <label htmlFor="edit-tr-amount" className={labelClass}>
                     Amount
                   </label>
-                  <div className="flex overflow-hidden rounded-xl border border-amber-300 bg-amber-50/60 focus-within:ring-3 focus-within:ring-amber-300/40 aria-[invalid=true]:border-destructive" aria-invalid={!!transferErrors.amount}>
-                    <span aria-hidden className="flex w-9 items-center justify-center bg-amber-100/60 text-base">
+                  <div className="flex overflow-hidden rounded-xl border border-amber-300 dark:border-amber-500/50 bg-amber-50/60 dark:bg-amber-500/15 focus-within:ring-3 focus-within:ring-amber-300/40 aria-[invalid=true]:border-destructive" aria-invalid={!!transferErrors.amount}>
+                    <span aria-hidden className="flex w-9 items-center justify-center bg-amber-100/60 dark:bg-amber-500/15 text-base">
                       ₹
                     </span>
                     <Input

@@ -42,13 +42,13 @@ const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 export async function saveMonthlyItemsAction(raw: unknown): Promise<DueResult<{ rows: ExpenseRow[] }>> {
   try {
     const p = z
-      .object({ kind: z.enum(["OTHER", "BILL"]), scope: z.array(month).max(120), rows: z.array(z.object({ name: z.string().max(100), amount: z.string().max(20), month })).max(60) })
+      .object({ kind: z.enum(["OTHER", "BILL"]), scope: z.array(month).max(120), rows: z.array(z.object({ name: z.string().max(100), amount: z.string().max(20), month, day: z.number().int().min(1).max(31).nullable().default(null) })).max(60) })
       .safeParse(raw);
     if (!p.success) return { ok: false, error: "The rows could not be read. Check that each one has a month, then try again." };
     const rows = p.data.rows.map((r) => {
       const amountPaise = parseAmountInput(r.amount.trim() === "" ? "0" : r.amount);
       if (amountPaise === null) throw new ExpenseError(`Enter the amount for ${r.name.trim() || "each row"} like 12000 or 450.50.`);
-      return { name: r.name, amountPaise, month: r.month };
+      return { name: r.name, amountPaise, month: r.month, day: r.day };
     });
     const { user, db } = await context();
     const saved = await saveMonthlyItems(db, user.id, p.data.kind, p.data.scope, rows);

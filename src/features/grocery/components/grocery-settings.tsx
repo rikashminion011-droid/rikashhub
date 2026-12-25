@@ -20,7 +20,7 @@ function Segmented<T extends string>({ value, choices, onChange, label }: { valu
   return (
     <div role="radiogroup" aria-label={label} className="flex w-fit flex-wrap gap-1 rounded-xl bg-muted p-1">
       {choices.map(([v, text]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cn("h-8 rounded-lg px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50", value === v ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground")}>
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cn("h-8 rounded-lg px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50", value === v ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground")}>
           {text}
         </button>
       ))}

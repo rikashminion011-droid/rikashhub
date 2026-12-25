@@ -104,7 +104,7 @@ export function CreditsPanel({
                     {on ? <span className="size-2 rounded-full bg-primary" /> : null}
                   </span>
                   <span className="min-w-0 flex-1 truncate">
-                    <span className={isCredit ? "font-semibold tabular-nums text-green-600" : "font-semibold tabular-nums text-red-600"}>
+                    <span className={isCredit ? "font-semibold tabular-nums text-green-600 dark:text-green-400" : "font-semibold tabular-nums text-red-600 dark:text-red-400"}>
                       {isCredit ? "+" : "−"}
                       {formatINR(c.amountPaise)}
                     </span>
@@ -128,7 +128,7 @@ export function CreditsPanel({
       )}
       {chosen.length > 0 ? (
         <p className="text-sm">
-          Credit added: <span className="font-semibold tabular-nums text-green-600">{formatINR(addedPaise)}</span>
+          Credit added: <span className="font-semibold tabular-nums text-green-600 dark:text-green-400">{formatINR(addedPaise)}</span>
           {debitPaise ? (
             <span className="text-muted-foreground">
               {" "}

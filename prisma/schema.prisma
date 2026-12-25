@@ -233,6 +233,12 @@ model User {
   habits                 Habit[]
   habitChecks            HabitCheck[]
   challenges             Challenge[]
+  scrollDays             ScrollDay[]
+  scrollCheckins         ScrollCheckin[]
+  scrollRewards          ScrollReward[]
+  focusSessions          FocusSession[]
+  breakDays              BreakDay[]
+  breakScores            BreakScore[]
   diaries                Diary[]
   diaryPages             DiaryPage[]
   noteGroups             NoteGroup[]
@@ -484,6 +490,7 @@ model TransactionCategory {
   children             TransactionCategory[] @relation("CategoryChildren")
   transactions         Transaction[]
   bankStatementEntries BankStatementEntry[]
+  debtEntries          DebtEntry[]
 
   @@unique([userId, type, parentId, name])
   @@index([userId, parentId])
@@ -1252,6 +1259,8 @@ model MonthlyExpense {
   userId    String             @db.Uuid
   /// "2026-11"
   month     String
+  /// The day of that month, when an exact date was chosen.
+  day       Int?
   /// OTHER is "My other expenses"; BILL is "My monthly bills".
   kind      MonthlyExpenseKind @default(OTHER)
   name      String
@@ -1290,12 +1299,14 @@ model DebtEntry {
   reason     String
   amount     Decimal   @db.Decimal(14, 2)
   occurredAt DateTime  @db.Timestamptz(3)
+  categoryId String?   @db.Uuid
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   deletedAt  DateTime?
 
-  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  party ExpenseParty @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  user     User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  party    ExpenseParty         @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  category TransactionCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
   @@index([userId, partyId, deletedAt, occurredAt])
   @@map("debt_entries")
@@ -1557,7 +1568,7 @@ model UserReminder {
   notifiedAt   DateTime? @db.Timestamptz(3)
   dismissedAt  DateTime? @db.Timestamptz(3)
   completedAt  DateTime? @db.Timestamptz(3)
-  /// What it is for, when made from another page: "planner", "habit", "todo" or "schedule", and that record's id.
+  /// What it is for, when made from another page: "planner", "habit", "todo", "schedule", "scroll-checkin" or "wind-down", and that record's id.
   sourceType   String?
   sourceId     String?   @db.Uuid
   createdAt    DateTime  @default(now())
@@ -1959,4 +1970,105 @@ model QuickNote {
 
   @@index([userId, groupId, deletedAt])
   @@map("quick_notes")
+}
+
+/// The minutes of scrolling typed in for a day (from the phone's Screen Time), with the limit that day.
+model ScrollDay {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  date         DateTime @db.Date
+  minutes      Int
+  limitMinutes Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("scroll_days")
+}
+
+/// An answer to the scroll check-in pop-up: "DONE", "SWAP" (did one of your alternatives instead) or "MORE" (10 more minutes).
+model ScrollCheckin {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  date      DateTime @db.Date
+  answer    String
+  swap      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@map("scroll_checkins")
+}
+
+/// What a day earned for a savings goal: "DAY" (under the scroll limit) or "HOUR" (full hours of focus). One of each a day, so nothing is paid twice.
+model ScrollReward {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  date      DateTime @db.Date
+  kind      String
+  units     Int
+  amount    Decimal  @db.Decimal(14, 2)
+  entryId   String   @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, kind])
+  @@map("scroll_rewards")
+}
+
+/// A finished focus round. Its id is made in the browser, so a round is never saved twice.
+model FocusSession {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  date       DateTime @db.Date
+  minutes    Int
+  endedAt    DateTime @db.Timestamptz(3)
+  title      String?
+  sourceType String?
+  sourceId   String?  @db.Uuid
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@map("focus_sessions")
+}
+
+/// Seconds played on the Break page in a day, counted against the daily limit.
+model BreakDay {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  date      DateTime @db.Date
+  seconds   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("break_days")
+}
+
+/// Best score of a break game. For the daily word, state holds the day's guesses.
+model BreakScore {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  game      String
+  best      Int?
+  plays     Int      @default(0)
+  state     Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, game])
+  @@map("break_scores")
 }

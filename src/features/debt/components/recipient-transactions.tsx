@@ -151,10 +151,10 @@ export function RecipientTransactions({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3" role="search" aria-label="Transaction filters">
         <p className="flex items-center gap-2 text-sm font-semibold">
-          Total <span className="rounded-md bg-red-50 px-2 py-0.5 text-red-600 tabular-nums">{items.length}</span>
+          Total <span className="rounded-md bg-red-50 dark:bg-red-500/15 px-2 py-0.5 text-red-600 dark:text-red-400 tabular-nums">{items.length}</span>
         </p>
         <p className="flex items-center gap-2 text-sm font-semibold">
-          Showing <span className="rounded-md bg-red-50 px-2 py-0.5 text-red-600 tabular-nums">{shown.length}</span>
+          Showing <span className="rounded-md bg-red-50 dark:bg-red-500/15 px-2 py-0.5 text-red-600 dark:text-red-400 tabular-nums">{shown.length}</span>
         </p>
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -206,13 +206,13 @@ export function RecipientTransactions({
         {!onlyDebit ? (
           <p className="text-sm">
             <span className="text-muted-foreground">Total Credit Value </span>
-            <span className="text-xl font-semibold text-green-600 tabular-nums">{formatINR(totals.creditPaise)}</span>
+            <span className="text-xl font-semibold text-green-600 dark:text-green-400 tabular-nums">{formatINR(totals.creditPaise)}</span>
           </p>
         ) : null}
         {!onlyCredit ? (
           <p className="text-sm">
             <span className="text-muted-foreground">Total Debit Value </span>
-            <span className="text-xl font-semibold text-red-600 tabular-nums">{formatINR(totals.debitPaise)}</span>
+            <span className="text-xl font-semibold text-red-600 dark:text-red-400 tabular-nums">{formatINR(totals.debitPaise)}</span>
           </p>
         ) : null}
         <p className="text-sm">

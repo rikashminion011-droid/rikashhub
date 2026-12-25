@@ -106,12 +106,12 @@ export function UnbilledTab({
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm" aria-live="polite">
         <span>
           <span className="text-muted-foreground">Unbilled debit </span>
-          <span className="font-semibold text-red-600 tabular-nums">{formatINR(debit)}</span>
+          <span className="font-semibold text-red-600 dark:text-red-400 tabular-nums">{formatINR(debit)}</span>
         </span>
         {credit > 0 ? (
           <span>
             <span className="text-muted-foreground">Credit </span>
-            <span className="font-semibold text-green-600 tabular-nums">{formatINR(credit)}</span>
+            <span className="font-semibold text-green-600 dark:text-green-400 tabular-nums">{formatINR(credit)}</span>
           </span>
         ) : null}
         <span className="text-muted-foreground">{counted.length} unbilled{rows.length > counted.length ? ` · ${rows.length - counted.length} settled by a statement` : ""}</span>
@@ -146,10 +146,10 @@ export function UnbilledTab({
                       </td>
                       <td className="max-w-64 px-3 py-2.5 break-words">
                         {r.reason || <span className="text-muted-foreground">{r.details || "—"}</span>}
-                        {r.settled ? <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Settled</span> : null}
+                        {r.settled ? <span className="ml-2 rounded-full bg-emerald-100 dark:bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">Settled</span> : null}
                       </td>
                       <td className="px-3 py-2.5">
-                        <span className={r.kind === "DEBIT" ? "font-medium text-red-600" : "font-medium text-green-600"}>{r.kind === "DEBIT" ? "Debit" : "Credit"}</span>
+                        <span className={r.kind === "DEBIT" ? "font-medium text-red-600 dark:text-red-400" : "font-medium text-green-600 dark:text-green-400"}>{r.kind === "DEBIT" ? "Debit" : "Credit"}</span>
                       </td>
                       <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatINR(r.amountPaise)}</td>
                       <td className="px-3 py-2.5">
@@ -171,7 +171,7 @@ export function UnbilledTab({
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 font-semibold break-words">{r.reason || r.details || "Transaction"}</p>
                     <div className="flex shrink-0 items-center gap-1">
-                      <p className={cn("font-semibold tabular-nums", r.kind === "DEBIT" ? "text-red-600" : "text-green-600")}>
+                      <p className={cn("font-semibold tabular-nums", r.kind === "DEBIT" ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400")}>
                         {r.kind === "DEBIT" ? "−" : "+"}
                         {formatINR(r.amountPaise)}
                       </p>

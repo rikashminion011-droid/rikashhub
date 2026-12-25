@@ -29,6 +29,7 @@ export const SETTINGS_PAGES = [
   { id: "reminders", label: "Reminders", module: "planner" },
   { id: "habits", label: "Challenges", module: "health" },
   { id: "sleep", label: "Sleep Tracker", module: "health" },
+  { id: "scroll", label: "Less Scrolling", module: "health" },
 ] as const satisfies readonly { id: string; label: string; module: SettingsModule }[];
 export type SettingsPage = (typeof SETTINGS_PAGES)[number]["id"];
 

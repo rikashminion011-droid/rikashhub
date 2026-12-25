@@ -90,7 +90,7 @@ export function CaloriesView({ today, settings, initialDate, initial, actions }:
               return (
                 <button key={d} type="button" onClick={() => setDate(d)} aria-pressed={d === date} className={cn("flex min-w-20 flex-col items-center rounded-xl border bg-card px-2 py-1.5 text-xs transition-colors hover:bg-muted", d === date && "border-primary ring-2 ring-primary/30")}>
                   <span className="text-muted-foreground">{WEEKDAY_SHORT[weekdayOf(d)]} {+d.slice(8, 10)}</span>
-                  <span className={cn("text-base font-semibold tabular-nums", kcal === 0 ? "text-muted-foreground" : share > 1.1 ? "text-destructive" : share >= 0.9 ? "text-emerald-600" : "")}>{Math.round(kcal)}</span>
+                  <span className={cn("text-base font-semibold tabular-nums", kcal === 0 ? "text-muted-foreground" : share > 1.1 ? "text-destructive" : share >= 0.9 ? "text-emerald-600 dark:text-emerald-400" : "")}>{Math.round(kcal)}</span>
                   <span className="text-[10px] text-muted-foreground">kcal{d === today ? " · today" : ""}</span>
                 </button>
               );
@@ -272,7 +272,7 @@ function EntryDialog({ sessionId: initialSession, entry, date, foods, settings, 
               </SearchSelect>
             </Field>
           </div>
-          {food && !calculated ? <p className="text-xs text-amber-700">This food&apos;s values are per {food.basisUnit}{food.servingSize ? ` or ${food.servingName || "serving"}` : ""}; type the values for {unit}.</p> : null}
+          {food && !calculated ? <p className="text-xs text-amber-700 dark:text-amber-400">This food&apos;s values are per {food.basisUnit}{food.servingSize ? ` or ${food.servingName || "serving"}` : ""}; type the values for {unit}.</p> : null}
           <NutritionInputs values={shown} onChange={(k, v) => { setValues({ ...shown, [k]: v }); setTyped(true); }} />
           {typed && calculated ? (
             <button type="button" className="text-xs text-primary underline" onClick={() => setTyped(false)}>

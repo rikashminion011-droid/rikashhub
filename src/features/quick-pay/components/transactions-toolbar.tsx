@@ -123,7 +123,7 @@ export function TransactionsToolbar({
         onClick={() => go({ types: active ? "" : credit ? "CREDIT" : "DEBIT" })}
         className={cn(CARD, "outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50", active && "border-primary ring-1 ring-primary")}
       >
-        <span className={cn(CARD_ICON, credit ? "bg-green-50 text-green-600 dark:bg-green-500/10" : "bg-red-50 text-red-600 dark:bg-red-500/10")}>{credit ? <TrendingUp aria-hidden /> : <TrendingDown aria-hidden />}</span>
+        <span className={cn(CARD_ICON, credit ? "bg-green-50 text-green-600 dark:text-green-400 dark:bg-green-500/10" : "bg-red-50 text-red-600 dark:text-red-400 dark:bg-red-500/10")}>{credit ? <TrendingUp aria-hidden /> : <TrendingDown aria-hidden />}</span>
         <span className="min-w-0 flex-1">
           <span className="block text-xs text-muted-foreground">
             {label} <span className="text-xs tabular-nums">· {count}</span>
@@ -131,11 +131,11 @@ export function TransactionsToolbar({
           {excluded ? (
             <span className="block text-sm leading-6 text-muted-foreground">Press to show</span>
           ) : (
-            <span className={cn("block truncate text-lg leading-6 font-bold tabular-nums", credit ? "text-green-600" : "text-red-600")}>{formatINR(value)}</span>
+            <span className={cn("block truncate text-lg leading-6 font-bold tabular-nums", credit ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>{formatINR(value)}</span>
           )}
         </span>
         {pct !== null ? (
-          <span title={`Against ${previous!.label}`} className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums", good ? "bg-green-50 text-green-700 dark:bg-green-500/10" : "bg-red-50 text-red-700 dark:bg-red-500/10")}>
+          <span title={`Against ${previous!.label}`} className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums", good ? "bg-green-50 text-green-700 dark:text-green-400 dark:bg-green-500/10" : "bg-red-50 text-red-700 dark:text-red-400 dark:bg-red-500/10")}>
             {pct >= 0 ? "+" : "−"}
             {Math.abs(pct).toFixed(1)}%
           </span>
@@ -206,14 +206,14 @@ export function TransactionsToolbar({
         {moneyCard("debit")}
         {slots.notEntered ?? (
           <div className={CARD}>
-            <span className={cn(CARD_ICON, "bg-green-50 text-green-600 dark:bg-green-500/10")}>
+            <span className={cn(CARD_ICON, "bg-green-50 text-green-600 dark:text-green-400 dark:bg-green-500/10")}>
               <ReceiptText aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-xs text-muted-foreground">Not Entered</span>
-              <span className="block text-lg leading-6 font-bold tabular-nums text-green-600">0</span>
+              <span className="block text-lg leading-6 font-bold tabular-nums text-green-600 dark:text-green-400">0</span>
             </span>
-            <span className="shrink-0 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-semibold text-green-700 dark:bg-green-500/10">All entered</span>
+            <span className="shrink-0 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-semibold text-green-700 dark:text-green-400 dark:bg-green-500/10">All entered</span>
           </div>
         )}
       </div>

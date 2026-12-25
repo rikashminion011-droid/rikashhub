@@ -255,7 +255,7 @@ export function SettingsCenter({
                     onClick={() => choose(id)}
                     className={cn(
                       "flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-                      tab === id ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground",
+                      tab === id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground",
                     )}
                   >
                     <Icon className="size-4 shrink-0" aria-hidden />
@@ -283,7 +283,7 @@ export function SettingsCenter({
                       role="radio"
                       aria-checked={catKind === kind}
                       onClick={() => setCatKind(kind)}
-                      className={cn("h-9 rounded-lg px-4 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50", catKind === kind ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground")}
+                      className={cn("h-9 rounded-lg px-4 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50", catKind === kind ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground")}
                     >
                       {label}
                     </button>

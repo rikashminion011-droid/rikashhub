@@ -74,12 +74,14 @@ export interface PurchaseInput {
 // ───────────────────────── Platforms ─────────────────────────
 
 export async function listPlatforms(db: PrismaClient, userId: string): Promise<PlatformRow[]> {
-  const everMade = await db.shoppingPlatform.count({ where: { userId } });
-  if (everMade === 0 && sampleStarterData()) {
+  const list = () => db.shoppingPlatform.findMany({ where: { userId, deletedAt: null }, orderBy: [{ createdAt: "asc" }, { name: "asc" }] });
+  let rows = await list();
+  // Only an empty list can need the starter platforms, so the usual case is one query.
+  if (rows.length === 0 && sampleStarterData() && (await db.shoppingPlatform.count({ where: { userId } })) === 0) {
     const start = Date.now();
     await db.shoppingPlatform.createMany({ data: DEFAULT_PLATFORMS.map((name, i) => ({ userId, name, nameKey: keyOf(name), createdAt: new Date(start + i) })), skipDuplicates: true });
+    rows = await list();
   }
-  const rows = await db.shoppingPlatform.findMany({ where: { userId, deletedAt: null }, orderBy: [{ createdAt: "asc" }, { name: "asc" }] });
   return rows.map((p) => ({ id: p.id, name: p.name }));
 }
 

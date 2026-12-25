@@ -424,7 +424,7 @@ export function UsersAdmin({ meId, initial, actions }: { meId: string; initial: 
                 <ul className="grid grid-cols-1 gap-1 min-[400px]:grid-cols-2">
                   {dlg.user.pages.map((p) => (
                     <li key={p} className="flex items-center gap-1.5 text-sm">
-                      <CheckCircle2 className="size-3.5 text-emerald-600" /> {pageTitle(p)}
+                      <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" /> {pageTitle(p)}
                     </li>
                   ))}
                 </ul>

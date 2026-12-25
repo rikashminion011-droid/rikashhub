@@ -15,6 +15,7 @@ import { Empty, Field, textareaClass } from "@/features/life/components/fields";
 import { datesBetween, formatDay, formatTime, plusDays, weekStart } from "@/features/life/dates";
 import { defaultLabelId, labelOf } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
+import { StartFocusButton } from "@/features/focus/components/start-focus-button";
 import { cn } from "@/lib/utils";
 import { PRIORITIES, PRIORITY_LABEL, TODO_SORTS, TODO_SORT_LABEL, TODO_VIEWS, TODO_VIEW_LABEL, noteColor, sortTasks, tiltOf, type TodoSettings, type TodoSort, type TodoTask, type TodoView } from "../model";
 
@@ -178,8 +179,10 @@ function Note({ task, settings, compact, showDate, today, onDone, onEdit, onDele
         {cat && settings.colorBy === "priority" ? <span>{cat.name}</span> : null}
         {task.plannedId ? <span className="flex items-center gap-0.5"><CalendarPlus className="size-3" /> planned</span> : null}
       </p>
+      {compact && !task.done ? <StartFocusButton target={{ title: task.title, sourceType: "todo", sourceId: task.id }} className="absolute top-1 right-1 text-slate-700 opacity-0 group-hover:opacity-100 hover:bg-black/10 focus-visible:opacity-100 pointer-coarse:opacity-100" /> : null}
       {!compact ? (
-        <div className="absolute right-1.5 bottom-1.5 flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <div className="absolute right-1.5 bottom-1.5 flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          {!task.done ? <StartFocusButton target={{ title: task.title, sourceType: "todo", sourceId: task.id }} className="text-slate-700 hover:bg-black/10" /> : null}
           {onPlan ? (
             <Button size="icon-sm" variant="ghost" className="text-slate-700 hover:bg-black/10" aria-label={`Put ${task.title} on the planner`} title="Put on the Daily Planner" onClick={onPlan}>
               <CalendarPlus />

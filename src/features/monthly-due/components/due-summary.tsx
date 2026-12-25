@@ -11,7 +11,8 @@ import { formatINR } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import type { saveSettingsAction } from "@/features/quick-pay/actions";
 import type { DueTicks } from "@/features/quick-pay/settings-model";
-import { billKey, tickedFigures } from "../model";
+import { billKey, itemDate, tickedFigures, type BoxPeriod, type DueBox } from "../model";
+import { BoxDates } from "./box-dates";
 
 type SaveTicks = typeof saveSettingsAction;
 import type { DueItem, DueOverview } from "../server/service";
@@ -81,7 +82,7 @@ const monthLabel = (month: string) => monthName.format(new Date(`${month}-01T00:
  * to see what it is made of. My monthly bills have their own total. The Debt Amount is what the chosen recipients still owe;
  * My Balance is Debt Amount - My monthly bills - My Due; New Balance is the total of Update Balance + My Balance.
  */
-export function DueSummary({ o, periodQuery, ticks: savedTicks, saveTicks }: { o: DueOverview; periodQuery: string; ticks: DueTicks; saveTicks: SaveTicks }) {
+export function DueSummary({ o, boxes, queries, ticks: savedTicks, saveTicks }: { o: DueOverview; /** The dates each box covers: its own, or the page's. */ boxes: Record<DueBox, BoxPeriod>; /** The same dates, for the pages the figures open. */ queries: { myDue: string; debt: string }; ticks: DueTicks; saveTicks: SaveTicks }) {
   const [open, setOpen] = useState<Key | null>("myDue");
   const [ticks, setTicks] = useTicks(savedTicks, saveTicks);
   const counted = ticks.myDue;
@@ -95,8 +96,8 @@ export function DueSummary({ o, periodQuery, ticks: savedTicks, saveTicks }: { o
   const toggle = (k: Key) => setOpen((cur) => (cur === k ? null : k));
 
   const parts: { key: Part; title: string; totalPaise: number; link?: { href: string; label: string } }[] = [
-    { key: "food", title: "Food", totalPaise: o.food.totalPaise, link: { href: `/food${periodQuery}`, label: "Open Food Tracking" } },
-    { key: "hdfc", title: `HDFC statement · ${formatLongDate(o.hdfc.range.from)} to ${formatLongDate(o.hdfc.range.to)}`, totalPaise: o.hdfc.totalPaise, link: { href: "/credit-cards", label: "Open Credit Portal" } },
+    { key: "food", title: "Food", totalPaise: o.food.totalPaise, link: { href: `/food${queries.myDue}`, label: "Open Food Tracking" } },
+    { key: "hdfc", title: boxes.myDue.own && boxes.myDue.all ? "HDFC statement · All time" : `HDFC statement · ${formatLongDate(o.hdfc.range.from)} to ${formatLongDate(o.hdfc.range.to)}`, totalPaise: o.hdfc.totalPaise, link: { href: "/credit-cards", label: "Open Credit Portal" } },
     { key: "shopping", title: "Shopping Records", totalPaise: o.shopping.totalPaise, link: { href: "/shopping", label: "Open Shopping Records" } },
     { key: "expenses", title: "My other expenses", totalPaise: o.expenses.totalPaise },
   ];
@@ -104,11 +105,17 @@ export function DueSummary({ o, periodQuery, ticks: savedTicks, saveTicks }: { o
 
   const cards: { key: Key; label: string; value: string; note: string; tone?: string }[] = [
     { key: "myDue", label: "My Due", value: formatINR(myDue), note: "Ticked: Food, HDFC statement, Shopping, My other expenses" },
-    { key: "bills", label: "My monthly bills", value: formatINR(billsPaise), note: "Ticked bills of the months in this period" },
+    { key: "bills", label: "My monthly bills", value: formatINR(billsPaise), note: "Ticked bills in this period" },
     { key: "debt", label: "Debt Amount", value: formatINR(debtPaise), note: "Remaining, from the ticked recipients chosen in Debt Management" },
     { key: "myBalance", label: "My Balance", value: signed(myBalancePaise), note: "Ticked: Debt Amount − My monthly bills − My Due", tone: myBalancePaise < 0 ? "text-destructive" : undefined },
     { key: "new", label: "New Balance", value: signed(newBalancePaise), note: "Total of Update Balance + My Balance", tone: newBalancePaise < 0 ? "text-destructive" : undefined },
   ];
+
+  // A box with dates of its own says so, so its figure is never mistaken for the page's period.
+  const ownDates = (k: Key) => {
+    const b = k === "myDue" || k === "bills" || k === "debt" ? boxes[k] : null;
+    return !b?.own ? null : b.all ? "All time" : `${formatLongDate(b.from)} to ${formatLongDate(b.to)}`;
+  };
 
   return (
     <div className="space-y-4">
@@ -124,13 +131,18 @@ export function DueSummary({ o, periodQuery, ticks: savedTicks, saveTicks }: { o
             <p className="text-xs text-muted-foreground">{c.label}</p>
             <p className={cn("text-xl font-semibold tabular-nums", c.tone)}>{c.value}</p>
             <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{c.note}</p>
+            {ownDates(c.key) ? <p className="mt-1 text-[11px] leading-tight font-medium text-primary">{ownDates(c.key)}</p> : null}
           </button>
         ))}
       </div>
 
       {open === "myDue" ? (
         <div className="space-y-2 rounded-xl border bg-card p-4">
-          <h2 className="text-sm font-semibold">My Due{o.personalName ? ` · ${o.personalName}` : ""}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">My Due{o.personalName ? ` · ${o.personalName}` : ""}</h2>
+            <BoxDates box="myDue" label="My Due" period={boxes.myDue} />
+          </div>
+          <p className="text-xs text-muted-foreground">{boxes.myDue.own && boxes.myDue.all ? "Everything recorded, with every HDFC statement." : "These dates are for Food, Shopping Records and My other expenses. The HDFC statement follows the HDFC statement date above."}</p>
           {!o.personalPartyId ? <p className="text-sm text-muted-foreground">Choose your name above to include your HDFC statement and shopping amounts.</p> : null}
           <ul className="divide-y rounded-lg border">
             {parts.map((p) => (
@@ -186,7 +198,10 @@ export function DueSummary({ o, periodQuery, ticks: savedTicks, saveTicks }: { o
 
       {open === "bills" ? (
         <div className="space-y-2 rounded-xl border bg-card p-4">
-          <h2 className="text-sm font-semibold">My monthly bills</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">My monthly bills</h2>
+            <BoxDates box="bills" label="My monthly bills" period={boxes.bills} />
+          </div>
           <MonthRows rows={o.bills.rows} isOn={billOn} onToggle={setBill} />
           <p className="flex justify-between gap-4 pt-1 text-sm font-semibold tabular-nums">
             <span>Total (ticked)</span>
@@ -199,10 +214,12 @@ export function DueSummary({ o, periodQuery, ticks: savedTicks, saveTicks }: { o
         <div className="space-y-3 rounded-xl border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Debt Amount, person by person</h2>
-            <Link href={`/debt${periodQuery}`} className="text-sm font-medium underline underline-offset-4">
+            <Link href={`/debt${queries.debt}`} className="text-sm font-medium underline underline-offset-4">
               Open Debt Management
             </Link>
           </div>
+          <BoxDates box="debt" label="Debt Amount" period={boxes.debt} />
+          <p className="text-xs text-muted-foreground">{boxes.debt.own && boxes.debt.all ? "Everything recorded, with every HDFC statement: the same as All time in Debt Management." : "HDFC statement amounts follow the HDFC statement date above."}</p>
           {o.debt.people.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing is owed by the chosen recipients in this period.</p>
           ) : (
@@ -221,7 +238,7 @@ export function DueSummary({ o, periodQuery, ticks: savedTicks, saveTicks }: { o
                       <Checkbox checked={debtOn(p.partyId)} onCheckedChange={(on) => setDebt(p.partyId, on === true)} aria-label={`Count ${p.name} in the Debt Amount`} />
                     </td>
                     <td className="py-2 pr-3">
-                      <Link href={`/debt/${p.partyId}${periodQuery}`} className="font-medium underline-offset-4 hover:underline">
+                      <Link href={`/debt/${p.partyId}${queries.debt}`} className="font-medium underline-offset-4 hover:underline">
                         {p.name}
                       </Link>
                     </td>
@@ -294,8 +311,8 @@ export function DueSummary({ o, periodQuery, ticks: savedTicks, saveTicks }: { o
 }
 
 /** Named amounts with the month each belongs to. With isOn and onToggle, each row has a tick and an unticked row is struck out. */
-function MonthRows({ rows, isOn, onToggle }: { rows: { id: string; name: string; amountPaise: number; month: string }[]; isOn?: (row: { month: string; name: string }) => boolean; onToggle?: (row: { month: string; name: string }, on: boolean) => void }) {
-  if (rows.length === 0) return <p className="text-sm text-muted-foreground">Nothing for the months in this period.</p>;
+function MonthRows({ rows, isOn, onToggle }: { rows: { id: string; name: string; amountPaise: number; month: string; day: number | null }[]; isOn?: (row: { month: string; name: string }) => boolean; onToggle?: (row: { month: string; name: string }, on: boolean) => void }) {
+  if (rows.length === 0) return <p className="text-sm text-muted-foreground">Nothing in this period.</p>;
   return (
     <ul className="divide-y rounded-lg border text-sm">
       {rows.map((r) => {
@@ -305,7 +322,7 @@ function MonthRows({ rows, isOn, onToggle }: { rows: { id: string; name: string;
             <span className="flex min-w-0 items-center gap-3">
               {onToggle ? <Checkbox checked={on} onCheckedChange={(v) => onToggle(r, v === true)} aria-label={`Count ${r.name} (${monthLabel(r.month)}) in My monthly bills`} /> : null}
               <span className="min-w-0 break-words">
-                {r.name} <span className="text-xs text-muted-foreground">· {monthLabel(r.month)}</span>
+                {r.name} <span className="text-xs text-muted-foreground">· {r.day ? formatLongDate(itemDate(r)) : monthLabel(r.month)}</span>
               </span>
             </span>
             <span className={cn("shrink-0 font-medium tabular-nums", !on && "line-through")}>{formatINR(r.amountPaise)}</span>

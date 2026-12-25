@@ -67,7 +67,7 @@ export default async function SleepPage({ searchParams }: PageProps<"/sleep">) {
   return (
     <>
       <PageHeader title="Sleep Tracker" />
-      {now.active ? <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium">A night is going on. Press Out of Bed (or I Woke Up in Quick Entry) when you get up.</p> : null}
+      {now.active ? <p className="mb-3 rounded-xl border border-amber-300 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-500/15 px-3 py-2 text-sm font-medium">A night is going on. Press Out of Bed (or I Woke Up in Quick Entry) when you get up.</p> : null}
       {tracking ? <SleepTracking today={today} settings={settings} initial={tracking} actions={{ event: sleepEventAction, update: updateSleepEventAction, remove: deleteSleepEventAction, checkin: sleepCheckinAction }} /> : null}
       <SleepView
         today={today}

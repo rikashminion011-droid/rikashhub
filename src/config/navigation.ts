@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CalendarRange,
   Flame,
+  Gamepad2,
   ListTodo,
   Sprout,
   CalendarClock,
@@ -173,13 +174,20 @@ export const FOOD_ITEMS: readonly NavItem[] = [
   },
 ];
 
-/** Sleep Tracker, in its own group beside Monthly Food Tracking. */
+/** Sleep Tracker and Break, in their own group beside Monthly Food Tracking. */
 export const SLEEP_ITEMS: readonly NavItem[] = [
   {
     title: "Sleep Tracker",
     href: "/sleep",
     icon: Moon,
     description: "When you slept and woke, how long you slept, and the week at a glance.",
+    planned: [],
+  },
+  {
+    title: "Break",
+    href: "/break",
+    icon: Gamepad2,
+    description: "Small games for a short break instead of scrolling, with a daily time limit.",
     planned: [],
   },
 ];
