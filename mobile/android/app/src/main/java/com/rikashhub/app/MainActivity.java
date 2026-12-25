@@ -3,6 +3,7 @@ package com.rikashhub.app;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -30,6 +31,15 @@ public class MainActivity extends BridgeActivity {
 
         bridge.setWebViewClient(
             new BridgeWebViewClient(bridge) {
+                @Override
+                public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                    super.doUpdateVisitedHistory(view, url, isReload);
+                    // Saved passwords are offered where you sign in; on every other page nothing sits above the keyboard.
+                    String path = Uri.parse(url).getPath();
+                    boolean signingIn = path != null && SIGN_IN_PAGES.contains(path);
+                    view.setImportantForAutofill(signingIn ? View.IMPORTANT_FOR_AUTOFILL_AUTO : View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+                }
+
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                     super.onReceivedError(view, request, error);
