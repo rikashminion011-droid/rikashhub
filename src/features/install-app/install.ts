@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { isPhoneApp } from "@/features/native-app/phone";
 
 /** Chrome, Edge and Samsung Internet hand this over when the site can be installed; Safari and Firefox never do. */
 type InstallPromptEvent = Event & { prompt: () => Promise<unknown>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
@@ -27,7 +28,7 @@ if (typeof window !== "undefined") {
 }
 
 function runningAsApp() {
-  return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return isPhoneApp() || window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
 /** installed: nothing to offer. ready: the browser can install it now. manual: the user adds it from the browser's own menu. */

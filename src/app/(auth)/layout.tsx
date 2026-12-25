@@ -1,5 +1,6 @@
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { BrandHeader } from "@/features/auth/components/brand-header";
+import { ClearPhoneAlerts } from "@/features/native-app/components/phone-alerts";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -17,6 +18,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
     <div
       className={`theme-light ${jakarta.variable} min-h-dvh bg-[#f9f9f9] text-neutral-950 xl:grid xl:grid-cols-[62.5%_minmax(0,1fr)] xl:bg-[#fefefe]`}
     >
+      <ClearPhoneAlerts />
       <div className="xl:sticky xl:top-0 xl:h-dvh xl:overflow-hidden">
         <picture>
           <source media="(min-width: 1280px)" srcSet="/auth/login-hero-desktop.webp" />

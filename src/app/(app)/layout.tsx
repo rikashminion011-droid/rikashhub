@@ -15,6 +15,8 @@ import { DEFAULT_LAYOUT, type NavLayout } from "@/features/navigation/model";
 import { getNavLayout } from "@/features/navigation/server/service";
 import { completeReminderAction, dismissReminderAction, dueRemindersAction, snoozeReminderAction } from "@/features/reminders/actions";
 import { ReminderWatcher } from "@/features/reminders/components/reminder-watcher";
+import { phoneAlertsAction } from "@/features/native-app/actions";
+import { PhoneAlerts } from "@/features/native-app/components/phone-alerts";
 import { blockedPages } from "@/features/users/plans";
 import { accessOf, requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
@@ -70,6 +72,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <AppShell general={general} user={{ name: user.name, email: user.email }} navLayout={navLayout} navOpen={navOpen} blocked={blocked} navActions={{ save: saveNavLayoutAction, reset: resetNavLayoutAction }} headerExtra={<Suspense fallback={null}><UpdateBalanceButton userId={user.id} /></Suspense>}>
       <ReturnToQuickEntry />
       <ReminderWatcher due={dueRemindersAction} complete={completeReminderAction} snooze={snoozeReminderAction} dismiss={dismissReminderAction} checkin={scrollCheckinAction} />
+      <PhoneAlerts load={phoneAlertsAction} />
       <FocusWidget userId={user.id} focus={focus} save={saveFocusAction} />
       {children}
     </AppShell>

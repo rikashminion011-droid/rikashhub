@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My Hub</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; min-height: 100dvh; display: grid; place-items: center; font-family: system-ui, sans-serif; text-align: center; background: #fff; color: #171717; }
+      main { padding: 24px; max-width: 320px; }
+      h1 { font-size: 20px; margin: 0 0 8px; }
+      p { margin: 0 0 20px; line-height: 1.5; color: #595959; }
+      button { font: inherit; font-weight: 600; padding: 12px 24px; border: 0; border-radius: 10px; background: #ffc400; color: #171717; }
+      @media (prefers-color-scheme: dark) { body { background: #0a0a0a; color: #fafafa; } p { color: #b0b0b0; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>No internet connection</h1>
+      <p>My Hub needs the internet to show and save your records. Reminders already set on this phone still ring.</p>
+      <button type="button" id="retry">Try again</button>
+    </main>
+    <script>
+      // Shown by the app when a page cannot be reached; the page that failed comes after "#".
+      const failed = decodeURIComponent(location.hash.slice(1));
+      const retry = () => location.replace(failed.startsWith("https://rikashhub.vercel.app/") ? failed : "https://rikashhub.vercel.app/");
+      document.getElementById("retry").onclick = retry;
+      addEventListener("online", retry);
+    </script>
+  </body>
+</html>

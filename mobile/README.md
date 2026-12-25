@@ -1,0 +1,18 @@
+# My Hub for Android
+
+A native Android app (Capacitor) for https://rikashhub.vercel.app. The pages load from the live site; this project adds the phone's part:
+
+- reminders and schedule alerts set as phone alarms, so they ring while the app is closed (`src/features/native-app` in the website hands them over)
+- the Back button, icon shortcuts, saving files to Downloads, bars in the page's colour, a screen for no internet
+
+`www/hub.js` runs before each page. `android/app/src/main/java` holds the native code. Android 10 or later.
+
+## Build
+
+Needs JDK 21 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`).
+
+    npm ci
+    npx cap sync android
+    cd android && ./gradlew assembleRelease
+
+Set `HUB_KEYSTORE_PROPERTIES` to the signing details file, which is kept outside this repository. Every update must be signed with the same key and have a higher `versionCode` (`android/app/build.gradle`).

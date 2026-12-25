@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="payment" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_payment">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.rikashhub.app" android:targetClass="com.rikashhub.app.MainActivity" android:data="https://rikashhub.vercel.app/quick-pay" />
+    </shortcut>
+    <shortcut android:shortcutId="food" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_food">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.rikashhub.app" android:targetClass="com.rikashhub.app.MainActivity" android:data="https://rikashhub.vercel.app/food" />
+    </shortcut>
+    <shortcut android:shortcutId="schedule" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_schedule">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.rikashhub.app" android:targetClass="com.rikashhub.app.MainActivity" android:data="https://rikashhub.vercel.app/schedule" />
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,11 @@
+{
+  "appId": "com.rikashhub.app",
+  "appName": "My Hub",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "server": { "url": "https://rikashhub.vercel.app" },
+  "android": { "appendUserAgent": "MyHubApp/1", "webContentsDebuggingEnabled": false },
+  "plugins": {
+    "LocalNotifications": { "smallIcon": "ic_stat_hub", "iconColor": "#FFC400" }
+  }
+}

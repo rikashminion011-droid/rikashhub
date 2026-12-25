@@ -48,7 +48,7 @@ export function RemindersSettingsSection({ settings, actions, onSaved }: { setti
       <div className="space-y-2">
         <p className="text-sm font-semibold">How reminders reach you</p>
         <SettingCheck checked={draft.browserNotifications} onChange={(browserNotifications) => setDraft({ ...draft, browserNotifications })}>
-          Browser notifications (when the browser allows them)
+          Notifications (when the browser or phone allows them)
         </SettingCheck>
         <SettingCheck checked={draft.sound} onChange={(sound) => setDraft({ ...draft, sound })}>
           Play a chime
@@ -56,7 +56,7 @@ export function RemindersSettingsSection({ settings, actions, onSaved }: { setti
         <SettingCheck checked={draft.remindByDefault} onChange={(remindByDefault) => setDraft({ ...draft, remindByDefault })}>
           New reminders start with &quot;Remind me&quot; on
         </SettingCheck>
-        <p className="text-xs text-muted-foreground">Reminders pop up while My Hub is open in a tab. They cannot reach you while it is closed.</p>
+        <p className="text-xs text-muted-foreground">In a browser, reminders reach you only while My Hub is open. The My Hub Android app also rings them while it is closed.</p>
       </div>
     </SectionCard>
   );
