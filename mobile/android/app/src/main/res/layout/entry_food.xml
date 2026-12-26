@@ -65,6 +65,14 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
+    <CheckBox
+        android:id="@+id/nil"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="@string/nil"
+        android:textColor="@color/box_text"
+        android:textSize="16sp" />
+
     <EditText
         android:id="@+id/amount"
         style="@style/EntryField"

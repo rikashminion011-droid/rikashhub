@@ -36,6 +36,16 @@
             android:theme="@style/EntryBox"
             android:windowSoftInputMode="stateVisible|adjustResize" />
 
+        <activity
+            android:name=".PaymentActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/PaymentBox"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver android:name=".PaymentWidget" android:exported="false" android:label="@string/widget_payment">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

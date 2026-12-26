@@ -1,5 +1,5 @@
 import { keywordsFor } from "@/features/quick-pay/availability";
-import { emptyState, toQuickPayInput, withCategoryAction, withReason } from "@/features/quick-pay/entry-state";
+import { startState, toQuickPayInput, withCategoryAction, withReason } from "@/features/quick-pay/entry-state";
 import type { QuickPayOptions } from "@/features/quick-pay/types";
 import type { EntryType, QuickPayInput } from "@/features/quick-pay/validation";
 
@@ -45,17 +45,9 @@ export interface WidgetPayment {
 
 /** The entry Quick Entry itself would save for this: with its default split, and what the category does by itself. */
 export function widgetEntry(payment: WidgetPayment, options: QuickPayOptions): QuickPayInput {
-  const start = emptyState(options.settings, options);
-  // The default category and split are for debits.
-  const form = payment.type === "DEBIT" ? { ...start, type: payment.type, categoryId: start.categoryId ?? defaultCategory(options) } : { ...start, type: payment.type, categoryId: null, splitKind: null, shares: [] };
+  const form = startState(payment.type, options);
   const filled = payment.categoryId ? { ...form, reason: payment.reason, categoryId: payment.categoryId } : withReason(form, payment.reason, keywordsFor(options, payment.type));
   return toQuickPayInput({ ...withCategoryAction(filled, options), amount: payment.amount, accountId: payment.accountId });
-}
-
-/** The default category, also when Quick Entry is set to open as a Credit. */
-function defaultCategory(options: QuickPayOptions): string | null {
-  const id = options.settings.fields.defaults.categoryId;
-  return options.categories.some((c) => c.id === id) ? id : null;
 }
 
 /** Newest first, each text once. */

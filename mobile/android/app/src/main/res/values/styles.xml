@@ -16,7 +16,8 @@
 
     <style name="WidgetButton">
         <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">48dp</item>
+        <!-- The rows share the widget's height, so a tall widget has tall buttons and no empty space. -->
+        <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
         <item name="android:background">@drawable/widget_button</item>
         <item name="android:gravity">center</item>
@@ -46,6 +47,15 @@
         <item name="colorAccent">@color/accent</item>
         <item name="android:windowBackground">@drawable/entry_window</item>
         <item name="android:windowCloseOnTouchOutside">true</item>
+    </style>
+
+    <!-- Fills the screen but is clear around the box, so the box can be kept above the keyboard. -->
+    <style name="PaymentBox" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.6</item>
     </style>
 
     <style name="EntryField">

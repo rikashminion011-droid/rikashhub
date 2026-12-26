@@ -9,13 +9,18 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.SystemClock;
+import android.util.SizeF;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -110,7 +115,9 @@ final class Widgets {
                 public void ok(JSONObject answer) {
                     saving = false;
                     changed = true;
-                    String amount = FOOD.equals(kind) ? " " + rupees(answer.optLong("amountPaise")) : "";
+                    long paise = answer.optLong("amountPaise");
+                    // A meal not eaten has no amount.
+                    String amount = FOOD.equals(kind) && paise != 0 ? " " + rupees(paise) : "";
                     String message = context.getString(R.string.saved, what + amount);
                     note(context, kind, message, answer.optString("id"), null);
                     refresh(context, kind, () -> then.done(true, message));
@@ -135,6 +142,15 @@ final class Widgets {
                 }
             }
         );
+    }
+
+    /** The payment box saved an entry itself: says so on the widget, with Undo. */
+    static String savedElsewhere(Context context, String id, String what) {
+        changed = true;
+        String message = context.getString(R.string.saved, what);
+        note(context, PAYMENT, message, id, null);
+        refresh(context, PAYMENT, () -> {});
+        return message;
     }
 
     private static void undo(Context context, String kind, String id, Runnable then) {
@@ -270,14 +286,22 @@ final class Widgets {
         else show(context, FoodWidget.class, food(context));
     }
 
+    /** From Android 12 the phone picks the drawing that fits: a low widget has only Debit and Credit, a taller one the usual payments too. */
     private static RemoteViews payment(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return payment(context, FAVOURITES.length);
+        return new RemoteViews(Map.of(new SizeF(110, 100), payment(context, 0), new SizeF(110, 175), payment(context, 2), new SizeF(110, 230), payment(context, FAVOURITES.length)));
+    }
+
+    private static RemoteViews payment(Context context, int most) {
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_payment);
         view.setOnClickPendingIntent(R.id.title, page(context, "/quick-pay"));
         view.setOnClickPendingIntent(R.id.debit, box(context, PAYMENT, "DEBIT"));
         view.setOnClickPendingIntent(R.id.credit, box(context, PAYMENT, "CREDIT"));
         JSONArray favourites = options(context, PAYMENT).optJSONArray("favourites");
-        int count = favourites == null ? 0 : Math.min(favourites.length(), FAVOURITES.length);
+        int all = favourites == null ? 0 : favourites.length();
+        int count = Math.min(all, most);
         view.setViewVisibility(R.id.favourites, count > 0 ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(R.id.more_favourites, count > 2 ? View.VISIBLE : View.GONE);
         for (int i = 0; i < FAVOURITES.length; i++) {
             if (i >= count) {
                 view.setViewVisibility(FAVOURITES[i], View.GONE);
@@ -291,7 +315,7 @@ final class Widgets {
             Intent tap = new Intent(QUICK).putExtra("favourite", favourite.toString()).setData(Uri.parse("hub://favourite/" + i));
             view.setOnClickPendingIntent(FAVOURITES[i], tap(context, tap));
         }
-        foot(context, view, PAYMENT, context.getString(count > 0 ? R.string.payment_hint : R.string.payment_empty));
+        foot(context, view, PAYMENT, count > 0 ? context.getString(R.string.payment_hint) : all > 0 ? "" : context.getString(R.string.payment_empty));
         return view;
     }
 
@@ -326,18 +350,28 @@ final class Widgets {
         boolean signedOut = store(context).getBoolean("signedOut", false);
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_balance);
         boolean shown = balances != null && !signedOut;
-        view.setViewVisibility(R.id.rows, shown ? View.VISIBLE : View.GONE);
+        // Balances are only ever in this drawing, never in the phone's storage.
+        boolean scrolls = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+        view.setViewVisibility(scrolls ? R.id.list : R.id.rows, shown ? View.VISIBLE : View.GONE);
         view.setViewVisibility(R.id.note, shown ? View.GONE : View.VISIBLE);
         view.setTextViewText(R.id.total, shown ? rupees(balances.optLong("totalPaise")) : context.getString(R.string.hidden_amount));
         view.setTextViewText(R.id.note, signedOut ? context.getString(R.string.sign_in) : message);
         view.removeAllViews(R.id.rows);
         JSONArray rows = shown ? balances.optJSONArray("rows") : null;
+        List<RemoteViews> lines = new ArrayList<>();
         for (int i = 0; rows != null && i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
             RemoteViews line = new RemoteViews(context.getPackageName(), R.layout.widget_balance_row);
             line.setTextViewText(R.id.name, row.optString("name"));
             line.setTextViewText(R.id.amount, rupees(row.optLong("amountPaise")));
-            view.addView(R.id.rows, line);
+            lines.add(line);
+        }
+        if (scrolls) {
+            RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1);
+            for (int i = 0; i < lines.size(); i++) items.addItem(i, lines.get(i));
+            view.setRemoteAdapter(R.id.list, items.build());
+        } else {
+            for (RemoteViews line : lines) view.addView(R.id.rows, line);
         }
         view.setOnClickPendingIntent(R.id.widget, signedOut ? page(context, "/") : tap(context, new Intent(shown ? HIDE_BALANCE : SHOW_BALANCE)));
         show(context, BalanceWidget.class, view);
@@ -364,7 +398,7 @@ final class Widgets {
 
     /** Opens the small entry box over the home screen. */
     private static PendingIntent box(Context context, String kind, String choice) {
-        Intent intent = new Intent(context, EntryActivity.class)
+        Intent intent = new Intent(context, PAYMENT.equals(kind) ? PaymentActivity.class : EntryActivity.class)
             .setData(Uri.parse("hub://entry/" + kind + "/" + choice))
             .putExtra("kind", kind)
             .putExtra("choice", choice)
@@ -373,8 +407,11 @@ final class Widgets {
     }
 
     static PendingIntent page(Context context, String path) {
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(HubApi.SITE + path), context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getActivity(context, 0, pageIntent(context, Uri.parse(HubApi.SITE + path)), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static Intent pageIntent(Context context, Uri page) {
+        return new Intent(Intent.ACTION_VIEW, page, context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
     private static void later(Context context, Intent intent, long ms) {

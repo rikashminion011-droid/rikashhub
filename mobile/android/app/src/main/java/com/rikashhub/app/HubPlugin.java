@@ -14,6 +14,7 @@ import android.util.Base64;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.URLUtil;
+import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -42,18 +43,22 @@ public class HubPlugin extends Plugin {
         return uri != null && "https".equals(uri.getScheme()) && SITE_HOST.equals(uri.getHost());
     }
 
+    /** Joins a page to the phone: Back closes its pop-ups, and links to a second tab ask first. */
+    static void addScript(WebView view) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+        try (InputStream in = view.getContext().getAssets().open("public/hub.js")) {
+            ByteArrayOutputStream script = new ByteArrayOutputStream();
+            byte[] part = new byte[8192];
+            for (int n; (n = in.read(part)) != -1; ) script.write(part, 0, n);
+            WebViewCompat.addDocumentStartJavaScript(view, script.toString(StandardCharsets.UTF_8.name()), Set.of("https://" + SITE_HOST));
+        } catch (IOException e) {
+            Logger.error("Could not add the app's script", e);
+        }
+    }
+
     @Override
     public void load() {
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            try (InputStream in = getContext().getAssets().open("public/hub.js")) {
-                ByteArrayOutputStream script = new ByteArrayOutputStream();
-                byte[] part = new byte[8192];
-                for (int n; (n = in.read(part)) != -1; ) script.write(part, 0, n);
-                WebViewCompat.addDocumentStartJavaScript(bridge.getWebView(), script.toString(StandardCharsets.UTF_8.name()), Set.of("https://" + SITE_HOST));
-            } catch (IOException e) {
-                Logger.error("Could not add the app's script", e);
-            }
-        }
+        addScript(bridge.getWebView());
         bridge.getWebView().setDownloadListener((url, userAgent, disposition, mime, length) -> download(url, userAgent, disposition, mime));
     }
 

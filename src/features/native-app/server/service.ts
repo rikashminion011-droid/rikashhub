@@ -3,6 +3,7 @@ import { ExpenseError } from "@/features/expenses/server/service";
 import { loadHabits, setHabitCount } from "@/features/habits/server/service";
 import { listRecentFood } from "@/features/food/server/service";
 import { MEALS, isNilNotes, type Meal } from "@/features/food/pricing";
+import { getSettings } from "@/features/quick-pay/server/prefs";
 import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
 import type { QuickPaySettingsData } from "@/features/quick-pay/settings-model";
 import { toReminder } from "@/features/reminders/server/service";
@@ -62,8 +63,15 @@ export async function paymentWidget(db: PrismaClient, userId: string, now = new 
   };
 }
 
-/** What was eaten lately at each meal, to pick from. */
-export async function foodWidget(db: PrismaClient, userId: string): Promise<Record<Meal, string[]>> {
-  const lists = await Promise.all(MEALS.map((meal) => listRecentFood(db, userId, meal, 20)));
-  return Object.fromEntries(MEALS.map((meal, i) => [meal, uniqueNotes(lists[i]!.map((e) => e.notes).filter((n) => !isNilNotes(n)))])) as Record<Meal, string[]>;
+export interface FoodWidgetData {
+  /** What was eaten lately at each meal, to pick from. */
+  recent: Record<Meal, string[]>;
+  /** Your word for a meal not eaten (Settings › Food). */
+  nilLabel: string;
+}
+
+export async function foodWidget(db: PrismaClient, userId: string): Promise<FoodWidgetData> {
+  const [lists, settings] = await Promise.all([Promise.all(MEALS.map((meal) => listRecentFood(db, userId, meal, 20))), getSettings(db, userId)]);
+  const recent = Object.fromEntries(MEALS.map((meal, i) => [meal, uniqueNotes(lists[i]!.map((e) => e.notes).filter((n) => !isNilNotes(n)))])) as Record<Meal, string[]>;
+  return { recent, nilLabel: settings.foodTrack.nilLabel };
 }

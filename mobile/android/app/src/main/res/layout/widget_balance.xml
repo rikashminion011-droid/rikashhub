@@ -33,7 +33,7 @@
         style="@style/WidgetNote"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:maxLines="2"
+        android:maxLines="3"
         android:text="@string/balance_hidden" />
 
     <LinearLayout
@@ -42,5 +42,15 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:orientation="vertical"
+        android:visibility="gone" />
+
+    <!-- Scrolls when the accounts do not all fit. -->
+    <ListView
+        android:id="@+id/list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="4dp"
+        android:layout_weight="1"
+        android:divider="@null"
         android:visibility="gone" />
 </LinearLayout>

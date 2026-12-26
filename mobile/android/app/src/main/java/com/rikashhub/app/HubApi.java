@@ -22,6 +22,8 @@ final class HubApi {
 
     static final String SITE = "https://" + HubPlugin.SITE_HOST;
 
+    static final String OLD_SITE = "Not done: the My Hub website needs its update first.";
+
     enum Failure {
         SIGNED_OUT,
         /** No answer came, so it is not known whether anything was saved: ask again with the same requestId. */
@@ -79,6 +81,8 @@ final class HubApi {
             int status = http.getResponseCode();
             keepCookies(http.getHeaderFields());
             if (status == HttpURLConnection.HTTP_UNAUTHORIZED) return () -> then.failed(Failure.SIGNED_OUT, null);
+            // A website from before the widgets sends every such question to its sign-in page or finds nothing there.
+            if ((status >= 300 && status < 400) || status == HttpURLConnection.HTTP_NOT_FOUND) return () -> then.failed(Failure.REFUSED, OLD_SITE);
             JSONObject answer = new JSONObject(read(status < 400 ? http.getInputStream() : http.getErrorStream()));
             if (answer.optBoolean("ok")) return () -> then.ok(answer);
             String message = answer.optString("error", "");

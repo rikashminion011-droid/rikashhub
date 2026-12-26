@@ -80,6 +80,12 @@ describe("what the phone widgets ask for", () => {
     expect((await ask({ do: "food" })).body.recent.TIFFIN).toEqual([]);
   });
 
+  it("saves Nil without an amount, tells the box your word for it, and does not offer it as a food", async () => {
+    const saved = await ask({ do: "save-food", requestId: randomUUID(), meal: "DINNER", notes: "Nil" });
+    expect(saved.body).toMatchObject({ ok: true, amountPaise: 0 });
+    expect((await ask({ do: "food" })).body).toMatchObject({ nilLabel: "Nil", recent: { DINNER: [] } });
+  });
+
   it("reads the balances", async () => {
     const { body } = await ask({ do: "balances" });
     expect(body.ok).toBe(true);

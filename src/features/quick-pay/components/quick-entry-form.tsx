@@ -12,9 +12,9 @@ import { formatINR } from "@/lib/finance";
 import { rememberChoice } from "../recent-choices";
 import type { QuickAddActions, QuickPayActions } from "../actions";
 import { formatTransactionWhen, istDateOf, istTimeOf } from "../datetime";
-import { defaultCreditSelection, emptyState, fromEntry, toQuickPayInput, type FormState } from "../entry-state";
+import { defaultCreditSelection, emptyState, fromEntry, startState, toQuickPayInput, type FormState } from "../entry-state";
 import type { EntryDetails, QuickPayOptions, RecentCredit } from "../types";
-import { validateQuickPayInput, type QuickPayErrors } from "../validation";
+import { validateQuickPayInput, type EntryType, type QuickPayErrors } from "../validation";
 import { EntryFields } from "./entry-fields";
 import { notifyDataChanged } from "./period-context";
 import { SelfTransferDialog } from "./transfer-dialog";
@@ -31,18 +31,32 @@ export interface EntryPrefill {
   date?: string;
 }
 
+/** A new entry that was just saved, for whoever opened the form. */
+export interface SavedEntry {
+  id: string;
+  type: EntryType;
+  reason: string;
+  amountPaise: number;
+}
+
 export function QuickEntryForm({
   initialOptions,
   initialEntry,
   prefill,
+  startType,
+  links = true,
   actions,
   onSaved,
 }: {
   /** A new entry that starts filled in: a Debit with this reason, amount and day. */
   prefill?: EntryPrefill;
+  /** A new entry that starts as a Debit or a Credit, whatever Settings opens with (the phone widget's two buttons). */
+  startType?: EntryType;
+  /** The links to Settings and Transaction History under the form. */
+  links?: boolean;
   initialOptions: QuickPayOptions;
   /** Set when the form is in a pop-up (Add on Transaction History): called once a new entry is saved, to close it. */
-  onSaved?: () => void;
+  onSaved?: (saved: SavedEntry) => void;
   /** Set when the page was opened to edit one saved entry (?entry=…). */
   initialEntry: EntryDetails | null;
   actions: QuickPayActions & QuickAddActions;
@@ -59,7 +73,9 @@ export function QuickEntryForm({
       ? fromEntry(initialEntry, initialOptions.settings)
       : prefill
         ? { ...emptyState(initialOptions.settings, initialOptions), type: "DEBIT", reason: prefill.reason, amount: (prefill.amountPaise / 100).toFixed(2).replace(/\.00$/, "") }
-        : emptyState(initialOptions.settings, initialOptions),
+        : startType
+          ? startState(startType, initialOptions)
+          : emptyState(initialOptions.settings, initialOptions),
   );
   const [errors, setErrors] = useState<QuickPayErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -199,7 +215,7 @@ export function QuickEntryForm({
       setEntryDate(today);
       setCredits(null);
       router.refresh(); // today's summary and recent entries
-      onSaved?.();
+      onSaved?.({ id: result.id, type: form.type, reason: form.reason.trim(), amountPaise: result.amountPaise });
     }
   }
 
@@ -286,14 +302,14 @@ export function QuickEntryForm({
             ) : null}
           </div>
 
-          <nav aria-label="Related pages" className="grid grid-cols-2 divide-x rounded-lg border bg-card text-sm">
+          {links ? <nav aria-label="Related pages" className="grid grid-cols-2 divide-x rounded-lg border bg-card text-sm">
             <Link href="/quick-pay/settings" className="flex min-h-10 items-center justify-center gap-1.5 px-3 py-1.5 text-center font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground max-sm:min-h-8 max-sm:py-1 max-sm:text-xs">
               <Settings2 className="size-3.5 shrink-0" aria-hidden /> Settings
             </Link>
             <Link href="/quick-pay/transactions" className="flex min-h-10 items-center justify-center gap-1.5 px-3 py-1.5 text-center font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground max-sm:min-h-8 max-sm:py-1 max-sm:text-xs">
               <Receipt className="size-3.5 shrink-0" aria-hidden /> Transaction History
             </Link>
-          </nav>
+          </nav> : null}
         </form>
       </div>
 

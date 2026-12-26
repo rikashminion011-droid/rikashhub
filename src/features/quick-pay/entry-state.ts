@@ -102,6 +102,14 @@ export function emptyState(settings: QuickPaySettingsData, options?: Pick<QuickP
   };
 }
 
+/** A new entry that starts as this type, whichever one Settings opens with. The default category and split are for debits. */
+export function startState(type: EntryType, options: Pick<QuickPayOptions, "banks" | "categories" | "persons" | "settings">): FormState {
+  const start = emptyState(options.settings, options);
+  if (type === "CREDIT") return { ...start, type, categoryId: null, splitKind: null, shares: [] };
+  const usual = options.settings.fields.defaults.categoryId;
+  return { ...start, type, categoryId: options.categories.some((c) => c.id === usual) ? usual : null };
+}
+
 /** The people and percentages of a saved Split preset, ready for the form (people no longer in your list are left out). */
 export function presetShares(settings: Pick<QuickPaySettingsData, "split">, presetId: string | null, persons?: readonly { id: string }[]): FormShare[] {
   const preset = presetId ? settings.split.presets.find((p) => p.id === presetId) : undefined;

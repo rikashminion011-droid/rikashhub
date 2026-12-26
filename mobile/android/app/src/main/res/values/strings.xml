@@ -17,7 +17,7 @@
     <string name="widget_food">Food entry</string>
     <string name="widget_food_about">Add what you ate for Tiffin, Lunch or Dinner.</string>
     <string name="widget_balance">Balance</string>
-    <string name="widget_balance_about">See your balances with a tap. They hide again after 30 seconds.</string>
+    <string name="widget_balance_about">See the balance of each bank account and the total with a tap. They hide again after 30 seconds.</string>
     <string name="debit">− Debit</string>
     <string name="credit">+ Credit</string>
     <string name="tiffin">Tiffin</string>
@@ -45,15 +45,15 @@
     <!-- The entry box -->
     <string name="payment_title">Payment entry</string>
     <string name="food_title">Food entry</string>
-    <string name="amount">Amount (₹)</string>
-    <string name="reason">Reason</string>
-    <string name="through">Through</string>
     <string name="food_text">What did you eat?</string>
     <string name="food_amount">Amount, if not the usual price</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
-    <string name="need_amount">Enter the amount.</string>
-    <string name="need_bank">Choose the bank this went through.</string>
+    <string name="close">Close</string>
+    <string name="nil">Nil</string>
+    <string name="open_app">Open My Hub</string>
+    <string name="box_offline">No internet. Nothing was saved.</string>
+    <string name="box_failed">My Hub could not open this. Please try again in a moment.</string>
     <string name="need_food">Write what you ate.</string>
 
     <!-- Challenge notifications -->

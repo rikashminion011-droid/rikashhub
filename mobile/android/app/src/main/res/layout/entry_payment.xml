@@ -1,111 +1,97 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/room"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
-
-<LinearLayout
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="20dp">
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-medium"
-        android:text="@string/payment_title"
-        android:textColor="@color/box_text"
-        android:textSize="18sp" />
-
-    <RadioGroup
-        android:id="@+id/choices"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:orientation="horizontal">
-
-        <RadioButton
-            android:id="@+id/debit"
-            style="@style/EntryChoice"
-            android:text="@string/debit" />
-
-        <RadioButton
-            android:id="@+id/credit"
-            style="@style/EntryChoice"
-            android:layout_marginStart="8dp"
-            android:text="@string/credit" />
-    </RadioGroup>
-
-    <EditText
-        android:id="@+id/amount"
-        style="@style/EntryField"
-        android:imeOptions="actionNext"
-        android:inputType="numberDecimal"
-        android:maxLength="12"
-        android:hint="@string/amount" />
-
-    <EditText
-        android:id="@+id/text"
-        style="@style/EntryField"
-        android:imeOptions="actionDone"
-        android:inputType="textCapSentences"
-        android:maxLength="200"
-        android:hint="@string/reason" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:labelFor="@id/bank"
-        android:text="@string/through"
-        android:textColor="@color/box_soft"
-        android:textSize="13sp" />
-
-    <Spinner
-        android:id="@+id/bank"
-        android:layout_width="match_parent"
-        android:layout_height="48dp" />
-
-    <TextView
-        android:id="@+id/error"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:accessibilityLiveRegion="polite"
-        android:textColor="@color/problem"
-        android:textSize="14sp"
-        android:visibility="gone" />
+    android:layout_height="match_parent">
 
     <LinearLayout
+        android:id="@+id/sheet"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:orientation="horizontal">
+        android:layout_height="match_parent"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/widget_box"
+        android:clipToOutline="true"
+        android:orientation="vertical">
 
-        <Button
-            android:id="@+id/cancel"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_button"
-            android:text="@string/cancel"
-            android:textAllCaps="false"
-            android:textColor="@color/box_text"
-            android:textSize="16sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="18dp"
+            android:paddingEnd="4dp">
 
-        <Button
-            android:id="@+id/save"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="8dp"
-            android:layout_weight="2"
-            android:background="@drawable/accent_button"
-            android:text="@string/save"
-            android:textAllCaps="false"
-            android:textColor="@color/on_accent"
-            android:textSize="16sp" />
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/payment_title"
+                android:textColor="@color/box_text"
+                android:textSize="17sp" />
+
+            <ImageButton
+                android:id="@+id/close"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/close"
+                android:src="@drawable/ic_close" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <WebView
+                android:id="@+id/web"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="invisible" />
+
+            <ProgressBar
+                android:id="@+id/loading"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center" />
+
+            <LinearLayout
+                android:id="@+id/problem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="24dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/error"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:textColor="@color/box_text"
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/problem_action"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/accent_button"
+                    android:paddingStart="24dp"
+                    android:paddingEnd="24dp"
+                    android:textAllCaps="false"
+                    android:textColor="@color/on_accent"
+                    android:textSize="16sp" />
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
-</LinearLayout>
-</ScrollView>
+</FrameLayout>

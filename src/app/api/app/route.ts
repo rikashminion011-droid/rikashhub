@@ -64,7 +64,7 @@ async function answer(userId: string, ask: AppRequest): Promise<{ ok: boolean }>
     case "undo-payment":
       return deleteEntryAction({ id: ask.id });
     case "food":
-      return { ok: true, ...{ recent: await foodWidget(db, userId) } };
+      return { ok: true, ...(await foodWidget(db, userId)) };
     case "save-food": {
       const { requestId, meal, notes, amount } = ask;
       const saved = await saveFoodEntryAction({ requestId, meal, notes, amount });

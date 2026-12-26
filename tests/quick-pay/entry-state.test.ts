@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cycleId, defaultCreditSelection, emptyState, fromEntry, toQuickPayInput, withCategory, withKind, withPeople, withReason, withShareValue } from "@/features/quick-pay/entry-state";
+import { cycleId, defaultCreditSelection, emptyState, fromEntry, startState, toQuickPayInput, withCategory, withKind, withPeople, withReason, withShareValue } from "@/features/quick-pay/entry-state";
 import { DEFAULT_SETTINGS, type QuickPaySettingsData } from "@/features/quick-pay/settings-model";
 import type { EntryDetails, RecentCredit } from "@/features/quick-pay/types";
 
@@ -38,6 +38,19 @@ describe("emptyState", () => {
     expect(emptyState(fixed(15050), options).shares[0]).toMatchObject({ method: "FIXED", value: "150.50" });
     expect(emptyState(fixed(20000), options).shares[0]?.value).toBe("200");
     expect(emptyState(fixed(0), options).shares[0]?.value).toBe("");
+  });
+});
+
+describe("startState, for the phone widget's two buttons", () => {
+  const with_ = (type: "DEBIT" | "CREDIT") => ({
+    ...options,
+    settings: settings({ fields: { ...DEFAULT_SETTINGS.fields, defaults: { type, bankId: "b1", categoryId: "c1" } }, split: { ...DEFAULT_SETTINGS.split, enabledByDefault: true, defaultPartyId: "p1" } }),
+  });
+  it("Debit has your default bank, category and split, also when Settings opens as a Credit", () => {
+    for (const type of ["DEBIT", "CREDIT"] as const) expect(startState("DEBIT", with_(type))).toMatchObject({ type: "DEBIT", accountId: "b1", categoryId: "c1", splitKind: "SPLIT", shares: [{ partyId: "p1" }] });
+  });
+  it("Credit has your default bank only", () => {
+    expect(startState("CREDIT", with_("DEBIT"))).toMatchObject({ type: "CREDIT", accountId: "b1", categoryId: null, splitKind: null, shares: [] });
   });
 });
 
