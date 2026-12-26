@@ -1,7 +1,16 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { ExpenseError } from "@/features/expenses/server/service";
+import { loadHabits, setHabitCount } from "@/features/habits/server/service";
+import { listRecentFood } from "@/features/food/server/service";
+import { MEALS, isNilNotes, type Meal } from "@/features/food/pricing";
+import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
+import type { QuickPaySettingsData } from "@/features/quick-pay/settings-model";
 import { toReminder } from "@/features/reminders/server/service";
 import { listSchedule } from "@/features/schedule/server/service";
+import { toPaise } from "@/lib/finance";
+import { challengeAlerts, tasksLeft, type ChallengeAlerts } from "../challenges";
 import { upcomingAlerts, type PhoneAlert } from "../model";
+import { favouritesOf, uniqueNotes, type Favourite } from "../widgets";
 
 export async function phoneAlerts(db: PrismaClient, userId: string, now = new Date()): Promise<PhoneAlert[]> {
   const [reminders, events] = await Promise.all([
@@ -9,4 +18,52 @@ export async function phoneAlerts(db: PrismaClient, userId: string, now = new Da
     listSchedule(db, userId),
   ]);
   return upcomingAlerts(reminders.map(toReminder), events, now);
+}
+
+export async function phoneChallengeAlerts(db: PrismaClient, userId: string, settings: QuickPaySettingsData, now = new Date()): Promise<ChallengeAlerts> {
+  const { notify } = settings.habits;
+  return { alerts: notify.enabled ? challengeAlerts(await loadHabits(db, userId), notify, now) : [], sound: notify.sound };
+}
+
+/** The Done button of a challenge notification: ticks everything still left in that challenge on that day. */
+export async function finishChallengeDay(db: PrismaClient, userId: string, challengeId: string, date: string): Promise<void> {
+  const data = await loadHabits(db, userId);
+  if (data.challenges.find((c) => c.id === challengeId)?.trackType === "NOTE") throw new ExpenseError("Write this one in My Hub.");
+  for (const task of tasksLeft(data, challengeId, date)) await setHabitCount(db, userId, task.id, date, task.target);
+}
+
+export interface PaymentWidgetData {
+  banks: { id: string; label: string }[];
+  /** The bank chosen when the box opens: your default, or else the one used last. */
+  accountId: string | null;
+  favourites: Favourite[];
+}
+
+const FAVOURITE_DAYS = 90;
+
+export async function paymentWidget(db: PrismaClient, userId: string, now = new Date()): Promise<PaymentWidgetData> {
+  const [options, rows] = await Promise.all([
+    getQuickPayOptions(db, userId),
+    // Only entries typed in Quick Entry or a widget, not imported statements.
+    db.transaction.findMany({
+      where: { userId, quickPay: true, deletedAt: null, type: "EXPENSE", accountId: { not: null }, dedupeKey: { startsWith: "quick-pay:" }, occurredAt: { gte: new Date(now.getTime() - FAVOURITE_DAYS * 86_400_000) } },
+      orderBy: { occurredAt: "desc" },
+      take: 1000,
+      select: { description: true, amount: true, accountId: true, categoryId: true },
+    }),
+  ]);
+  const past = rows.map((r) => ({ reason: r.description ?? "", amountPaise: toPaise(r.amount.toString()), accountId: r.accountId!, categoryId: r.categoryId }));
+  const has = (id: string | null | undefined) => options.banks.some((b) => b.id === id);
+  const usual = options.settings.fields.defaults.bankId;
+  return {
+    banks: options.banks.map(({ id, label }) => ({ id, label })),
+    accountId: has(usual) ? usual : (past.find((p) => has(p.accountId))?.accountId ?? options.banks[0]?.id ?? null),
+    favourites: favouritesOf(past, options),
+  };
+}
+
+/** What was eaten lately at each meal, to pick from. */
+export async function foodWidget(db: PrismaClient, userId: string): Promise<Record<Meal, string[]>> {
+  const lists = await Promise.all(MEALS.map((meal) => listRecentFood(db, userId, meal, 20)));
+  return Object.fromEntries(MEALS.map((meal, i) => [meal, uniqueNotes(lists[i]!.map((e) => e.notes).filter((n) => !isNilNotes(n)))])) as Record<Meal, string[]>;
 }

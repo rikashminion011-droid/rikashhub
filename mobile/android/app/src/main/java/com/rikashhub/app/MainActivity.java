@@ -79,7 +79,16 @@ public class MainActivity extends BridgeActivity {
         else view.goBack();
     }
 
-    /** Opens the page a shortcut (press and hold the app's icon) asks for. */
+    /** A widget or a notification saved something while this page was away: the page reads its data again. */
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (!Widgets.changed || bridge == null) return;
+        Widgets.changed = false;
+        bridge.getWebView().evaluateJavascript("window.dispatchEvent(new Event('my-hub-changed'))", null);
+    }
+
+    /** Opens the page a shortcut (press and hold the app's icon), a widget or a notification asks for. */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);

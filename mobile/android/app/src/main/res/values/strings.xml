@@ -10,4 +10,55 @@
     <string name="saved_to_downloads">Saved to Downloads: %1$s</string>
     <string name="downloading">Downloading %1$s</string>
     <string name="save_failed">The file could not be saved.</string>
+
+    <!-- Widgets -->
+    <string name="widget_payment">Payment entry</string>
+    <string name="widget_payment_about">Add a debit or credit, or save a usual payment with one tap.</string>
+    <string name="widget_food">Food entry</string>
+    <string name="widget_food_about">Add what you ate for Tiffin, Lunch or Dinner.</string>
+    <string name="widget_balance">Balance</string>
+    <string name="widget_balance_about">See your balances with a tap. They hide again after 30 seconds.</string>
+    <string name="debit">− Debit</string>
+    <string name="credit">+ Credit</string>
+    <string name="tiffin">Tiffin</string>
+    <string name="lunch">Lunch</string>
+    <string name="dinner">Dinner</string>
+    <string name="payment_hint">Tap a usual payment to save it at once</string>
+    <string name="payment_empty">Payments you repeat will get a button here</string>
+    <string name="save_favourite">Save %1$s</string>
+    <string name="food_hint">Tap a meal to add it</string>
+    <string name="balance_hidden">Tap to show</string>
+    <string name="balance_failed">Could not load. Tap to try again.</string>
+    <string name="hidden_amount">₹ • • • • •</string>
+    <string name="loading">Loading…</string>
+    <string name="saving">Saving…</string>
+    <string name="still_saving">The last one is still being saved. Try again in a moment.</string>
+    <string name="saved">Saved: %1$s</string>
+    <string name="undo">Undo</string>
+    <string name="undoing">Undoing…</string>
+    <string name="undone">Undone</string>
+    <string name="not_undone">Could not undo. Try again.</string>
+    <string name="try_again">Try again</string>
+    <string name="no_answer">No answer for %1$s. Check the internet and try again; it is saved only once.</string>
+    <string name="sign_in">Open My Hub and sign in first</string>
+
+    <!-- The entry box -->
+    <string name="payment_title">Payment entry</string>
+    <string name="food_title">Food entry</string>
+    <string name="amount">Amount (₹)</string>
+    <string name="reason">Reason</string>
+    <string name="through">Through</string>
+    <string name="food_text">What did you eat?</string>
+    <string name="food_amount">Amount, if not the usual price</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="need_amount">Enter the amount.</string>
+    <string name="need_bank">Choose the bank this went through.</string>
+    <string name="need_food">Write what you ate.</string>
+
+    <!-- Challenge notifications -->
+    <string name="channel_default">Challenges</string>
+    <string name="channel_alarm">Challenges (alarm sound)</string>
+    <string name="channel_silent">Challenges (no sound)</string>
+    <string name="challenge_failed">Not ticked: no answer from My Hub. Check the internet and press the button again.</string>
 </resources>

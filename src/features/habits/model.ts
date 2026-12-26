@@ -15,12 +15,30 @@ export type HabitStatus = (typeof HABIT_STATUSES)[number];
 
 export const GRID_DAYS = [7, 14, 30] as const;
 
+export const NOTIFY_SOUNDS = ["DEFAULT", "ALARM", "SILENT"] as const;
+export type NotifySound = (typeof NOTIFY_SOUNDS)[number];
+export const NOTIFY_SOUND_LABEL: Record<NotifySound, string> = { DEFAULT: "Notification sound", ALARM: "Alarm sound", SILENT: "No sound, only vibrate" };
+export const MAX_NOTIFY_TIMES = 4;
+
 export const habitsSchema = z.object({
   categories: labelListSchema([label("health", "Health", "#059669"), label("mind", "Mind", "#7c3aed"), label("learning", "Learning", "#2563eb"), label("home", "Home", "#d97706")]),
   gridDays: z.union([z.literal(7), z.literal(14), z.literal(30)]).default(14),
   showStats: z.boolean().default(true),
   showArchived: z.boolean().default(false),
   doneColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#22c55e"),
+  /** Notifications of the My Hub phone app: what is left of each running challenge, at these times on these weekdays. */
+  notify: z
+    .object({
+      enabled: z.boolean(),
+      times: z
+        .array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time."))
+        .min(1, "Keep at least one notification time.")
+        .max(MAX_NOTIFY_TIMES, `At most ${MAX_NOTIFY_TIMES} notifications a day.`)
+        .refine((l) => new Set(l).size === l.length, "Two notifications have the same time."),
+      weekdays: z.array(z.number().int().min(0).max(6)).min(1, "Choose at least one weekday.").max(7),
+      sound: z.enum(NOTIFY_SOUNDS),
+    })
+    .default({ enabled: true, times: ["20:00"], weekdays: [0, 1, 2, 3, 4, 5, 6], sound: "DEFAULT" }),
 });
 export type HabitsSettings = z.infer<typeof habitsSchema>;
 

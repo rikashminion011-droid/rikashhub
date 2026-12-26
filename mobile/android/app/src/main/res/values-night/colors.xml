@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="box">#1C1C1F</color>
+    <color name="box_text">#F4F4F5</color>
+    <color name="box_soft">#B4B4BD</color>
+    <color name="box_button">#303035</color>
+    <color name="debit">#FF8A8A</color>
+    <color name="credit">#6EE7A0</color>
+    <color name="accent">#FFC400</color>
+    <color name="on_accent">#18181B</color>
+    <color name="problem">#FF9B9B</color>
+</resources>

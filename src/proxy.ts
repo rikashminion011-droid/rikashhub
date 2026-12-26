@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 
-/** Paths reachable without a session (/play is the Break games with no records in it, kept for when there is no internet). Cron endpoints authenticate themselves with CRON_SECRET. */
-const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth", "/api/cron", "/play"];
+/** Paths reachable without a session (/play is the Break games with no records in it, kept for when there is no internet). Cron endpoints authenticate themselves with CRON_SECRET; /api/app checks the session itself, so the phone widgets get an answer they can read instead of the sign-in page. */
+const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth", "/api/cron", "/api/app", "/play"];
 const AUTH_PAGES = ["/login", "/signup"];
 
 function matches(pathname: string, paths: readonly string[]) {

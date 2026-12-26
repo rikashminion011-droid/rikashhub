@@ -26,6 +26,46 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- The small box a widget opens over the home screen. -->
+        <activity
+            android:name=".EntryActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/EntryBox"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
+        <receiver android:name=".PaymentWidget" android:exported="false" android:label="@string/widget_payment">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_payment" />
+        </receiver>
+
+        <receiver android:name=".FoodWidget" android:exported="false" android:label="@string/widget_food">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_food" />
+        </receiver>
+
+        <receiver android:name=".BalanceWidget" android:exported="false" android:label="@string/widget_balance">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_balance" />
+        </receiver>
+
+        <receiver android:name=".WidgetReceiver" android:exported="false" />
+
+        <receiver android:name=".ChallengeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -40,6 +80,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Reminders ring at their exact minute, as an alarm clock does. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 </manifest>

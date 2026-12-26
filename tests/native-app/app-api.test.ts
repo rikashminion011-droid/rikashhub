@@ -1,0 +1,102 @@
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ensureUserSetup } from "@/features/expenses/server/service";
+import { createHabit, loadHabits, saveChallenge } from "@/features/habits/server/service";
+import { istDateOf } from "@/features/quick-pay/datetime";
+import { getQuickPayOptions, addSubCategory } from "@/features/quick-pay/server/settings";
+import type { PageAccess } from "@/features/users/plans";
+import { startTestDatabase, type TestDatabase } from "../db/test-database";
+
+const signedIn = vi.hoisted(() => ({ user: null as { id: string; email: string; name: null } | null, access: { plan: "VIP", allPages: true, pages: [], status: "ACTIVE" } as PageAccess & { status: string }, db: null as unknown }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/db/prisma", () => ({ getPrisma: () => signedIn.db }));
+vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => signedIn.user, requireUser: async () => signedIn.user, accessOf: async () => signedIn.access }));
+
+import { POST } from "@/app/api/app/route";
+
+const ask = async (body: unknown, headers: Record<string, string> = { "x-my-hub-app": "1" }) => {
+  const res = await POST(new NextRequest("https://hub.test/api/app", { method: "POST", headers, body: JSON.stringify(body) }));
+  return { status: res.status, body: await res.json() };
+};
+
+describe("what the phone widgets ask for", () => {
+  let t: TestDatabase;
+  const user = { id: randomUUID(), email: "w@test.dev", name: null };
+  beforeAll(async () => {
+    t = await startTestDatabase();
+    await ensureUserSetup(t.prisma, user);
+    signedIn.db = t.prisma;
+  }, 60_000);
+  afterAll(() => t.close());
+  beforeEach(() => {
+    signedIn.user = user;
+    signedIn.access = { plan: "VIP", allPages: true, pages: [], status: "ACTIVE" };
+  });
+
+  it("answers only the app, only when signed in, and only for pages in the plan", async () => {
+    expect((await ask({ do: "balances" }, {})).status).toBe(403);
+    signedIn.user = null;
+    expect((await ask({ do: "balances" })).status).toBe(401);
+    signedIn.user = user;
+    expect((await ask({ do: "nonsense" })).status).toBe(400);
+    signedIn.access = { plan: "USER", allPages: false, pages: ["/food"], status: "ACTIVE" };
+    expect((await ask({ do: "payment" })).status).toBe(403);
+    expect((await ask({ do: "food" })).status).toBe(200);
+  });
+
+  it("saves a payment once, offers it as a one-tap button after two, moves the balance, and undoes it", async () => {
+    const options = await getQuickPayOptions(t.prisma, user.id);
+    const accountId = options.banks[0]!.id;
+    const first = { do: "save-payment", requestId: randomUUID(), type: "DEBIT", amount: "20", reason: "Tea", accountId };
+    const saved = await ask(first);
+    expect(saved.body).toMatchObject({ ok: true, amountPaise: 2000, duplicate: false });
+    expect((await ask(first)).body).toMatchObject({ ok: true, id: saved.body.id, duplicate: true });
+    expect((await ask({ do: "payment" })).body).toMatchObject({ accountId, favourites: [] });
+
+    const again = await ask({ ...first, requestId: randomUUID(), reason: "tea" });
+    expect((await ask({ do: "payment" })).body.favourites).toMatchObject([{ reason: "tea", amountPaise: 2000, accountId }]);
+    expect((await ask({ do: "undo-payment", id: again.body.id })).body.ok).toBe(true);
+    expect((await ask({ do: "payment" })).body.favourites).toEqual([]);
+    expect(await t.prisma.transaction.count({ where: { userId: user.id, deletedAt: null } })).toBe(1);
+    expect((await ask({ ...first, requestId: randomUUID(), amount: "abc" })).body.ok).toBe(false);
+  });
+
+  it("puts the Debt on Office for an Office payment, as Quick Entry does", async () => {
+    const before = await getQuickPayOptions(t.prisma, user.id);
+    const office = before.categories.find((c) => c.name.toLowerCase() === "office")?.id ?? (await t.prisma.transactionCategory.create({ data: { userId: user.id, name: "Office", type: "EXPENSE", keywords: [] } })).id;
+    if (!before.persons.some((p) => p.name.toLowerCase() === "office")) await t.prisma.expenseParty.create({ data: { userId: user.id, name: "Office", nameKey: "office" } });
+    const sub = await addSubCategory(t.prisma, user.id, { mainId: office, name: "Widget parts" });
+    const { body } = await ask({ do: "save-payment", requestId: randomUUID(), type: "DEBIT", amount: "50", reason: "Cable", accountId: before.banks[0]!.id, categoryId: sub });
+    expect(await t.prisma.transaction.findUniqueOrThrow({ where: { id: body.id } })).toMatchObject({ splitKind: "DEBT", categoryId: sub });
+  });
+
+  it("saves a meal, remembers it for next time, and undoes it", async () => {
+    const saved = await ask({ do: "save-food", requestId: randomUUID(), meal: "TIFFIN", notes: "Idli" });
+    expect(saved.body.ok).toBe(true);
+    expect(saved.body.amountPaise).toBeGreaterThan(0);
+    expect((await ask({ do: "food" })).body.recent).toEqual({ TIFFIN: ["Idli"], LUNCH: [], DINNER: [] });
+    expect((await ask({ do: "undo-food", id: saved.body.id })).body.ok).toBe(true);
+    expect((await ask({ do: "food" })).body.recent.TIFFIN).toEqual([]);
+  });
+
+  it("reads the balances", async () => {
+    const { body } = await ask({ do: "balances" });
+    expect(body.ok).toBe(true);
+    expect(body.totalPaise).toBe(body.rows.reduce((s: number, r: { amountPaise: number }) => s + r.amountPaise, 0));
+  });
+
+  it("ticks what is left of a challenge day from its notification, and answers with what still rings", async () => {
+    const today = istDateOf(new Date());
+    const c = await saveChallenge(t.prisma, user.id, null, { name: "Seven", days: 7, startDate: today, excludedWeekdays: [], view: "WEEKLY", trackType: "CHECK" });
+    const habit = { categoryId: null, description: null, startDate: today, endDate: null, frequency: "DAILY" as const, weekdays: [], reminderTime: null, challengeId: c.id };
+    const walk = await createHabit(t.prisma, user.id, { ...habit, name: "Walk", target: 1 });
+    const water = await createHabit(t.prisma, user.id, { ...habit, name: "Water", target: 3 });
+    const { body } = await ask({ do: "challenge-done", challengeId: c.id, date: today });
+    expect(body.ok).toBe(true);
+    expect((await loadHabits(t.prisma, user.id)).checks).toMatchObject({ [walk.id]: { [today]: 1 }, [water.id]: { [today]: 3 } });
+    expect(body.challenges.sound).toBe("DEFAULT");
+    expect(body.challenges.alerts).toHaveLength(6);
+    expect(body.challenges.alerts.every((a: { date: string }) => a.date > today)).toBe(true);
+  });
+});

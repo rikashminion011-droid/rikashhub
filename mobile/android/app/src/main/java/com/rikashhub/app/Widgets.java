@@ -1,0 +1,407 @@
+package com.rikashhub.app;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.RemoteViews;
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.NumberFormat;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The three home-screen widgets: what they show and what their buttons do. Shown data other than balances is kept on the phone so
+ * a widget can be drawn at once; balances are only fetched when asked for, shown for a short while and never kept.
+ */
+final class Widgets {
+
+    static final String PAYMENT = "payment";
+    static final String FOOD = "food";
+
+    static final String QUICK = "com.rikashhub.app.QUICK";
+    static final String UNDO = "com.rikashhub.app.UNDO";
+    static final String RETRY = "com.rikashhub.app.RETRY";
+    static final String CLEAR = "com.rikashhub.app.CLEAR";
+    static final String SHOW_BALANCE = "com.rikashhub.app.SHOW_BALANCE";
+    static final String HIDE_BALANCE = "com.rikashhub.app.HIDE_BALANCE";
+
+    private static final long NOTE_MS = 2 * 60_000;
+    private static final long BALANCE_MS = 30_000;
+    private static final int[] FAVOURITES = { R.id.favourite_1, R.id.favourite_2, R.id.favourite_3, R.id.favourite_4 };
+
+    /** Something was saved outside the open page, which should then read its data again. */
+    static boolean changed = false;
+    /** One saving at a time, so a double tap cannot save twice. */
+    private static boolean saving = false;
+
+    private Widgets() {}
+
+    static SharedPreferences store(Context context) {
+        return context.getSharedPreferences("widgets", Context.MODE_PRIVATE);
+    }
+
+    static JSONObject options(Context context, String kind) {
+        try {
+            return new JSONObject(store(context).getString(kind + ".options", "{}"));
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    /** "₹1,20,500" from paise. */
+    static String rupees(long paise) {
+        DecimalFormat format = (DecimalFormat) NumberFormat.getNumberInstance(new Locale("en", "IN"));
+        boolean whole = paise % 100 == 0;
+        format.setMinimumFractionDigits(whole ? 0 : 2);
+        format.setMaximumFractionDigits(whole ? 0 : 2);
+        return (paise < 0 ? "-₹" : "₹") + format.format(BigDecimal.valueOf(Math.abs(paise), 2));
+    }
+
+    // ───────────── Asking the website
+
+    /** Reads the banks and one-tap payments, or the recent meals, again. */
+    static void refresh(Context context, String kind, Runnable then) {
+        HubApi.ask(
+            question(kind),
+            new HubApi.Answer() {
+                @Override
+                public void ok(JSONObject answer) {
+                    store(context).edit().putString(kind + ".options", answer.toString()).putBoolean("signedOut", false).apply();
+                    drawAll(context);
+                    then.run();
+                }
+
+                @Override
+                public void failed(HubApi.Failure why, String message) {
+                    if (why == HubApi.Failure.SIGNED_OUT) signedOut(context);
+                    then.run();
+                }
+            }
+        );
+    }
+
+    interface Saved {
+        void done(boolean ok, String message);
+    }
+
+    /** Saves a payment or a meal and says so on its widget, with Undo. `what` names it: "Tea ₹20", "Lunch". */
+    static void save(Context context, String kind, JSONObject request, String what, Saved then) {
+        if (saving) {
+            then.done(false, context.getString(R.string.still_saving));
+            return;
+        }
+        saving = true;
+        note(context, kind, context.getString(R.string.saving), null, null);
+        HubApi.ask(
+            request,
+            new HubApi.Answer() {
+                @Override
+                public void ok(JSONObject answer) {
+                    saving = false;
+                    changed = true;
+                    String amount = FOOD.equals(kind) ? " " + rupees(answer.optLong("amountPaise")) : "";
+                    String message = context.getString(R.string.saved, what + amount);
+                    note(context, kind, message, answer.optString("id"), null);
+                    refresh(context, kind, () -> then.done(true, message));
+                }
+
+                @Override
+                public void failed(HubApi.Failure why, String message) {
+                    saving = false;
+                    String text = message;
+                    JSONObject retry = null;
+                    if (why == HubApi.Failure.SIGNED_OUT) {
+                        signedOut(context);
+                        text = context.getString(R.string.sign_in);
+                    } else if (why == HubApi.Failure.NO_ANSWER) {
+                        text = context.getString(R.string.no_answer, what);
+                        retry = new JSONObject();
+                        put(retry, "request", request);
+                        put(retry, "what", what);
+                    }
+                    if (why != HubApi.Failure.SIGNED_OUT) note(context, kind, text, null, retry);
+                    then.done(false, text);
+                }
+            }
+        );
+    }
+
+    private static void undo(Context context, String kind, String id, Runnable then) {
+        JSONObject request = question("undo-" + kind);
+        put(request, "id", id);
+        note(context, kind, context.getString(R.string.undoing), null, null);
+        HubApi.ask(
+            request,
+            new HubApi.Answer() {
+                @Override
+                public void ok(JSONObject answer) {
+                    changed = true;
+                    note(context, kind, context.getString(R.string.undone), null, null);
+                    refresh(context, kind, then);
+                }
+
+                @Override
+                public void failed(HubApi.Failure why, String message) {
+                    if (why == HubApi.Failure.SIGNED_OUT) signedOut(context);
+                    else note(context, kind, context.getString(R.string.not_undone), id, null);
+                    then.run();
+                }
+            }
+        );
+    }
+
+    /** What a widget's button does; `finished` lets the phone put the app back to sleep. */
+    static void act(Context context, Intent intent, Runnable finished) {
+        String action = intent.getAction() == null ? "" : intent.getAction();
+        String kind = intent.getStringExtra("kind");
+        switch (action) {
+            case QUICK: {
+                JSONObject favourite = parse(intent.getStringExtra("favourite"));
+                JSONObject request = question("save-payment");
+                put(request, "requestId", java.util.UUID.randomUUID().toString());
+                put(request, "type", "DEBIT");
+                put(request, "amount", BigDecimal.valueOf(favourite.optLong("amountPaise"), 2).toPlainString());
+                put(request, "reason", favourite.optString("reason"));
+                put(request, "accountId", favourite.optString("accountId"));
+                if (!favourite.isNull("categoryId")) put(request, "categoryId", favourite.optString("categoryId"));
+                save(context, PAYMENT, request, label(favourite), (ok, message) -> finished.run());
+                break;
+            }
+            case RETRY: {
+                JSONObject retry = parse(store(context).getString(kind + ".retry", "{}"));
+                JSONObject request = retry.optJSONObject("request");
+                if (request == null) finished.run();
+                else save(context, kind, request, retry.optString("what"), (ok, message) -> finished.run());
+                break;
+            }
+            case UNDO:
+                undo(context, kind, intent.getStringExtra("id"), finished);
+                break;
+            case CLEAR:
+                // Something that may not have been saved stays until it is tried again.
+                if (!saving && !store(context).contains(kind + ".retry")) note(context, kind, null, null, null);
+                finished.run();
+                break;
+            case SHOW_BALANCE:
+                showBalance(context, finished);
+                break;
+            case HIDE_BALANCE:
+                drawBalance(context, null, context.getString(R.string.balance_hidden));
+                finished.run();
+                break;
+            default:
+                finished.run();
+        }
+    }
+
+    private static void showBalance(Context context, Runnable then) {
+        drawBalance(context, null, context.getString(R.string.loading));
+        HubApi.ask(
+            question("balances"),
+            new HubApi.Answer() {
+                @Override
+                public void ok(JSONObject answer) {
+                    store(context).edit().putBoolean("signedOut", false).apply();
+                    drawBalance(context, answer, null);
+                    later(context, new Intent(HIDE_BALANCE), BALANCE_MS);
+                    then.run();
+                }
+
+                @Override
+                public void failed(HubApi.Failure why, String message) {
+                    if (why == HubApi.Failure.SIGNED_OUT) signedOut(context);
+                    else drawBalance(context, null, why == HubApi.Failure.REFUSED ? message : context.getString(R.string.balance_failed));
+                    then.run();
+                }
+            }
+        );
+    }
+
+    // ───────────── What is kept
+
+    private static void note(Context context, String kind, String text, String undoId, JSONObject retry) {
+        store(context)
+            .edit()
+            .putString(kind + ".note", text)
+            .putString(kind + ".undo", undoId == null || undoId.isEmpty() ? null : undoId)
+            .putString(kind + ".retry", retry == null ? null : retry.toString())
+            .apply();
+        draw(context, kind);
+        if (text != null) later(context, new Intent(CLEAR).putExtra("kind", kind), NOTE_MS);
+    }
+
+    /** Nothing of the last person stays on the home screen. */
+    static void signedOut(Context context) {
+        store(context).edit().clear().putBoolean("signedOut", true).apply();
+        drawAll(context);
+    }
+
+    /** After signing in, or the first time the app is used, widgets already on the home screen get their buttons. */
+    static void fillIfEmpty(Context context) {
+        if (present(context, PaymentWidget.class) && !store(context).contains(PAYMENT + ".options")) refresh(context, PAYMENT, () -> {});
+        if (present(context, FoodWidget.class) && !store(context).contains(FOOD + ".options")) refresh(context, FOOD, () -> {});
+        if (store(context).getBoolean("signedOut", false)) {
+            store(context).edit().putBoolean("signedOut", false).apply();
+            drawAll(context);
+        }
+    }
+
+    // ───────────── Drawing
+
+    static void drawAll(Context context) {
+        draw(context, PAYMENT);
+        draw(context, FOOD);
+        drawBalance(context, null, context.getString(R.string.balance_hidden));
+    }
+
+    static void draw(Context context, String kind) {
+        if (PAYMENT.equals(kind)) show(context, PaymentWidget.class, payment(context));
+        else show(context, FoodWidget.class, food(context));
+    }
+
+    private static RemoteViews payment(Context context) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_payment);
+        view.setOnClickPendingIntent(R.id.title, page(context, "/quick-pay"));
+        view.setOnClickPendingIntent(R.id.debit, box(context, PAYMENT, "DEBIT"));
+        view.setOnClickPendingIntent(R.id.credit, box(context, PAYMENT, "CREDIT"));
+        JSONArray favourites = options(context, PAYMENT).optJSONArray("favourites");
+        int count = favourites == null ? 0 : Math.min(favourites.length(), FAVOURITES.length);
+        view.setViewVisibility(R.id.favourites, count > 0 ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < FAVOURITES.length; i++) {
+            if (i >= count) {
+                view.setViewVisibility(FAVOURITES[i], View.GONE);
+                continue;
+            }
+            JSONObject favourite = favourites.optJSONObject(i);
+            String label = label(favourite);
+            view.setViewVisibility(FAVOURITES[i], View.VISIBLE);
+            view.setTextViewText(FAVOURITES[i], label);
+            view.setContentDescription(FAVOURITES[i], context.getString(R.string.save_favourite, label));
+            Intent tap = new Intent(QUICK).putExtra("favourite", favourite.toString()).setData(Uri.parse("hub://favourite/" + i));
+            view.setOnClickPendingIntent(FAVOURITES[i], tap(context, tap));
+        }
+        foot(context, view, PAYMENT, context.getString(count > 0 ? R.string.payment_hint : R.string.payment_empty));
+        return view;
+    }
+
+    private static RemoteViews food(Context context) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_food);
+        view.setOnClickPendingIntent(R.id.title, page(context, "/food"));
+        view.setOnClickPendingIntent(R.id.tiffin, box(context, FOOD, "TIFFIN"));
+        view.setOnClickPendingIntent(R.id.lunch, box(context, FOOD, "LUNCH"));
+        view.setOnClickPendingIntent(R.id.dinner, box(context, FOOD, "DINNER"));
+        foot(context, view, FOOD, context.getString(R.string.food_hint));
+        return view;
+    }
+
+    /** The line at the bottom: what was just saved with Undo, what went wrong with Try again, or a hint. */
+    private static void foot(Context context, RemoteViews view, String kind, String hint) {
+        SharedPreferences kept = store(context);
+        boolean signedOut = kept.getBoolean("signedOut", false);
+        String note = kept.getString(kind + ".note", null);
+        String undo = kept.getString(kind + ".undo", null);
+        boolean retry = kept.contains(kind + ".retry");
+        view.setTextViewText(R.id.note, signedOut ? context.getString(R.string.sign_in) : note == null ? hint : note);
+        view.setViewVisibility(R.id.note_action, !signedOut && (undo != null || retry) ? View.VISIBLE : View.GONE);
+        view.setOnClickPendingIntent(R.id.note, page(context, signedOut ? "/" : PAYMENT.equals(kind) ? "/quick-pay" : "/food"));
+        if (undo == null && !retry) return;
+        view.setTextViewText(R.id.note_action, context.getString(undo != null ? R.string.undo : R.string.try_again));
+        Intent tap = new Intent(undo != null ? UNDO : RETRY).putExtra("kind", kind).putExtra("id", undo).setData(Uri.parse("hub://note/" + kind));
+        view.setOnClickPendingIntent(R.id.note_action, tap(context, tap));
+    }
+
+    private static void drawBalance(Context context, JSONObject balances, String message) {
+        if (!present(context, BalanceWidget.class)) return;
+        boolean signedOut = store(context).getBoolean("signedOut", false);
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_balance);
+        boolean shown = balances != null && !signedOut;
+        view.setViewVisibility(R.id.rows, shown ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(R.id.note, shown ? View.GONE : View.VISIBLE);
+        view.setTextViewText(R.id.total, shown ? rupees(balances.optLong("totalPaise")) : context.getString(R.string.hidden_amount));
+        view.setTextViewText(R.id.note, signedOut ? context.getString(R.string.sign_in) : message);
+        view.removeAllViews(R.id.rows);
+        JSONArray rows = shown ? balances.optJSONArray("rows") : null;
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            RemoteViews line = new RemoteViews(context.getPackageName(), R.layout.widget_balance_row);
+            line.setTextViewText(R.id.name, row.optString("name"));
+            line.setTextViewText(R.id.amount, rupees(row.optLong("amountPaise")));
+            view.addView(R.id.rows, line);
+        }
+        view.setOnClickPendingIntent(R.id.widget, signedOut ? page(context, "/") : tap(context, new Intent(shown ? HIDE_BALANCE : SHOW_BALANCE)));
+        show(context, BalanceWidget.class, view);
+    }
+
+    private static String label(JSONObject favourite) {
+        return favourite.optString("reason") + " " + rupees(favourite.optLong("amountPaise"));
+    }
+
+    private static void show(Context context, Class<? extends AppWidgetProvider> widget, RemoteViews view) {
+        AppWidgetManager.getInstance(context).updateAppWidget(new ComponentName(context, widget), view);
+    }
+
+    private static boolean present(Context context, Class<? extends AppWidgetProvider> widget) {
+        return AppWidgetManager.getInstance(context).getAppWidgetIds(new ComponentName(context, widget)).length > 0;
+    }
+
+    // ───────────── Taps
+
+    private static PendingIntent tap(Context context, Intent intent) {
+        intent.setClass(context, WidgetReceiver.class);
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Opens the small entry box over the home screen. */
+    private static PendingIntent box(Context context, String kind, String choice) {
+        Intent intent = new Intent(context, EntryActivity.class)
+            .setData(Uri.parse("hub://entry/" + kind + "/" + choice))
+            .putExtra("kind", kind)
+            .putExtra("choice", choice)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static PendingIntent page(Context context, String path) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(HubApi.SITE + path), context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void later(Context context, Intent intent, long ms) {
+        String kind = intent.getStringExtra("kind");
+        if (kind != null) intent.setData(Uri.parse("hub://later/" + kind));
+        Alarms.set(context, AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + ms, tap(context, intent));
+    }
+
+    static JSONObject question(String what) {
+        JSONObject question = new JSONObject();
+        put(question, "do", what);
+        return question;
+    }
+
+    static void put(JSONObject object, String key, Object value) {
+        try {
+            object.put(key, value);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    private static JSONObject parse(String text) {
+        try {
+            return new JSONObject(text == null ? "{}" : text);
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+}

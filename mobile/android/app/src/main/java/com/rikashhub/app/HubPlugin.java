@@ -19,6 +19,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -35,7 +36,7 @@ import java.util.Set;
 @CapacitorPlugin(name = "Hub")
 public class HubPlugin extends Plugin {
 
-    private static final String SITE_HOST = "rikashhub.vercel.app";
+    static final String SITE_HOST = "rikashhub.vercel.app";
 
     static boolean isOurSite(Uri uri) {
         return uri != null && "https".equals(uri.getScheme()) && SITE_HOST.equals(uri.getHost());
@@ -132,6 +133,32 @@ public class HubPlugin extends Plugin {
             WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
             bars.setAppearanceLightStatusBars(light);
             bars.setAppearanceLightNavigationBars(light);
+            call.resolve();
+        });
+    }
+
+    /** The coming challenge notifications; also the moment to fill widgets that have nothing to show yet. */
+    @PluginMethod
+    public void setChallengeAlerts(PluginCall call) {
+        JSArray alerts = call.getArray("alerts");
+        if (alerts == null) {
+            call.reject("No alerts were given.");
+            return;
+        }
+        Context app = getContext().getApplicationContext();
+        getActivity().runOnUiThread(() -> {
+            Challenges.set(app, alerts, call.getString("sound", "DEFAULT"));
+            Widgets.fillIfEmpty(app);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void signedOut(PluginCall call) {
+        Context app = getContext().getApplicationContext();
+        getActivity().runOnUiThread(() -> {
+            Challenges.clear(app);
+            Widgets.signedOut(app);
             call.resolve();
         });
     }
