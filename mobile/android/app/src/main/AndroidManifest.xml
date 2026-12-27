@@ -74,6 +74,13 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_due" />
         </receiver>
 
+        <receiver android:name=".SleepWidget" android:exported="false" android:label="@string/widget_sleep">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sleep" />
+        </receiver>
+
         <receiver android:name=".WidgetReceiver" android:exported="false" />
 
         <receiver android:name=".ChallengeReceiver" android:exported="false">

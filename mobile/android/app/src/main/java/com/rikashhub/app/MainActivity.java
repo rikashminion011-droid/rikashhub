@@ -88,6 +88,13 @@ public class MainActivity extends BridgeActivity {
         bridge.getWebView().evaluateJavascript("window.dispatchEvent(new Event('my-hub-changed'))", null);
     }
 
+    /** Sleep may have been recorded in the app, so its widget reads again as the app is left. */
+    @Override
+    public void onStop() {
+        super.onStop();
+        Widgets.refreshSleep(getApplicationContext());
+    }
+
     /** Opens the page a shortcut (press and hold the app's icon), a widget or a notification asks for. */
     @Override
     protected void onNewIntent(Intent intent) {

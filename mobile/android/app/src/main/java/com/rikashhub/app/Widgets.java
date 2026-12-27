@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
+import android.text.format.DateUtils;
 import android.util.SizeF;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -26,8 +27,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The home-screen widgets: what they show and what their buttons do. The payment and food widgets' data is kept on the phone so they
- * can be drawn at once; balances and the Monthly Due figures are only fetched when asked for, shown for a short while and never kept.
+ * The home-screen widgets: what they show and what their buttons do. The payment, food and sleep widgets' data is kept on the phone so
+ * they can be drawn at once; balances and the Monthly Due figures are only fetched when asked for, shown for a short while and never kept.
  */
 final class Widgets {
 
@@ -35,6 +36,7 @@ final class Widgets {
     static final String FOOD = "food";
     static final String BALANCE = "balance";
     static final String DUE = "due";
+    static final String SLEEP = "sleep";
 
     static final String QUICK = "com.rikashhub.app.QUICK";
     static final String UNDO = "com.rikashhub.app.UNDO";
@@ -42,9 +44,16 @@ final class Widgets {
     static final String CLEAR = "com.rikashhub.app.CLEAR";
     static final String SHOW = "com.rikashhub.app.SHOW";
     static final String HIDE = "com.rikashhub.app.HIDE";
+    static final String PRESS = "com.rikashhub.app.PRESS";
+    static final String CONFIRM = "com.rikashhub.app.CONFIRM";
+    static final String CANCEL = "com.rikashhub.app.CANCEL";
 
     private static final long NOTE_MS = 2 * 60_000;
     private static final long AMOUNTS_MS = 30_000;
+    /** How long a sleep button waits for its second tap, and how soon one counts (a double tap by accident does not). */
+    private static final long CONFIRM_MS = 10_000;
+    private static final long CONFIRM_AFTER_MS = 500;
+    private static final int[] SLEEP_BUTTONS = { R.id.sleep_1, R.id.sleep_2, R.id.sleep_3, R.id.sleep_4, R.id.sleep_5, R.id.sleep_6 };
     private static final int[] FAVOURITES = { R.id.favourite_1, R.id.favourite_2, R.id.favourite_3, R.id.favourite_4 };
 
     /** Something was saved outside the open page, which should then read its data again. */
@@ -109,6 +118,7 @@ final class Widgets {
             return;
         }
         saving = true;
+        String pressedAt = java.time.Instant.now().toString();
         note(context, kind, context.getString(R.string.saving), null, null);
         HubApi.ask(
             request,
@@ -136,6 +146,8 @@ final class Widgets {
                     } else if (why == HubApi.Failure.NO_ANSWER) {
                         text = context.getString(R.string.no_answer, what);
                         retry = new JSONObject();
+                        // Tried again later, a sleep action still counts from when it was pressed.
+                        if (SLEEP.equals(kind) && !request.has("at")) put(request, "at", pressedAt);
                         put(retry, "request", request);
                         put(retry, "what", what);
                     }
@@ -211,6 +223,38 @@ final class Widgets {
                 if (!saving && !store(context).contains(kind + ".retry")) note(context, kind, null, null, null);
                 finished.run();
                 break;
+            case PRESS: {
+                JSONObject press = new JSONObject();
+                put(press, "id", intent.getStringExtra("id"));
+                put(press, "name", intent.getStringExtra("name"));
+                put(press, "at", SystemClock.elapsedRealtime());
+                if (!options(context, SLEEP).optBoolean("confirm", true)) {
+                    record(context, press, finished);
+                    break;
+                }
+                store(context).edit().putString("sleep.asking", press.toString()).apply();
+                draw(context, SLEEP);
+                later(context, new Intent(CANCEL).putExtra("kind", SLEEP), CONFIRM_MS);
+                finished.run();
+                break;
+            }
+            case CONFIRM: {
+                JSONObject press = asking(context);
+                if (press == null) {
+                    draw(context, SLEEP);
+                    finished.run();
+                } else if (SystemClock.elapsedRealtime() - press.optLong("at") < CONFIRM_AFTER_MS) {
+                    finished.run();
+                } else {
+                    record(context, press, finished);
+                }
+                break;
+            }
+            case CANCEL:
+                store(context).edit().remove("sleep.asking").apply();
+                draw(context, SLEEP);
+                finished.run();
+                break;
             case SHOW:
                 showAmounts(context, kind, finished);
                 break;
@@ -221,6 +265,23 @@ final class Widgets {
             default:
                 finished.run();
         }
+    }
+
+    /** The sleep button waiting for its second tap, or null. One left from before the phone was restarted no longer waits. */
+    private static JSONObject asking(Context context) {
+        String kept = store(context).getString("sleep.asking", null);
+        if (kept == null) return null;
+        JSONObject press = parse(kept);
+        long waited = SystemClock.elapsedRealtime() - press.optLong("at");
+        return waited < 0 || waited > CONFIRM_MS + 5_000 ? null : press;
+    }
+
+    private static void record(Context context, JSONObject press, Runnable finished) {
+        store(context).edit().remove("sleep.asking").apply();
+        JSONObject request = question("save-sleep");
+        put(request, "requestId", java.util.UUID.randomUUID().toString());
+        put(request, "actionId", press.optString("id"));
+        save(context, SLEEP, request, press.optString("name"), (ok, message) -> finished.run());
     }
 
     private static void showAmounts(Context context, String kind, Runnable then) {
@@ -269,10 +330,16 @@ final class Widgets {
     static void fillIfEmpty(Context context) {
         if (present(context, PaymentWidget.class) && !store(context).contains(PAYMENT + ".options")) refresh(context, PAYMENT, () -> {});
         if (present(context, FoodWidget.class) && !store(context).contains(FOOD + ".options")) refresh(context, FOOD, () -> {});
+        refreshSleep(context);
         if (store(context).getBoolean("signedOut", false)) {
             store(context).edit().putBoolean("signedOut", false).apply();
             drawAll(context);
         }
+    }
+
+    /** Sleep is recorded in the app too, so its widget is not only read when it is empty. */
+    static void refreshSleep(Context context) {
+        if (present(context, SleepWidget.class)) refresh(context, SLEEP, () -> {});
     }
 
     // ───────────── Drawing
@@ -280,12 +347,14 @@ final class Widgets {
     static void drawAll(Context context) {
         draw(context, PAYMENT);
         draw(context, FOOD);
+        draw(context, SLEEP);
         drawAmounts(context, BALANCE, null, context.getString(R.string.balance_hidden));
         drawAmounts(context, DUE, null, context.getString(R.string.balance_hidden));
     }
 
     static void draw(Context context, String kind) {
         if (PAYMENT.equals(kind)) show(context, PaymentWidget.class, payment(context));
+        else if (SLEEP.equals(kind)) show(context, SleepWidget.class, sleep(context));
         else show(context, FoodWidget.class, food(context));
     }
 
@@ -332,6 +401,67 @@ final class Widgets {
         return view;
     }
 
+    /** From Android 12 a low widget has one row of buttons and a taller one two; before that, all of them always show. */
+    private static RemoteViews sleep(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return sleep(context, SLEEP_BUTTONS.length);
+        return new RemoteViews(Map.of(new SizeF(150, 100), sleep(context, 3), new SizeF(150, 170), sleep(context, SLEEP_BUTTONS.length)));
+    }
+
+    private static RemoteViews sleep(Context context, int most) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_sleep);
+        JSONObject now = options(context, SLEEP);
+        PendingIntent open = page(context, "/sleep");
+        view.setOnClickPendingIntent(R.id.title, open);
+        view.setOnClickPendingIntent(R.id.timer, open);
+
+        long since = millis(now.isNull("since") ? "" : now.optString("since"));
+        view.setViewVisibility(R.id.title, since == 0 ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(R.id.timer, since == 0 ? View.GONE : View.VISIBLE);
+        if (since != 0) {
+            long base = SystemClock.elapsedRealtime() - Math.max(0, System.currentTimeMillis() - since);
+            view.setChronometer(R.id.timer, base, now.optString("sinceLabel").replace("%", "%%") + " %s", true);
+        }
+
+        JSONObject asking = asking(context);
+        view.setViewVisibility(R.id.ask, asking == null ? View.GONE : View.VISIBLE);
+        JSONArray buttons = now.optJSONArray("buttons");
+        int count = asking != null || buttons == null ? 0 : Math.min(buttons.length(), most);
+        view.setViewVisibility(R.id.row_1, count > 0 ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(R.id.row_2, count > 3 ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < SLEEP_BUTTONS.length; i++) {
+            view.setViewVisibility(SLEEP_BUTTONS[i], i < count ? View.VISIBLE : View.GONE);
+            if (i >= count) continue;
+            JSONObject button = buttons.optJSONObject(i);
+            view.setTextViewText(SLEEP_BUTTONS[i], button.optString("name"));
+            Intent press = new Intent(PRESS).putExtra("id", button.optString("id")).putExtra("name", button.optString("name")).setData(Uri.parse("hub://sleep/" + i));
+            view.setOnClickPendingIntent(SLEEP_BUTTONS[i], tap(context, press));
+        }
+        if (asking != null) {
+            view.setTextViewText(R.id.confirm, context.getString(R.string.sleep_confirm, asking.optString("name")));
+            view.setOnClickPendingIntent(R.id.confirm, tap(context, new Intent(CONFIRM)));
+            view.setOnClickPendingIntent(R.id.cancel, tap(context, new Intent(CANCEL)));
+        }
+
+        JSONObject last = now.optJSONObject("last");
+        String hint = context.getString(buttons == null ? R.string.sleep_empty : R.string.sleep_hint);
+        if (last != null) {
+            long at = millis(last.optString("at"));
+            int day = DateUtils.isToday(at) ? 0 : DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH;
+            hint = context.getString(R.string.sleep_last, last.optString("name"), DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME | day));
+        }
+        foot(context, view, SLEEP, asking != null ? context.getString(R.string.sleep_ask) : hint);
+        return view;
+    }
+
+    /** The moment of a time from the website, or 0. */
+    private static long millis(String iso) {
+        try {
+            return java.time.Instant.parse(iso).toEpochMilli();
+        } catch (java.time.format.DateTimeParseException e) {
+            return 0;
+        }
+    }
+
     /** The line at the bottom: what was just saved with Undo, what went wrong with Try again, or a hint. */
     private static void foot(Context context, RemoteViews view, String kind, String hint) {
         SharedPreferences kept = store(context);
@@ -341,7 +471,7 @@ final class Widgets {
         boolean retry = kept.contains(kind + ".retry");
         view.setTextViewText(R.id.note, signedOut ? context.getString(R.string.sign_in) : note == null ? hint : note);
         view.setViewVisibility(R.id.note_action, !signedOut && (undo != null || retry) ? View.VISIBLE : View.GONE);
-        view.setOnClickPendingIntent(R.id.note, page(context, signedOut ? "/" : PAYMENT.equals(kind) ? "/quick-pay" : "/food"));
+        view.setOnClickPendingIntent(R.id.note, page(context, signedOut ? "/" : PAYMENT.equals(kind) ? "/quick-pay" : SLEEP.equals(kind) ? "/sleep" : "/food"));
         if (undo == null && !retry) return;
         view.setTextViewText(R.id.note_action, context.getString(undo != null ? R.string.undo : R.string.try_again));
         Intent tap = new Intent(undo != null ? UNDO : RETRY).putExtra("kind", kind).putExtra("id", undo).setData(Uri.parse("hub://note/" + kind));

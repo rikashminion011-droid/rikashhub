@@ -8,5 +8,11 @@
     <color name="credit">#15803D</color>
     <color name="accent">#FFC400</color>
     <color name="on_accent">#18181B</color>
+    <!-- The Sleep widget is a night sky in light and dark mode alike. -->
+    <color name="night_top">#312E81</color>
+    <color name="night_bottom">#0B1030</color>
+    <color name="night_text">#F5F3FF</color>
+    <color name="night_soft">#C7C9EC</color>
+    <color name="night_button">#33FFFFFF</color>
     <color name="problem">#B91C1C</color>
 </resources>

@@ -20,6 +20,13 @@
     <string name="widget_balance_about">See the balance of each bank account and the total with a tap. They hide again after 30 seconds.</string>
     <string name="widget_due">Monthly Due</string>
     <string name="widget_due_about">See your Monthly Due amounts with a tap. They hide again after 30 seconds. Choose which ones show in Settings › Monthly Due.</string>
+    <string name="widget_sleep">Sleep</string>
+    <string name="widget_sleep_about">Record your sleep actions and see the time since the last one. Choose its buttons in Settings › Sleep Tracker.</string>
+    <string name="sleep_empty">Open My Hub once to get the buttons</string>
+    <string name="sleep_hint">Tap an action to record it</string>
+    <string name="sleep_last">%1$s, %2$s</string>
+    <string name="sleep_confirm">Confirm: %1$s</string>
+    <string name="sleep_ask">Tap Confirm to record it now</string>
     <string name="debit">− Debit</string>
     <string name="credit">+ Credit</string>
     <string name="tiffin">Tiffin</string>

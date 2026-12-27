@@ -30,6 +30,13 @@
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
+    <style name="SleepButton" parent="WidgetButton">
+        <item name="android:background">@drawable/sleep_button</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:textColor">@color/night_text</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
     <style name="WidgetTitle">
         <item name="android:textColor">@color/box_text</item>
         <item name="android:textSize">14sp</item>
