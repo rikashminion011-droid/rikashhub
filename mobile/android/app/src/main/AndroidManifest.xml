@@ -67,6 +67,13 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_balance" />
         </receiver>
 
+        <receiver android:name=".DueWidget" android:exported="false" android:label="@string/widget_due">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_due" />
+        </receiver>
+
         <receiver android:name=".WidgetReceiver" android:exported="false" />
 
         <receiver android:name=".ChallengeReceiver" android:exported="false">

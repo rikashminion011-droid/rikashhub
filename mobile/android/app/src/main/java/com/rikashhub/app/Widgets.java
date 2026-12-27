@@ -26,23 +26,25 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The three home-screen widgets: what they show and what their buttons do. Shown data other than balances is kept on the phone so
- * a widget can be drawn at once; balances are only fetched when asked for, shown for a short while and never kept.
+ * The home-screen widgets: what they show and what their buttons do. The payment and food widgets' data is kept on the phone so they
+ * can be drawn at once; balances and the Monthly Due figures are only fetched when asked for, shown for a short while and never kept.
  */
 final class Widgets {
 
     static final String PAYMENT = "payment";
     static final String FOOD = "food";
+    static final String BALANCE = "balance";
+    static final String DUE = "due";
 
     static final String QUICK = "com.rikashhub.app.QUICK";
     static final String UNDO = "com.rikashhub.app.UNDO";
     static final String RETRY = "com.rikashhub.app.RETRY";
     static final String CLEAR = "com.rikashhub.app.CLEAR";
-    static final String SHOW_BALANCE = "com.rikashhub.app.SHOW_BALANCE";
-    static final String HIDE_BALANCE = "com.rikashhub.app.HIDE_BALANCE";
+    static final String SHOW = "com.rikashhub.app.SHOW";
+    static final String HIDE = "com.rikashhub.app.HIDE";
 
     private static final long NOTE_MS = 2 * 60_000;
-    private static final long BALANCE_MS = 30_000;
+    private static final long AMOUNTS_MS = 30_000;
     private static final int[] FAVOURITES = { R.id.favourite_1, R.id.favourite_2, R.id.favourite_3, R.id.favourite_4 };
 
     /** Something was saved outside the open page, which should then read its data again. */
@@ -209,11 +211,11 @@ final class Widgets {
                 if (!saving && !store(context).contains(kind + ".retry")) note(context, kind, null, null, null);
                 finished.run();
                 break;
-            case SHOW_BALANCE:
-                showBalance(context, finished);
+            case SHOW:
+                showAmounts(context, kind, finished);
                 break;
-            case HIDE_BALANCE:
-                drawBalance(context, null, context.getString(R.string.balance_hidden));
+            case HIDE:
+                drawAmounts(context, kind, null, context.getString(R.string.balance_hidden));
                 finished.run();
                 break;
             default:
@@ -221,23 +223,23 @@ final class Widgets {
         }
     }
 
-    private static void showBalance(Context context, Runnable then) {
-        drawBalance(context, null, context.getString(R.string.loading));
+    private static void showAmounts(Context context, String kind, Runnable then) {
+        drawAmounts(context, kind, null, context.getString(R.string.loading));
         HubApi.ask(
-            question("balances"),
+            question(DUE.equals(kind) ? "monthly-due" : "balances"),
             new HubApi.Answer() {
                 @Override
                 public void ok(JSONObject answer) {
                     store(context).edit().putBoolean("signedOut", false).apply();
-                    drawBalance(context, answer, null);
-                    later(context, new Intent(HIDE_BALANCE), BALANCE_MS);
+                    drawAmounts(context, kind, answer, null);
+                    later(context, new Intent(HIDE).putExtra("kind", kind), AMOUNTS_MS);
                     then.run();
                 }
 
                 @Override
                 public void failed(HubApi.Failure why, String message) {
                     if (why == HubApi.Failure.SIGNED_OUT) signedOut(context);
-                    else drawBalance(context, null, why == HubApi.Failure.REFUSED ? message : context.getString(R.string.balance_failed));
+                    else drawAmounts(context, kind, null, why == HubApi.Failure.REFUSED ? message : context.getString(R.string.balance_failed));
                     then.run();
                 }
             }
@@ -278,7 +280,8 @@ final class Widgets {
     static void drawAll(Context context) {
         draw(context, PAYMENT);
         draw(context, FOOD);
-        drawBalance(context, null, context.getString(R.string.balance_hidden));
+        drawAmounts(context, BALANCE, null, context.getString(R.string.balance_hidden));
+        drawAmounts(context, DUE, null, context.getString(R.string.balance_hidden));
     }
 
     static void draw(Context context, String kind) {
@@ -345,23 +348,28 @@ final class Widgets {
         view.setOnClickPendingIntent(R.id.note_action, tap(context, tap));
     }
 
-    private static void drawBalance(Context context, JSONObject balances, String message) {
-        if (!present(context, BalanceWidget.class)) return;
+    /** The balance and Monthly Due widgets: a line for each amount, or hidden with a message when there is no answer to show. */
+    private static void drawAmounts(Context context, String kind, JSONObject answer, String message) {
+        boolean due = DUE.equals(kind);
+        Class<? extends AppWidgetProvider> widget = due ? DueWidget.class : BalanceWidget.class;
+        if (!present(context, widget)) return;
         boolean signedOut = store(context).getBoolean("signedOut", false);
-        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_balance);
-        boolean shown = balances != null && !signedOut;
-        // Balances are only ever in this drawing, never in the phone's storage.
+        RemoteViews view = new RemoteViews(context.getPackageName(), due ? R.layout.widget_due : R.layout.widget_balance);
+        boolean shown = answer != null && !signedOut;
+        // Amounts are only ever in this drawing, never in the phone's storage.
         boolean scrolls = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
         view.setViewVisibility(scrolls ? R.id.list : R.id.rows, shown ? View.VISIBLE : View.GONE);
         view.setViewVisibility(R.id.note, shown ? View.GONE : View.VISIBLE);
-        view.setTextViewText(R.id.total, shown ? rupees(balances.optLong("totalPaise")) : context.getString(R.string.hidden_amount));
+        view.setTextViewText(R.id.total, shown && !due ? rupees(answer.optLong("totalPaise")) : context.getString(R.string.hidden_amount));
+        // Monthly Due has no total of its own: its lines take that place.
+        if (due) view.setViewVisibility(R.id.total, shown ? View.GONE : View.VISIBLE);
         view.setTextViewText(R.id.note, signedOut ? context.getString(R.string.sign_in) : message);
         view.removeAllViews(R.id.rows);
-        JSONArray rows = shown ? balances.optJSONArray("rows") : null;
+        JSONArray rows = shown ? answer.optJSONArray("rows") : null;
         List<RemoteViews> lines = new ArrayList<>();
         for (int i = 0; rows != null && i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
-            RemoteViews line = new RemoteViews(context.getPackageName(), R.layout.widget_balance_row);
+            RemoteViews line = new RemoteViews(context.getPackageName(), due ? R.layout.widget_due_row : R.layout.widget_balance_row);
             line.setTextViewText(R.id.name, row.optString("name"));
             line.setTextViewText(R.id.amount, rupees(row.optLong("amountPaise")));
             lines.add(line);
@@ -373,8 +381,9 @@ final class Widgets {
         } else {
             for (RemoteViews line : lines) view.addView(R.id.rows, line);
         }
-        view.setOnClickPendingIntent(R.id.widget, signedOut ? page(context, "/") : tap(context, new Intent(shown ? HIDE_BALANCE : SHOW_BALANCE)));
-        show(context, BalanceWidget.class, view);
+        Intent toggle = new Intent(shown ? HIDE : SHOW).putExtra("kind", kind).setData(Uri.parse("hub://amounts/" + kind));
+        view.setOnClickPendingIntent(R.id.widget, signedOut ? page(context, "/") : tap(context, toggle));
+        show(context, widget, view);
     }
 
     private static String label(JSONObject favourite) {

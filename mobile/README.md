@@ -3,7 +3,7 @@
 A native Android app (Capacitor) for https://rikashhub.vercel.app. The pages load from the live site; this project adds the phone's part:
 
 - reminders and schedule alerts set as phone alarms, so they ring while the app is closed (`src/features/native-app` in the website hands them over)
-- home-screen widgets for payments, food and balances (`Widgets.java`, `EntryActivity.java`), which save through the website's `/api/app` with the app's own sign-in; the payment box (`PaymentActivity.java`) shows the website's own Quick Entry form at `/quick-pay/box`
+- home-screen widgets for payments, food, balances and Monthly Due (its amounts are chosen in Settings › Monthly Due) (`Widgets.java`, `EntryActivity.java`), which save through the website's `/api/app` with the app's own sign-in; the payment box (`PaymentActivity.java`) shows the website's own Quick Entry form at `/quick-pay/box`
 - challenge notifications with a Done button (`Challenges.java`), set in Settings › Challenges on the website
 - the Back button, icon shortcuts, saving files to Downloads, bars in the page's colour, a screen for no internet
 

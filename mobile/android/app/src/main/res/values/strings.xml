@@ -18,6 +18,8 @@
     <string name="widget_food_about">Add what you ate for Tiffin, Lunch or Dinner.</string>
     <string name="widget_balance">Balance</string>
     <string name="widget_balance_about">See the balance of each bank account and the total with a tap. They hide again after 30 seconds.</string>
+    <string name="widget_due">Monthly Due</string>
+    <string name="widget_due_about">See your Monthly Due amounts with a tap. They hide again after 30 seconds. Choose which ones show in Settings › Monthly Due.</string>
     <string name="debit">− Debit</string>
     <string name="credit">+ Credit</string>
     <string name="tiffin">Tiffin</string>
