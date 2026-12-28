@@ -7,6 +7,7 @@ import {
   addPortalAction,
   addRecipientAction,
   deleteAutopayAction,
+  updateAutopayAction,
   deleteStatementEntryAction,
   deleteUnbilledAction,
   importStatementAction,
@@ -77,7 +78,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
     // All time (chosen here, or the page's saved default): every line, with no date limit.
     defaultAll = options.settings.dates.creditPortal.general === "all";
     // Custom dates saved as the default replace the month (and HDFC's billing cycle) when nothing is chosen here.
-    customRange = customDefault(options.settings.dates.creditPortal);
+    customRange = customDefault(options.settings.dates.creditPortal, today.slice(0, 7));
     if (!isDate(rawFrom) && !isDate(rawTo) && (one(params.all) === "1" || (defaultAll && !isMonth(rawMonth)))) range = { from: null, to: null };
     else if (!explicit && customRange) range = customRange;
     else if (!explicit && active && isHdfcPortal(active.name)) range = hdfcUnbilledCycle(today);
@@ -129,7 +130,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
 
         {active ? (
           <>
-            <nav aria-label="Credit portal sections" className="flex gap-1 overflow-x-auto border-b">
+            <nav aria-label="Credit portal sections" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {TABS.map((t) => (
                 <Link
                   key={t.key}
@@ -177,7 +178,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
                 exportHref={exportHref("statement")}
               />
             ) : null}
-            {tab === "autopay" && autopay ? <AutopayTab portalId={active.id} data={autopay} owner={one(params.owner) === "OFFICE" ? "OFFICE" : "MY"} baseHref={tabHref("autopay")} today={today} actions={{ add: addAutopayAction, remove: deleteAutopayAction }} /> : null}
+            {tab === "autopay" && autopay ? <AutopayTab portalId={active.id} data={autopay} owner={one(params.owner) === "OFFICE" ? "OFFICE" : "MY"} baseHref={tabHref("autopay")} today={today} actions={{ add: addAutopayAction, update: updateAutopayAction, remove: deleteAutopayAction }} /> : null}
             {tab === "emi" ? (
               <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">EMI will be added once its details are decided.</p>
             ) : null}

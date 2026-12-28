@@ -27,7 +27,24 @@ export interface TxFilters {
   all?: boolean;
   /** Newest first (the default) or oldest first. */
   order?: "asc" | "desc";
+  /** By the amount in the Debit or the Credit column, instead of by date. */
+  sort?: AmountSort | null;
 }
+
+/** The column whose amounts the list is sorted by, and the direction ("desc" is high to low). */
+export const AMOUNT_SORTS = ["debit-desc", "debit-asc", "credit-desc", "credit-asc"] as const;
+export type AmountSort = (typeof AMOUNT_SORTS)[number];
+
+export const parseAmountSort = (value: string | null | undefined): AmountSort | null => AMOUNT_SORTS.find((s) => s === value) ?? null;
+
+type AmountColumn = "debit" | "credit";
+
+/** How one of the two columns is sorted, or null when the list is not sorted by it. */
+export const sortOn = (sort: AmountSort | null, column: AmountColumn): "asc" | "desc" | null => (sort?.startsWith(column) ? (sort.endsWith("desc") ? "desc" : "asc") : null);
+
+/** The sort after Apply on one column's box, for the address. A sort on the other column stays unless this column has its own. */
+export const nextSort = (sort: AmountSort | null, column: AmountColumn, direction: "asc" | "desc" | null): AmountSort | "" =>
+  direction ? `${column}-${direction}` : sortOn(sort, column) ? "" : (sort ?? "");
 
 export const TX_KINDS = ["DEBIT", "CREDIT", "TRANSFER"] as const;
 export type TxKind = (typeof TX_KINDS)[number];
@@ -78,6 +95,7 @@ export function parseTxFilters(params: SearchParams, options: { defaultMonth?: s
     types: [...new Set(first(params.types).split(",").filter((t): t is TxKind => (TX_KINDS as readonly string[]).includes(t)))],
     all,
     order: first(params.order) === "asc" ? "asc" : "desc",
+    sort: parseAmountSort(first(params.sort)),
   };
 }
 
@@ -110,6 +128,7 @@ export function filtersToQuery(filters: TxFilters, options: { page?: boolean } =
   if (filters.types?.length) query.set("types", filters.types.join(","));
   if (filters.all) query.set("all", "1");
   if (filters.order === "asc") query.set("order", "asc");
+  if (filters.sort) query.set("sort", filters.sort);
   if (options.page && filters.page > 1) query.set("page", String(filters.page));
   return query.toString();
 }

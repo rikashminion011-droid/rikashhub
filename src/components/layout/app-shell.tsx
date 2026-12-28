@@ -90,7 +90,7 @@ export function AppShell({
         </SheetContent>
       </Sheet>
 
-      <ThemeModeSync mode={general.theme.mode} />
+      <ThemeModeSync theme={general.theme} />
       <AssistantWidget defaultShown={general.assistantDefault} />
       <NavCustomizer open={customizing} onOpenChange={setCustomizing} layout={layout} actions={navActions} onSaved={setLayout} />
 
@@ -109,13 +109,13 @@ export function AppShell({
           <div className="ml-auto flex min-w-0 items-center gap-1">
             <LiveClock format={general} />
             {headerExtra}
-            <ThemeToggle mode={general.theme.mode} />
+            <ThemeToggle theme={general.theme} />
             <UserMenu name={user.name} email={user.email} />
           </div>
         </header>
 
-        {/* Quick Pay (Quick Entry, Transaction History, Add Bulk…) uses the full width: only a hair of space is left at the edges so boxes never touch the screen. */}
-        <main className={cn("w-full flex-1", (pathname.startsWith("/quick-pay") || pathname.startsWith("/bank-statement")) ? "px-1 py-3 lg:py-5" : "mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8", "pb-[calc(var(--footer-h)+1.25rem)] md:pb-5 lg:pb-8")}>{children}</main>
+        {/* Quick Pay (Quick Entry, Transaction History, Add Bulk…) uses the full width: only a hair of space is left at the edges so boxes never touch the screen. Transaction History also ends right under its page bar. */}
+        <main className={cn("w-full flex-1", (pathname.startsWith("/quick-pay") || pathname.startsWith("/bank-statement")) ? "px-1 py-3 lg:py-5" : "mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8", pathname === "/quick-pay/transactions" ? "pb-[calc(var(--footer-h)+0.5rem)] md:pb-2 lg:pb-2" : "pb-[calc(var(--footer-h)+1.25rem)] md:pb-5 lg:pb-8")}>{children}</main>
         <MobileFooterNav pages={general.footerPages} layout={layout} blocked={blocked} />
       </div>
     </div>

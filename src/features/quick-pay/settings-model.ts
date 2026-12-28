@@ -4,6 +4,7 @@ import { foodTrackSchema } from "@/features/food/track";
 import { generalSchema } from "@/features/general/model";
 import { grocerySchema } from "@/features/grocery/model";
 import { LIFE_SCHEMAS } from "@/features/life/settings-registry";
+import { monthsBetween, moveRangeByMonths } from "@/lib/date-range";
 import { DEFAULT_PERCENT_OPTIONS } from "./split";
 
 /**
@@ -211,28 +212,43 @@ export const HDFC_DATE_DEFAULTS = ["cycle", "all", "custom"] as const;
 export type GeneralDateDefault = (typeof GENERAL_DATE_DEFAULTS)[number];
 export type HdfcDateDefault = (typeof HDFC_DATE_DEFAULTS)[number];
 const isoDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Choose a date.");
-/** Custom dates: a From and To chosen in Settings (both empty unless "custom" is chosen). */
+const isoMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose a month.");
+/** What saved custom dates do as months pass: "always" keeps the very same dates; "monthly" moves them on by a month each month. */
+export const DATE_REPEATS = ["always", "monthly"] as const;
+export type DateRepeat = (typeof DATE_REPEATS)[number];
+/**
+ * Custom dates: a From and To chosen in Settings (both empty unless "custom" is chosen), whether they move every month, and the
+ * month they were chosen in ("2026-12"), which the moving is counted from.
+ */
 const pageDates = (general: GeneralDateDefault, hdfc: HdfcDateDefault) =>
   z
     .object({
       general: z.enum(GENERAL_DATE_DEFAULTS).default(general),
       from: isoDate.or(z.literal("")).default(""),
       to: isoDate.or(z.literal("")).default(""),
+      repeat: z.enum(DATE_REPEATS).default("always"),
+      anchor: isoMonth.or(z.literal("")).default(""),
       hdfc: z.enum(HDFC_DATE_DEFAULTS).default(hdfc),
       hfrom: isoDate.or(z.literal("")).default(""),
       hto: isoDate.or(z.literal("")).default(""),
+      hrepeat: z.enum(DATE_REPEATS).default("always"),
+      hanchor: isoMonth.or(z.literal("")).default(""),
     })
     .refine((d) => d.general !== "custom" || (d.from !== "" && d.to !== "" && d.from <= d.to), { message: "Choose a From date on or before the To date.", path: ["from"] })
     .refine((d) => d.hdfc !== "custom" || (d.hfrom !== "" && d.hto !== "" && d.hfrom <= d.hto), { message: "Choose an HDFC From date on or before the To date.", path: ["hfrom"] })
-    .default({ general, from: "", to: "", hdfc, hfrom: "", hto: "" });
+    .default({ general, from: "", to: "", repeat: "always", anchor: "", hdfc, hfrom: "", hto: "", hrepeat: "always", hanchor: "" });
 
-/** The custom From and To a page opens on, when its default is Custom dates. */
-export function customDefault(d: { general: GeneralDateDefault; from: string; to: string }): { from: string; to: string } | undefined {
-  return d.general === "custom" && d.from && d.to ? { from: d.from, to: d.to } : undefined;
+/** Saved custom dates as they are for a month ("2026-12"): the same dates, or moved on when they change every month. */
+export function datesInMonth(from: string, to: string, repeat: DateRepeat, anchor: string, month: string): { from: string; to: string } {
+  return repeat === "monthly" && anchor ? moveRangeByMonths(from, to, monthsBetween(anchor, month)) : { from, to };
 }
-/** The custom HDFC From and To a page opens on, when its HDFC default is Custom dates. */
-export function customHdfcDefault(d: { hdfc: HdfcDateDefault; hfrom: string; hto: string }): { from: string; to: string } | undefined {
-  return d.hdfc === "custom" && d.hfrom && d.hto ? { from: d.hfrom, to: d.hto } : undefined;
+/** The custom From and To a page opens on in this month, when its default is Custom dates. */
+export function customDefault(d: { general: GeneralDateDefault; from: string; to: string; repeat: DateRepeat; anchor: string }, month: string): { from: string; to: string } | undefined {
+  return d.general === "custom" && d.from && d.to ? datesInMonth(d.from, d.to, d.repeat, d.anchor, month) : undefined;
+}
+/** The custom HDFC From and To a page opens on in this month, when its HDFC default is Custom dates. */
+export function customHdfcDefault(d: { hdfc: HdfcDateDefault; hfrom: string; hto: string; hrepeat: DateRepeat; hanchor: string }, month: string): { from: string; to: string } | undefined {
+  return d.hdfc === "custom" && d.hfrom && d.hto ? datesInMonth(d.hfrom, d.hto, d.hrepeat, d.hanchor, month) : undefined;
 }
 export const datesSchema = z.object({
   dashboard: pageDates("month", "cycle"),
@@ -252,16 +268,50 @@ const tick = z.boolean().default(true);
 export const dueTicksSchema = z.object({
   /** The four parts of My Due. */
   myDue: z.object({ food: tick, hdfc: tick, shopping: tick, expenses: tick }).default({ food: true, hdfc: true, shopping: true, expenses: true }),
-  /** The three parts of My Balance (Debt Amount − My monthly bills − My Due). */
+  /** What "Balance on <date>" adds to and takes from the Balance Amount (+ Debt Amount − My Monthly Bills − My Due). */
   balance: z.object({ debt: tick, bills: tick, myDue: tick }).default({ debt: true, bills: true, myDue: true }),
-  /** My monthly bills that are left out, by month and name ("2026-11:electricity"), so a bill stays unticked when the list is saved again. */
+  /** My Monthly Bills that are left out, by month and name ("2026-11:electricity"), so a bill stays unticked when the list is saved again. */
   billsOff: z.array(z.string().max(300)).max(1000).default([]),
   /** Recipients left out of the Debt Amount. */
   debtOff: z.array(uuid).max(500).default([]),
+  /** Single transactions of a recipient left out of the Debt Amount ("<recipient>:<transaction>"). */
+  debtItemsOff: z.array(z.string().max(160)).max(5000).default([]),
+  /** HDFC statement lines and shopping purchases left out of My Due. */
+  hdfcOff: z.array(z.string().max(100)).max(5000).default([]),
+  shoppingOff: z.array(z.string().max(100)).max(5000).default([]),
 });
 export type DueTicks = z.infer<typeof dueTicksSchema>;
 
-export const settingsSchema = z.object({ fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS });
+/**
+ * The dates chosen inside a box of Monthly Due (My Due, My Monthly Bills, Debt Amount). Kept in the account until changed there;
+ * "page" follows the page's own dates. The page's month and HDFC statement date are not kept: they open on the default dates.
+ */
+const boxDates = z
+  .object({ mode: z.enum(["page", "all", "dates"]).default("page"), from: isoDate.or(z.literal("")).default(""), to: isoDate.or(z.literal("")).default("") })
+  .refine((d) => d.mode !== "dates" || (d.from !== "" && d.to !== "" && d.from <= d.to), { message: "Choose a From date on or before the To date.", path: ["from"] });
+const samePage = { mode: "page" as const, from: "", to: "" };
+export const dueBoxesSchema = z.object({ myDue: boxDates.default(samePage), bills: boxDates.default(samePage), debt: boxDates.default(samePage) });
+export type DueBoxDates = z.infer<typeof dueBoxesSchema>;
+
+/** The figures of Monthly Due the phone's home-screen widget shows, in the order of the page. */
+export const dueWidgetSchema = z
+  .object({ myDue: tick, bills: tick, debt: tick, balance: tick, balanceOn: tick })
+  .refine((s) => Object.values(s).some(Boolean), "Tick at least one amount for the widget.");
+export type DueWidgetSettings = z.infer<typeof dueWidgetSchema>;
+
+/** The phone's Sleep widget: the actions that make sense next (as on the Sleep screen), or always the same chosen ones. */
+export const SLEEP_WIDGET_MAX = 6;
+export const sleepWidgetSchema = z
+  .object({
+    buttons: z.enum(["next", "chosen"]).default("next"),
+    actionIds: z.array(z.string().min(1).max(40)).max(SLEEP_WIDGET_MAX, `The widget has room for ${SLEEP_WIDGET_MAX} actions.`).default([]),
+    /** Asks for a second tap, so a touch by accident records nothing. */
+    confirm: tick,
+  })
+  .refine((s) => s.buttons === "next" || s.actionIds.length > 0, "Tick at least one action for the widget.");
+export type SleepWidgetSettings = z.infer<typeof sleepWidgetSchema>;
+
+export const settingsSchema = z.object({ fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, dueBoxes: dueBoxesSchema, dueWidget: dueWidgetSchema, sleepWidget: sleepWidgetSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS });
 
 export type FieldsSettings = z.infer<typeof fieldsSchema>;
 export type SplitSettings = z.infer<typeof splitSchema>;
@@ -272,7 +322,7 @@ export type DebtSettings = z.infer<typeof debtSchema>;
 export type QuickPaySettingsData = z.infer<typeof settingsSchema>;
 export type SettingsSection = keyof QuickPaySettingsData;
 
-export const SECTION_SCHEMAS = { fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS } as const;
+export const SECTION_SCHEMAS = { fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, dueBoxes: dueBoxesSchema, dueWidget: dueWidgetSchema, sleepWidget: sleepWidgetSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS } as const;
 export const SETTINGS_SECTIONS = Object.keys(SECTION_SCHEMAS) as [SettingsSection, ...SettingsSection[]];
 
 export const DEFAULT_SETTINGS: QuickPaySettingsData = {
@@ -313,6 +363,9 @@ export const DEFAULT_SETTINGS: QuickPaySettingsData = {
   },
   dates: datesSchema.parse({}),
   dueTicks: dueTicksSchema.parse({}),
+  dueBoxes: dueBoxesSchema.parse({}),
+  dueWidget: dueWidgetSchema.parse({}),
+  sleepWidget: sleepWidgetSchema.parse({}),
   categories: { order: [], actions: [] },
   grocery: grocerySchema.parse({}),
   general: generalSchema.parse({}),

@@ -53,7 +53,7 @@ export default async function ShoppingPage({ searchParams }: PageProps<"/shoppin
     const active = platforms.find((p) => p.id === one(params.platform)) ?? null;
     // All time (chosen here, or the page's saved default): every purchase, with no date limit.
     defaultAll = options.settings.dates.shopping.general === "all";
-    customRange = customDefault(options.settings.dates.shopping);
+    customRange = customDefault(options.settings.dates.shopping, today.slice(0, 7));
     if (!isDate(rawFrom) && !isDate(rawTo) && (one(params.all) === "1" || (defaultAll && !isMonth(rawMonth)))) range = { from: null, to: null };
     // Custom dates saved as the default, when nothing is chosen here.
     else if (!isDate(rawFrom) && !isDate(rawTo) && !isMonth(rawMonth) && customRange) range = customRange;

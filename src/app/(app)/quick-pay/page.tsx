@@ -19,8 +19,8 @@ import { getFoodPricingAction, getFoodTotalAction,
   getRecentFoodAction, saveFoodEntryAction } from "@/features/food/actions";
 import { EntryModeSwitch } from "@/features/food/components/entry-mode-switch";
 import { SleepShortcuts } from "@/features/sleep/components/sleep-shortcuts";
-import { loadTracking } from "@/features/sleep/server/tracking";
-import { sleepEventAction } from "@/features/sleep/tracking-actions";
+import { RECENT_DAYS, loadTracking } from "@/features/sleep/server/tracking";
+import { deleteSleepEventAction, sleepCheckinAction, sleepEventAction, sleepReloadAction, updateSleepEventAction } from "@/features/sleep/tracking-actions";
 import { QuickEntryForm } from "@/features/quick-pay/components/quick-entry-form";
 import { TransactionsPanel } from "@/features/quick-pay/components/transactions-panel";
 import { istDateOf } from "@/features/quick-pay/datetime";
@@ -36,10 +36,10 @@ export const metadata: Metadata = { title: "Quick Entry" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The Sleep tab's buttons. Read on their own, so the entry form does not wait for them. */
+/** The Sleep tab. Read on their own, so the entry form does not wait for them. */
 async function SleepTab({ userId, settings }: { userId: string; settings: QuickPayOptions["settings"]["sleepTrack"] }) {
-  const data = await loadTracking(getPrisma(), userId, 3).catch(() => ({ events: [], checkins: [] }));
-  return <SleepShortcuts settings={settings} initial={data} record={sleepEventAction} />;
+  const data = await loadTracking(getPrisma(), userId, RECENT_DAYS).catch(() => ({ events: [], checkins: [] }));
+  return <SleepShortcuts settings={settings} initial={data} nowIso={new Date().toISOString()} actions={{ event: sleepEventAction, update: updateSleepEventAction, remove: deleteSleepEventAction, checkin: sleepCheckinAction, reload: sleepReloadAction }} />;
 }
 
 /** Today's transactions and totals. If they cannot be read here, the page asks for them itself. */

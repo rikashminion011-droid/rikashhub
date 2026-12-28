@@ -3,7 +3,7 @@ import { hdfcCycle } from "@/features/credit-portal/model";
 import { portalShares } from "@/features/credit-portal/server/service";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { rangeToInstants } from "@/features/quick-pay/datetime";
-import { shoppingShares } from "@/features/shopping/server/service";
+import { numbering, shoppingShares } from "@/features/shopping/server/service";
 import { toPaise, paiseToDecimalString } from "@/lib/finance";
 import { totals } from "../view";
 import type { DebtHistory, DebtItem, DebtPayment, DebtQuery, DebtRow, DebtSplitItem, DebtSummary } from "../types";
@@ -104,18 +104,7 @@ export async function getDebtHistory(db: PrismaClient, userId: string, partyId: 
   const summary = await getDebtSummary(db, userId, q);
   const row = summary.rows.find((r) => r.partyId === partyId);
   if (!row) throw new ExpenseError("That person no longer exists.", "NOT_FOUND");
-  const when = periodOf(q);
-
-  const [splits, payments, shopping, portal, manualEntries] = await Promise.all([
-    db.transactionSplit.findMany({
-      where: splitWhere(userId, q, partyId),
-      include: { transaction: { select: { id: true, amount: true, occurredAt: true, createdAt: true, description: true, details: true, splitKind: true, account: { select: { name: true } }, category: { select: { name: true } } } } },
-    }),
-    db.splitPayment.findMany({ where: { userId, partyId, deletedAt: null, ...(when ? { paidAt: when } : {}) }, orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }] }),
-    shoppingShares(db, userId, rangeOf(q)),
-    portalShares(db, userId, rangeOf(q), hdfcOf(q)),
-    db.debtEntry.findMany({ where: { userId, partyId, deletedAt: null, ...(when ? { occurredAt: when } : {}) }, include: { category: { select: { name: true } } } }),
-  ]);
+  const { splits, payments, byParty } = await readDebtItems(db, userId, q, partyId);
 
   const items: DebtSplitItem[] = splits
     .map((s) => {
@@ -135,8 +124,34 @@ export async function getDebtHistory(db: PrismaClient, userId: string, partyId: 
 
   const pays: DebtPayment[] = payments.map((p) => ({ id: p.id, amountPaise: paiseOf(p.amount), paidAt: p.paidAt.toISOString(), note: p.note ?? "" }));
 
-  const all: DebtItem[] = [
-    ...splits.map((s): DebtItem => ({
+  return { row, splits: items, payments: pays, items: byParty.get(partyId) ?? [] };
+}
+
+/** Everything recorded for each person in the period, newest first: the same records getDebtSummary adds up. With a partyId, only that person's. */
+async function readDebtItems(db: PrismaClient, userId: string, q: DebtQuery, partyId?: string) {
+  const when = periodOf(q);
+  const party = partyId ? { partyId } : {};
+  const [splits, payments, shopping, portal, manualEntries, { numbers }] = await Promise.all([
+    db.transactionSplit.findMany({
+      where: splitWhere(userId, q, partyId),
+      include: { transaction: { select: { id: true, amount: true, occurredAt: true, createdAt: true, description: true, details: true, splitKind: true, account: { select: { name: true } }, category: { select: { name: true } } } } },
+    }),
+    db.splitPayment.findMany({ where: { userId, ...party, deletedAt: null, ...(when ? { paidAt: when } : {}) }, orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }] }),
+    shoppingShares(db, userId, rangeOf(q)),
+    portalShares(db, userId, rangeOf(q), hdfcOf(q)),
+    db.debtEntry.findMany({ where: { userId, ...party, deletedAt: null, ...(when ? { occurredAt: when } : {}) }, include: { category: { select: { name: true } } } }),
+    numbering(db, userId),
+  ]);
+
+  const byParty = new Map<string, DebtItem[]>();
+  const add = (id: string, item: DebtItem) => {
+    if (partyId && id !== partyId) return;
+    const list = byParty.get(id);
+    if (list) list.push(item);
+    else byParty.set(id, [item]);
+  };
+  for (const s of splits)
+    add(s.partyId, {
       id: `tx:${s.transaction.id}`,
       source: s.transaction.splitKind === "DEBT" ? "DEBT" : "SPLIT",
       occurredAt: (s.transaction.occurredAt ?? s.transaction.createdAt).toISOString(),
@@ -145,18 +160,25 @@ export async function getDebtHistory(db: PrismaClient, userId: string, partyId: 
       related: s.transaction.account?.name ?? "",
       amountPaise: paiseOf(s.amount),
       href: `/quick-pay?entry=${s.transaction.id}`,
-    })),
-    ...shopping
-      .filter((s) => s.partyId === partyId)
-      .map((s, i): DebtItem => ({ id: `shop:${s.purchaseId}:${i}`, source: "SHOPPING", occurredAt: s.occurredAt, reason: s.reason, category: "", related: s.platform, amountPaise: s.amountPaise, href: `/shopping/${s.purchaseId}` })),
-    ...portal
-      .filter((s) => s.partyId === partyId)
-      .map((s): DebtItem => ({ id: `portal:${s.source}:${s.id}`, source: "CREDIT_PORTAL", occurredAt: s.occurredAt, reason: s.reason, category: s.category, related: `${s.portal} · ${s.source === "STATEMENT" ? "Statement" : "Unbilled"}`, amountPaise: s.amountPaise, href: `/credit-cards?portal=${s.portalId}&tab=${s.source === "STATEMENT" ? "statement" : "unbilled"}` })),
-    ...manualEntries.map((m): DebtItem => ({ id: `manual:${m.id}`, source: "MANUAL", occurredAt: m.occurredAt.toISOString(), reason: m.reason, category: m.category?.name ?? "", related: "Added debt", amountPaise: paiseOf(m.amount), href: null })),
-    ...payments.map((p): DebtItem => ({ id: `pay:${p.id}`, source: "PAYMENT", occurredAt: p.paidAt.toISOString(), reason: p.note ?? "Payment", category: "", related: p.transactionId ? "Credited By" : "Paid", amountPaise: paiseOf(p.amount), href: p.transactionId ? `/quick-pay?entry=${p.transactionId}` : null })),
-  ].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+    });
+  // Numbered within its purchase, so an item keeps its id whatever period is shown.
+  const nth = new Map<string, number>();
+  for (const s of shopping) {
+    const key = `${s.partyId}:${s.purchaseId}`;
+    const i = nth.get(key) ?? 0;
+    nth.set(key, i + 1);
+    add(s.partyId, { id: `shop:${s.purchaseId}:${i}`, source: "SHOPPING", occurredAt: s.occurredAt, reason: s.reason, category: "", related: s.platform, purchase: `${s.platform} ${numbers.get(s.purchaseId) ?? ""}`.trim(), amountPaise: s.amountPaise, href: `/shopping/${s.purchaseId}` });
+  }
+  for (const s of portal) add(s.partyId, { id: `portal:${s.source}:${s.id}`, source: "CREDIT_PORTAL", occurredAt: s.occurredAt, reason: s.reason, category: s.category, related: `${s.portal} · ${s.source === "STATEMENT" ? "Statement" : "Unbilled"}`, amountPaise: s.amountPaise, href: `/credit-cards?portal=${s.portalId}&tab=${s.source === "STATEMENT" ? "statement" : "unbilled"}` });
+  for (const m of manualEntries) add(m.partyId, { id: `manual:${m.id}`, source: "MANUAL", occurredAt: m.occurredAt.toISOString(), reason: m.reason, category: m.category?.name ?? "", related: "Added debt", amountPaise: paiseOf(m.amount), href: null });
+  for (const p of payments) add(p.partyId, { id: `pay:${p.id}`, source: "PAYMENT", occurredAt: p.paidAt.toISOString(), reason: p.note ?? "Payment", category: "", related: p.transactionId ? "Credited By" : "Paid", amountPaise: paiseOf(p.amount), href: p.transactionId ? `/quick-pay?entry=${p.transactionId}` : null });
+  for (const list of byParty.values()) list.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  return { splits, payments, byParty };
+}
 
-  return { row, splits: items, payments: pays, items: all };
+/** Everyone's transactions in the period, by person. */
+export async function listDebtItems(db: PrismaClient, userId: string, q: DebtQuery = {}): Promise<Map<string, DebtItem[]>> {
+  return (await readDebtItems(db, userId, q)).byParty;
 }
 
 /** The categories a debt added by hand can have: the expense categories, a sub-category written "Food › Dosa". */

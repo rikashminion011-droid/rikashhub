@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { totals, visibleDebtRows } from "@/features/debt/view";
+import { filterByPayment, totals, visibleDebtRows } from "@/features/debt/view";
 import type { DebtRow, DebtSummary } from "@/features/debt/types";
 
 const row = (partyId: string, total: number, paid: number): DebtRow => ({ partyId, name: partyId, totalSplitPaise: total, splitPercent: 50, paidPaise: paid, remainingPaise: total - paid, splitCount: 1, directPaise: 0, shoppingPaise: 0, portalPaise: 0, manualPaise: 0, totalDebtPaise: total });
@@ -16,5 +16,13 @@ describe("Debt Management view", () => {
   });
   it("shows everyone by default", () => {
     expect(visibleDebtRows(summary, { hiddenPersonIds: [], hideSettled: false })).toEqual(summary);
+  });
+  it("filters by payment: paid ahead counts as settled, and the totals follow the people listed", () => {
+    const mixed = totals([...summary.rows, row("d", 1000, 1500)]);
+    expect(filterByPayment(mixed, "all")).toEqual(mixed);
+    expect(filterByPayment(mixed, "settled").rows.map((r) => r.partyId)).toEqual(["b", "d"]);
+    const pending = filterByPayment(mixed, "pending");
+    expect(pending.rows.map((r) => r.partyId)).toEqual(["a", "c"]);
+    expect(pending).toMatchObject({ totalDebtPaise: 12000, totalPaidPaise: 500, totalRemainingPaise: 11500 });
   });
 });

@@ -247,3 +247,21 @@ describe("savings, milestones and attachments", () => {
     expect(rows[0]!.n).toBe(1);
   });
 });
+
+describe("the DEPT category becomes DEBT", () => {
+  it("renames only the admin's, keeps their id and case, and leaves one alone when DEBT is already there", async () => {
+    await db.exec(`
+      INSERT INTO user_profiles ("userId", "role", "updatedAt") VALUES ('${USER}', 'ADMIN', now()), ('${OTHER_USER}', 'USER', now());
+      INSERT INTO transaction_categories (id, "userId", name, type, keywords, "updatedAt") VALUES
+        ('10000000-0000-4000-8000-000000000001', '${USER}', 'DEPT', 'INCOME', '{}', now()),
+        ('10000000-0000-4000-8000-000000000002', '${USER}', 'Dept', 'EXPENSE', '{}', now()),
+        ('10000000-0000-4000-8000-000000000003', '${USER}', 'DEBT', 'EXPENSE', '{}', now()),
+        ('10000000-0000-4000-8000-000000000004', '${USER}', 'Office Dept', 'EXPENSE', '{}', now()),
+        ('10000000-0000-4000-8000-000000000005', '${USER}', 'DEPTH', 'EXPENSE', '{}', now()),
+        ('10000000-0000-4000-8000-000000000006', '${OTHER_USER}', 'DEPT', 'INCOME', '{}', now());
+    `);
+    await db.exec(await readFile(`${MIGRATIONS_DIR}20261227000200_dept_category_to_debt/migration.sql`, "utf8"));
+    const { rows } = await db.query<{ name: string }>(`SELECT name FROM transaction_categories WHERE id::text LIKE '10000000-%' ORDER BY id`);
+    expect(rows.map((r) => r.name)).toEqual(["DEBT", "Dept", "DEBT", "Office Debt", "DEPTH", "DEPT"]);
+  });
+});

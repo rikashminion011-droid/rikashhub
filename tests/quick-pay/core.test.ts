@@ -265,6 +265,12 @@ describe("Transaction History filters: current month by default and several choi
     const q = new URLSearchParams(filtersToQuery(f));
     expect([q.get("banks"), q.get("types"), q.get("all")]).toEqual([`${ID1},${ID2}`, "CREDIT", "1"]);
   });
+
+  it("keeps the sort by amount in the address, and drops an unknown one", () => {
+    expect(filtersToQuery(parseTxFilters({ sort: "credit-asc" }))).toBe("sort=credit-asc");
+    expect(parseTxFilters({ sort: "bank-desc" }).sort).toBeNull();
+    expect(hasActiveFilters(parseTxFilters({ sort: "debit-desc" }))).toBe(false);
+  });
 });
 
 describe("bulk rows with a split", () => {

@@ -5,13 +5,13 @@ import { useState, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 /** Brand yellow from the design. */
-export const HUB_YELLOW = "#FFC200";
+export const HUB_YELLOW = "#FFCB04";
 
 const inputClass =
-  "h-11 w-full rounded-full border border-neutral-300 bg-white pl-11 pr-4 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-500 focus-visible:border-[#FFC200] focus-visible:ring-4 focus-visible:ring-[#FFC200]/30 aria-invalid:border-red-500 aria-invalid:ring-red-500/20 disabled:opacity-60";
+  "h-12 w-full rounded-full border border-[#D8DAE3] bg-[#D8DAE3] pl-12 pr-5 text-base text-neutral-950 outline-none transition placeholder:text-neutral-600 autofill:shadow-[inset_0_0_0_3rem_#D8DAE3] autofill:[-webkit-text-fill-color:var(--color-neutral-950)] focus-visible:border-[#FFC200] focus-visible:ring-4 focus-visible:ring-[#FFC200]/30 aria-invalid:border-red-500 aria-invalid:ring-red-500/20 disabled:opacity-60";
 
 const iconClass =
-  "pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-neutral-600";
+  "pointer-events-none absolute top-1/2 left-4.5 size-5 -translate-y-1/2 text-[#1F2937]";
 
 /** Pill-shaped input with a leading icon. */
 export function AuthInput({ icon: Icon, className, ...props }: ComponentProps<"input"> & { icon: LucideIcon }) {
@@ -39,9 +39,9 @@ export function AuthPasswordInput({
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? "Hide password" : "Show password"}
         aria-pressed={visible}
-        className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-neutral-600 outline-none transition hover:bg-neutral-100 focus-visible:ring-4 focus-visible:ring-[#FFC200]/30"
+        className="absolute top-1/2 right-2.5 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-[#1F2937] outline-none transition hover:bg-white/50 focus-visible:ring-4 focus-visible:ring-[#FFC200]/30"
       >
-        {visible ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+        {visible ? <Eye className="size-5" /> : <EyeOff className="size-5" />}
       </button>
     </div>
   );
@@ -52,19 +52,19 @@ export function AuthCheckbox({ label, className, ...props }: ComponentProps<"inp
   return (
     <label
       className={cn(
-        "flex cursor-pointer items-center gap-2 text-sm whitespace-nowrap text-neutral-900 select-none",
+        "flex cursor-pointer items-center gap-2.5 text-[0.9375rem] whitespace-nowrap text-neutral-950 select-none",
         className,
       )}
     >
-      <span className="relative inline-flex size-4 shrink-0">
+      <span className="relative inline-flex size-5 shrink-0">
         <input
           type="checkbox"
           {...props}
-          className="peer size-4 cursor-pointer appearance-none rounded-[0.4rem] border-2 border-neutral-500 bg-white outline-none transition checked:border-[#FFC200] checked:bg-[#FFC200] focus-visible:ring-4 focus-visible:ring-[#FFC200]/30"
+          className="peer size-5 cursor-pointer appearance-none rounded-[0.4rem] border-2 border-neutral-500 bg-white outline-none transition checked:border-[#FFCB04] checked:bg-[#FFCB04] focus-visible:ring-4 focus-visible:ring-[#FFC200]/30"
         />
         <Check
           aria-hidden
-          strokeWidth={3}
+          strokeWidth={4}
           className="pointer-events-none absolute inset-0 m-auto size-3 text-neutral-950 opacity-0 peer-checked:opacity-100"
         />
       </span>
@@ -74,7 +74,7 @@ export function AuthCheckbox({ label, className, ...props }: ComponentProps<"inp
 }
 
 const buttonClass =
-  "flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#FFC200] text-base font-bold text-neutral-950 outline-none transition hover:bg-[#f2b800] focus-visible:ring-4 focus-visible:ring-[#FFC200]/40 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 font-[family-name:var(--font-jakarta)]";
+  "flex h-12.5 w-full items-center justify-center gap-2 rounded-full bg-[#FFCB04] text-lg font-bold text-neutral-950 outline-none transition hover:bg-[#f5c000] focus-visible:ring-4 focus-visible:ring-[#FFC200]/40 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60";
 
 /** Full-width yellow pill submit button. */
 export function AuthSubmit({ className, ...props }: ComponentProps<"button">) {

@@ -74,3 +74,15 @@ export function shiftRange(from: string, to: string, dir: -1 | 1): { from: strin
   const length = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86_400_000) + 1;
   return { from: addDays(from, dir * length), to: addDays(to, dir * length) };
 }
+
+/** Whole months from one month ("2026-11") to another; negative when it is earlier. */
+export const monthsBetween = (from: string, to: string) => (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + (Number(to.slice(5, 7)) - Number(from.slice(5, 7)));
+
+/**
+ * A range moved by whole months, keeping its days: 15 Nov to 15 Dec, one month on, is 15 Dec to 15 Jan. A day the month does not
+ * have becomes its last day, and an end on the last day of a month stays on the last day.
+ */
+export function moveRangeByMonths(from: string, to: string, months: number): { from: string; to: string } {
+  const end = addMonthsClamped(to, months);
+  return { from: addMonthsClamped(from, months), to: isLast(to) ? endOfMonth(end) : end };
+}

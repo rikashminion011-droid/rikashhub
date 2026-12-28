@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { parseAmountInput } from "@/lib/finance";
 import { RateLimiter } from "@/lib/security/rate-limit";
-import { addAutopay, deleteAutopay } from "./server/autopay";
+import { addAutopay, deleteAutopay, updateAutopay } from "./server/autopay";
 import {
   addPortal,
   deleteStatementEntry,
@@ -263,16 +263,31 @@ export interface PortalActions {
 
 export async function addAutopayAction(raw: unknown): Promise<CpResult> {
   try {
-    const p = z.object({ portalId: id, owner: z.enum(["MY", "OFFICE"]), date: z.string().max(10), amount: z.string().max(20) }).safeParse(raw);
+    const p = z.object({ portalId: id, owner: z.enum(["MY", "OFFICE"]), date: z.string().max(10), amount: z.string().max(20), reason: z.string().max(200).default("") }).safeParse(raw);
     if (!p.success) return { ok: false, error: "That autopay could not be read." };
     const amountPaise = parseAmountInput(p.data.amount);
     if (amountPaise === null || amountPaise <= 0) return { ok: false, error: "Enter the autopay amount like 1500 or 250.50." };
     const { user, db } = await context();
-    await addAutopay(db, user.id, { portalId: p.data.portalId, owner: p.data.owner, date: p.data.date, amountPaise });
+    await addAutopay(db, user.id, { portalId: p.data.portalId, owner: p.data.owner, date: p.data.date, amountPaise, reason: p.data.reason });
     refresh();
     return { ok: true };
   } catch (error) {
     return failure(error, "add autopay");
+  }
+}
+
+export async function updateAutopayAction(raw: unknown): Promise<CpResult> {
+  try {
+    const p = z.object({ id, date: z.string().max(10), amount: z.string().max(20), reason: z.string().max(200).default("") }).safeParse(raw);
+    if (!p.success) return { ok: false, error: "That autopay could not be read." };
+    const amountPaise = parseAmountInput(p.data.amount);
+    if (amountPaise === null || amountPaise <= 0) return { ok: false, error: "Enter the autopay amount like 1500 or 250.50." };
+    const { user, db } = await context();
+    await updateAutopay(db, user.id, { id: p.data.id, date: p.data.date, amountPaise, reason: p.data.reason });
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return failure(error, "update autopay");
   }
 }
 

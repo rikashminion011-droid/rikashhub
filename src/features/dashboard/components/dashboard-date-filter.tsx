@@ -50,23 +50,25 @@ export function DashboardDateFilter({ period, today, basis, defaultKind }: { per
   const monthName = basis === "statement" ? "Monthly (statement cycle)" : "Monthly";
 
   return (
-    <div ref={ref} className="relative flex flex-wrap items-center gap-1.5" role="search" aria-label="Choose the period">
+    <div ref={ref} className="relative flex items-center gap-1.5 sm:flex-wrap" role="search" aria-label="Choose the period">
       <Button type="button" size="icon" variant="outline" aria-label="Earlier" disabled={!prev} onClick={() => move(prev)}>
         <ChevronLeft />
       </Button>
-      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-9 min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-3 text-sm font-medium hover:bg-muted">
-        <CalendarDays className="size-4 text-muted-foreground" />
-        <span className="text-muted-foreground">{period.kind === "custom" ? "Dates" : period.kind === "all" ? "" : period.kind === "month" ? monthName : DASHBOARD_PERIOD_LABEL[period.kind]}</span>
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-9 min-w-0 items-center gap-2 rounded-lg max-sm:flex-1 max-sm:justify-center border border-input bg-background px-3 text-sm font-medium hover:bg-muted">
+        {pending ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground sm:hidden" aria-hidden /> : null}
+        <CalendarDays className={cn("size-4 shrink-0 text-muted-foreground", pending && "max-sm:hidden")} />
+        {/* A phone has room for the dates alone; which kind of period it is shows in the list. */}
+        <span className="text-muted-foreground max-sm:sr-only">{period.kind === "custom" ? "Dates" : period.kind === "all" ? "" : period.kind === "month" ? monthName : DASHBOARD_PERIOD_LABEL[period.kind]}</span>
         <span className="truncate">{period.label}</span>
-        <ChevronDown className="size-3.5 opacity-60" />
+        <ChevronDown className="size-3.5 shrink-0 opacity-60" />
       </button>
       <Button type="button" size="icon" variant="outline" aria-label="Later" disabled={!next || next.from > today} onClick={() => move(next)}>
         <ChevronRight />
       </Button>
-      {pending ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Updating" /> : null}
+      {pending ? <Loader2 className="size-4 animate-spin text-muted-foreground max-sm:hidden" aria-label="Updating" /> : null}
 
       {open ? (
-        <div role="dialog" aria-label="Period" className="absolute top-full left-0 z-40 mt-1 w-72 space-y-3 rounded-xl border bg-popover p-3 shadow-lg">
+        <div role="dialog" aria-label="Period" className="absolute top-full left-0 z-40 mt-1 w-full space-y-3 sm:w-72 rounded-xl border bg-popover p-3 shadow-lg">
           <div className="grid grid-cols-2 gap-1.5">
             {DASHBOARD_PERIODS.map((k) => (
               <button key={k} type="button" onClick={() => choose(k)} className={cn("h-9 rounded-lg border text-sm", period.kind === k ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>

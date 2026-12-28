@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { validateFoodBulkRow } from "@/features/food/bulk";
-import { billKey, tickedFigures } from "@/features/monthly-due/model";
-import { datesSchema, dueTicksSchema, parseSettings } from "@/features/quick-pay/settings-model";
-import { carryPeriod, hdfcFromParams, periodFromParams } from "@/lib/period-params";
+import { balanceOnTitle, billKey, countedDebt, debtItemKey, latestDueDate, tickedFigures } from "@/features/monthly-due/model";
+import { customDefault, customHdfcDefault, datesSchema, dueTicksSchema, parseSettings } from "@/features/quick-pay/settings-model";
+import { carryPeriod, hdfcFromParams, monthShown, periodFromParams } from "@/lib/period-params";
 
 const today = "2026-12-06";
 
@@ -48,20 +48,53 @@ describe("saved settings", () => {
   });
 });
 
+describe("custom default dates", () => {
+  const of = (d: object) => datesSchema.parse({ monthlyDue: { hdfc: "custom", hfrom: "2026-11-15", hto: "2026-12-15", ...d } }).monthlyDue;
+  it("stay the same always, as dates saved before the question do", () => {
+    expect(customHdfcDefault(of({}), "2027-03")).toEqual({ from: "2026-11-15", to: "2026-12-15" });
+  });
+  it("move with the month when they change every month", () => {
+    const d = of({ hrepeat: "monthly", hanchor: "2026-12" });
+    expect(customHdfcDefault(d, "2026-12")).toEqual({ from: "2026-11-15", to: "2026-12-15" });
+    expect(customHdfcDefault(d, "2027-01")).toEqual({ from: "2026-12-15", to: "2027-01-15" });
+    expect(customHdfcDefault(d, "2026-11")).toEqual({ from: "2026-10-15", to: "2026-11-15" });
+  });
+  it("keep whole months whole", () => {
+    const d = datesSchema.parse({ creditPortal: { general: "custom", from: "2026-11-01", to: "2026-11-30", repeat: "monthly", anchor: "2026-11" } }).creditPortal;
+    expect(customDefault(d, "2026-12")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    expect(customDefault(d, "2027-02")).toEqual({ from: "2027-02-01", to: "2027-02-28" });
+  });
+  it("follow the month the page shows", () => {
+    expect(monthShown(periodFromParams({ month: "2026-10" }, today), today)).toBe("2026-10");
+    expect(monthShown(periodFromParams({ all: "1" }, today), today)).toBe("2026-12");
+    expect(monthShown(periodFromParams({ from: "2026-08-01", to: "2026-08-09" }, today), today)).toBe("2026-12");
+  });
+});
+
+describe("Balance on <date>", () => {
+  const o = { expenses: { rows: [{ month: "2026-12", day: 5, name: "Room Rent" }, { month: "2026-12", day: null, name: "Gym" }] }, bills: { rows: [{ month: "2026-12", day: 31, name: "HDFC" }] } };
+  it("is the day after the latest due date that is counted", () => {
+    expect(latestDueDate(o, dueTicksSchema.parse({}))).toBe("2026-12-31");
+    expect(balanceOnTitle("2026-12-31")).toBe("Balance on 1st January");
+    const t = dueTicksSchema.parse({ billsOff: [billKey({ month: "2026-12", name: "HDFC" })] });
+    expect(balanceOnTitle(latestDueDate(o, t))).toBe("Balance on 6th December");
+    expect(balanceOnTitle(latestDueDate({ expenses: { rows: [] }, bills: { rows: [] } }, t))).toBe("Balance after dues");
+  });
+});
+
 describe("tickedFigures", () => {
   const o = {
     food: { totalPaise: 1000 },
-    hdfc: { totalPaise: 2000 },
-    shopping: { totalPaise: 3000 },
+    hdfc: { items: [{ id: "hdfc:a", amountPaise: 2500 }, { id: "hdfc:b", amountPaise: -500 }] },
+    shopping: { items: [{ id: "shop:a", amountPaise: 3000 }] },
     expenses: { totalPaise: 4000 },
     bills: { rows: [{ month: "2026-12", name: "Rent", amountPaise: 50000 }, { month: "2026-12", name: "Wifi", amountPaise: 700 }] },
-    debt: { people: [{ partyId: "11111111-1111-4111-8111-111111111111", remainingPaise: 80000 }, { partyId: "22222222-2222-4222-8222-222222222222", remainingPaise: 20000 }] },
-    debtAmountPaise: 100000,
+    debt: { people: [{ partyId: "11111111-1111-4111-8111-111111111111", remainingPaise: 80000, items: [{ id: "tx:1", amountPaise: 90000 }, { id: "pay:1", amountPaise: -10000 }] }, { partyId: "22222222-2222-4222-8222-222222222222", remainingPaise: 20000, items: [{ id: "tx:1", amountPaise: 20000 }] }] },
     updateBalance: { totalPaise: 5000 },
   };
   it("counts everything when all is ticked", () => {
     const f = tickedFigures(o, dueTicksSchema.parse({}));
-    expect(f).toEqual({ myDuePaise: 10000, billsPaise: 50700, debtPaise: 100000, myBalancePaise: 100000 - 50700 - 10000, newBalancePaise: 5000 + 100000 - 50700 - 10000 });
+    expect(f).toEqual({ hdfcPaise: 2000, shoppingPaise: 3000, myDuePaise: 10000, billsPaise: 50700, debtPaise: 100000, myBalancePaise: 100000 - 50700 - 10000, newBalancePaise: 5000 + 100000 - 50700 - 10000 });
   });
   it("leaves out unticked bills, recipients and balance terms", () => {
     const t = dueTicksSchema.parse({ billsOff: [billKey({ month: "2026-12", name: " wifi " })], debtOff: ["22222222-2222-4222-8222-222222222222"], balance: { bills: false } });
@@ -69,6 +102,16 @@ describe("tickedFigures", () => {
     expect(f.billsPaise).toBe(50000);
     expect(f.debtPaise).toBe(80000);
     expect(f.myBalancePaise).toBe(80000 - 10000);
+  });
+  it("leaves out single HDFC lines, purchases and transactions", () => {
+    const [first, second] = o.debt.people;
+    const t = dueTicksSchema.parse({ hdfcOff: ["hdfc:a"], shoppingOff: ["shop:a"], debtItemsOff: [debtItemKey(first!.partyId, "tx:1")] });
+    const f = tickedFigures(o, t);
+    expect(f.myDuePaise).toBe(1000 - 500 + 4000);
+    // Only the payment is left of the first person; the second one's share of the same entry still counts.
+    expect(countedDebt(first!, t)).toBe(-10000);
+    expect(countedDebt(second!, t)).toBe(20000);
+    expect(f.debtPaise).toBe(10000);
   });
 });
 

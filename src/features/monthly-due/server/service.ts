@@ -2,25 +2,26 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { hdfcCycle } from "@/features/credit-portal/model";
 import { hdfcStatementShares } from "@/features/credit-portal/server/service";
-import { getDebtSummary } from "@/features/debt/server/service";
+import { getDebtSummary, listDebtItems } from "@/features/debt/server/service";
+import type { DebtItem } from "@/features/debt/types";
 
 import { buildGrid } from "@/features/food/grid";
-import { shoppingShares } from "@/features/shopping/server/service";
+import { listShoppingForRecipient, type RecipientPurchase } from "@/features/shopping/server/service";
 import { listFoodEntriesRange } from "@/features/food/server/service";
 import { getBalances } from "@/features/quick-pay/server/entries";
 import { paiseToDecimalString, toPaise } from "@/lib/finance";
 import { MAX_EXPENSE_ROWS, computeBalances, dayInMonth, inPeriod, monthsOfRange, type DueBox } from "../model";
 
 /**
- * Monthly Due: the month's typed expenses (Room Rent and others), My Due (everything that is yours), the Debt Amount, My
- * Balance, Old Balance and New Balance. Every figure is worked out from the records of the other pages, so it moves when
+ * Monthly Due: the month's typed expenses (Room Rent and others), My Due (everything that is yours), the Debt Amount, the
+ * Balance Amount (every account) and the balance once the dues are settled. Every figure is worked out from the records of the other pages, so it moves when
  * they do. Reads are scoped to `userId`.
  */
 
 const paiseOf = (d: { toString(): string }) => toPaise(d.toString());
 const MAX_PAISE = 99_999_999_99;
 
-/** "My other expenses" (OTHER) and "My monthly bills" (BILL): two lists with the same features. */
+/** "My Monthly Expenses / My Debt" (OTHER) and "My Monthly Bills" (BILL): two lists with the same features. */
 export type ExpenseKind = "OTHER" | "BILL";
 
 export interface ExpenseRow {
@@ -35,15 +36,18 @@ export interface ExpenseRow {
 
 // ───────────────────────── Who is "me" ─────────────────────────
 
+/**
+ * The recipient who is "me": the one named like your profile (your full name, or else its first name). With no such recipient, the
+ * one chosen before the profile name was used, then the one named Rikash.
+ */
 export async function getPersonalPartyId(db: PrismaClient, userId: string): Promise<string | null> {
-  const row = await db.monthlyDueSetting.findUnique({ where: { userId } });
-  if (row?.personalPartyId) {
-    const party = await db.expenseParty.findFirst({ where: { id: row.personalPartyId, userId, deletedAt: null }, select: { id: true } });
-    if (party) return party.id;
-  }
-  // Nobody chosen yet: the recipient named Rikash is "me".
-  const rikash = await db.expenseParty.findFirst({ where: { userId, deletedAt: null, nameKey: "rikash" }, select: { id: true } });
-  return rikash?.id ?? null;
+  const [profile, setting] = await Promise.all([db.userProfile.findUnique({ where: { userId }, select: { fullName: true } }), db.monthlyDueSetting.findUnique({ where: { userId }, select: { personalPartyId: true } })]);
+  const full = (profile?.fullName ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  const names = [...new Set([full, full.split(" ")[0]!, "rikash"])].filter((n) => n !== "" && n !== "personal");
+  const chosen = setting?.personalPartyId ?? null;
+  const people = await db.expenseParty.findMany({ where: { userId, deletedAt: null, OR: [{ nameKey: { in: names } }, ...(chosen ? [{ id: chosen }] : [])] }, select: { id: true, nameKey: true } });
+  const named = (n: string) => people.find((p) => p.nameKey === n)?.id;
+  return (full ? (named(full) ?? named(full.split(" ")[0]!)) : undefined) ?? people.find((p) => p.id === chosen)?.id ?? named("rikash") ?? null;
 }
 
 export async function setPersonalParty(db: PrismaClient, userId: string, partyId: string | null): Promise<void> {
@@ -75,7 +79,7 @@ export async function setDebtRecipients(db: PrismaClient, userId: string, partyI
   await db.monthlyDueSetting.upsert({ where: { userId }, create: { userId, debtPartyIds: ids }, update: { debtPartyIds: ids } });
 }
 
-// ───────────────────────── My other expenses and My monthly bills ─────────────────────────
+// ───────────────────────── My Monthly Expenses and My Monthly Bills ─────────────────────────
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -160,30 +164,44 @@ export interface DueItem {
   href: string | null;
 }
 
+/** One purchase in My Due: its name on the Shopping Records page ("DMart 2"), your part of it, and what was bought. */
+export interface DuePurchase {
+  id: string;
+  name: string;
+  occurredAt: string;
+  reason: string;
+  /** Your part of the whole purchase. */
+  amountPaise: number;
+  items: RecipientPurchase["items"];
+  href: string;
+}
+
+/** One transaction of a recipient. A payment takes away from what they owe, so its amount is minus. */
+export type DueDebtItem = Pick<DebtItem, "id" | "source" | "occurredAt" | "reason" | "related" | "purchase" | "amountPaise" | "href">;
+
 export interface DueOverview {
   personalPartyId: string | null;
-  personalName: string;
   /** Food for the period, with each day. */
   food: { totalPaise: number; days: { date: string; totalPaise: number }[] };
   /** The personal recipient's lines on the HDFC statement (HDFC's 15th to 15th cycle), shared evenly (or as typed by hand) when a line has several people. */
   hdfc: { totalPaise: number; range: { from: string; to: string }; items: DueItem[] };
   /** The personal recipient's part of every shopping purchase. */
-  shopping: { totalPaise: number; items: DueItem[] };
-  /** My other expenses: the rows whose month the period covers. */
+  shopping: { totalPaise: number; items: DuePurchase[] };
+  /** My Monthly Expenses / My Debt: the rows whose month the period covers. */
   expenses: { totalPaise: number; rows: ExpenseRow[] };
-  /** My monthly bills: the rows whose month the period covers. */
+  /** My Monthly Bills: the rows whose month the period covers. */
   bills: { totalPaise: number; rows: ExpenseRow[] };
-  /** Food + HDFC statement + Shopping Records + My other expenses. */
+  /** Food + HDFC statement + Shopping Records + My Monthly Expenses. */
   myDuePaise: number;
   /** The recipients chosen in Debt Management (everyone when none were chosen): the total value, what was paid and what remains. */
-  debt: { totalPaise: number; paidPaise: number; remainingPaise: number; people: { partyId: string; name: string; totalDebtPaise: number; paidPaise: number; remainingPaise: number }[]; chosen: string[] };
+  debt: { totalPaise: number; paidPaise: number; remainingPaise: number; people: { partyId: string; name: string; totalDebtPaise: number; paidPaise: number; remainingPaise: number; items: DueDebtItem[] }[]; chosen: string[] };
   /** What the chosen recipients still owe (their remaining amount). */
   debtAmountPaise: number;
-  /** What the banks and Cash hold, as typed in Update Balance. */
+  /** The Balance Amount: what the banks and Cash hold together, as in Update Balance (the bank button at the top). */
   updateBalance: { rows: BalanceRow[]; totalPaise: number };
-  /** Debt Amount - My monthly bills - My Due. */
+  /** Debt Amount - My Monthly Bills - My Due. */
   myBalancePaise: number;
-  /** The total of Update Balance + My Balance. */
+  /** The Balance Amount once the dues are settled. */
   newBalancePaise: number;
 }
 
@@ -200,24 +218,24 @@ export async function getDueOverview(db: PrismaClient, userId: string, range: { 
   };
   const hdfcRange = hdfcOfBox("myDue");
   const chosen = await getDebtRecipients(db, userId);
+  const debtQuery = { from: debtRange.from, to: debtRange.to, hdfc: hdfcOfBox("debt"), excludePartyIds: personalPartyId ? [personalPartyId] : [] };
 
-  const [foodData, debtSummary, updateBalance, otherRows, billRows, personName, hdfcShares, shopShares] = await Promise.all([
+  const [foodData, debtSummary, updateBalance, otherRows, billRows, hdfcShares, purchases, debtItems] = await Promise.all([
     listFoodEntriesRange(db, userId, mine.from, mine.to),
-    getDebtSummary(db, userId, { from: debtRange.from, to: debtRange.to, hdfc: hdfcOfBox("debt"), excludePartyIds: personalPartyId ? [personalPartyId] : [] }),
+    getDebtSummary(db, userId, debtQuery),
     getUpdateBalances(db, userId),
     listMonthlyItems(db, userId, "OTHER", monthsOfRange(mine.from, mine.to)).then((rows) => rows.filter((r) => inPeriod(r, mine))),
     listMonthlyItems(db, userId, "BILL", monthsOfRange(billsRange.from, billsRange.to)).then((rows) => rows.filter((r) => inPeriod(r, billsRange))),
-    personalPartyId ? db.expenseParty.findFirst({ where: { id: personalPartyId, userId }, select: { name: true } }) : Promise.resolve(null),
     personalPartyId ? hdfcStatementShares(db, userId, personalPartyId, hdfcRange) : Promise.resolve([]),
-    personalPartyId ? shoppingShares(db, userId, { from: mine.from, to: mine.to }) : Promise.resolve([]),
+    personalPartyId ? listShoppingForRecipient(db, userId, personalPartyId, { from: mine.from, to: mine.to }) : Promise.resolve([]),
+    listDebtItems(db, userId, debtQuery),
   ]);
 
-  const days = buildGrid(foodData.rows, "asc").map((d) => ({ date: d.date, totalPaise: d.totalPaise }));
-  const hdfcItems: DueItem[] = hdfcShares.map((s) => ({ id: `hdfc:${s.id}`, occurredAt: s.occurredAt, reason: s.reason, category: s.category, related: `${s.portal} · Statement`, amountPaise: s.amountPaise, href: `/credit-cards?portal=${s.portalId}&tab=statement` }));
-  const shopItems: DueItem[] = shopShares
-    .filter((s) => s.partyId === personalPartyId)
-    .map((s, i) => ({ id: `shop:${s.purchaseId}:${i}`, occurredAt: s.occurredAt, reason: s.reason, category: "", related: s.platform, amountPaise: s.amountPaise, href: `/shopping/${s.purchaseId}` }));
-  const sum = (list: DueItem[]) => list.reduce((t, i) => t + i.amountPaise, 0);
+  const days = buildGrid(foodData.rows, "desc").map((d) => ({ date: d.date, totalPaise: d.totalPaise }));
+  // Newest first, like every list.
+  const hdfcItems: DueItem[] = hdfcShares.map((s) => ({ id: `hdfc:${s.id}`, occurredAt: s.occurredAt, reason: s.reason, category: s.category, related: `${s.portal} · Statement`, amountPaise: s.amountPaise, href: `/credit-cards?portal=${s.portalId}&tab=statement` })).reverse();
+  const shopItems: DuePurchase[] = purchases.map((p) => ({ id: `shop:${p.id}`, name: `${p.platformName} ${p.number}`, occurredAt: p.occurredAt, reason: p.reason, amountPaise: p.paise, items: p.items, href: `/shopping/${p.id}` }));
+  const sum = (list: { amountPaise: number }[]) => list.reduce((t, i) => t + i.amountPaise, 0);
   const expenseTotal = otherRows.reduce((t, r) => t + r.amountPaise, 0);
   const billsTotal = billRows.reduce((t, r) => t + r.amountPaise, 0);
   const myDuePaise = foodData.totalPaise + sum(hdfcItems) + sum(shopItems) + expenseTotal;
@@ -230,7 +248,6 @@ export async function getDueOverview(db: PrismaClient, userId: string, range: { 
 
   return {
     personalPartyId,
-    personalName: personName?.name ?? "",
     food: { totalPaise: foodData.totalPaise, days },
     hdfc: { totalPaise: sum(hdfcItems), range: hdfcRange, items: hdfcItems },
     shopping: { totalPaise: sum(shopItems), items: shopItems },
@@ -241,7 +258,7 @@ export async function getDueOverview(db: PrismaClient, userId: string, range: { 
       totalPaise: debtTotal,
       paidPaise: rows.reduce((t, r) => t + r.paidPaise, 0),
       remainingPaise: rows.reduce((t, r) => t + r.remainingPaise, 0),
-      people: rows.filter((r) => r.totalDebtPaise !== 0 || r.paidPaise !== 0).map((r) => ({ partyId: r.partyId, name: r.name, totalDebtPaise: r.totalDebtPaise, paidPaise: r.paidPaise, remainingPaise: r.remainingPaise })),
+      people: rows.filter((r) => r.totalDebtPaise !== 0 || r.paidPaise !== 0).map((r) => ({ partyId: r.partyId, name: r.name, totalDebtPaise: r.totalDebtPaise, paidPaise: r.paidPaise, remainingPaise: r.remainingPaise, items: (debtItems.get(r.partyId) ?? []).map(({ id, source, occurredAt, reason, related, purchase, amountPaise, href }) => ({ id, source, occurredAt, reason, related, purchase, amountPaise: source === "PAYMENT" ? -amountPaise : amountPaise, href })) })),
       chosen,
     },
     debtAmountPaise: debtRemaining,

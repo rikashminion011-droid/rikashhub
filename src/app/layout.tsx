@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import { Providers } from "@/components/providers";
+import { choiceFromCookies, modeNow } from "@/features/general/model";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -22,8 +23,9 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  // Night mode, chosen with the moon button in the header (remembered in a cookie so the first paint is already dark).
-  const dark = (await cookies()).get("rh-theme")?.value === "dark";
+  // Night mode, chosen with the moon button in the header or by the timer in Settings > General (remembered in cookies so the first paint is already dark).
+  const jar = await cookies();
+  const dark = modeNow(choiceFromCookies(jar.get("rh-theme")?.value, jar.get("rh-theme-timer")?.value), new Date()) === "dark";
   return (
     <html
       lang="en-IN"

@@ -38,7 +38,7 @@ export function LoginForm() {
   return (
     // method="post": if the form is submitted before the page finishes loading, the browser must
     // never fall back to a GET that puts the email and password in the address bar.
-    <form onSubmit={onSubmit} noValidate method="post" className="mt-5 space-y-4 xl:mt-5">
+    <form onSubmit={onSubmit} noValidate method="post" className="mt-6 space-y-4">
       <Suspense fallback={null}>
         <LoginNotice />
       </Suspense>
@@ -73,7 +73,7 @@ export function LoginForm() {
         <AuthCheckbox label="Remember me" {...register("remember")} />
         <Link
           href="/forgot-password"
-          className="text-sm font-semibold whitespace-nowrap text-neutral-950 underline-offset-4 hover:underline sm:text-sm xl:text-sm"
+          className="text-[0.9375rem] font-bold whitespace-nowrap text-neutral-950 underline-offset-4 hover:underline"
         >
           Forgot password?
         </Link>
@@ -90,9 +90,9 @@ export function LoginForm() {
         {pending ? "Logging in…" : "Log In"}
       </AuthSubmit>
 
-      <p className="text-center text-xs text-[#848484]">
+      <p className="pt-1 text-center text-[0.9375rem] text-[#5B6070]">
         New here?{" "}
-        <Link href="/signup" className="font-semibold text-neutral-950 underline-offset-4 hover:underline">
+        <Link href="/signup" className="font-bold text-neutral-950 underline-offset-4 hover:underline">
           Create an account
         </Link>
       </p>

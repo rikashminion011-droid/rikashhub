@@ -20,6 +20,7 @@ import type { resetRecipientColumnsAction, saveRecipientColumnsAction } from "..
 import { COLUMNS, DEFAULT_FILTERS, SOURCE_LABEL, filterItems, filtersToQuery, runningBalances, totalsOf, visibleColumns, whenOf, type ColumnId, type ColumnPrefs, type KindFilter, type RecipientFilters } from "../recipient-view";
 import type { DebtItem } from "../types";
 import { DeleteManualDebt } from "./delete-manual-debt";
+import { GroupedItems, ListViewSwitch, useListView } from "./list-view";
 
 const LABEL = Object.fromEntries(COLUMNS.map((c) => [c.id, c.label])) as Record<ColumnId, string>;
 /** Money columns sit at the right. */
@@ -30,7 +31,8 @@ const ICON = "relative flex size-10 shrink-0 items-center justify-center rounded
  * One recipient's transactions, controlled like Transaction History: how many are showing, a search over everything, Credits and
  * Debits quick filters, a date range and calendar, an order, Refresh, PDF and Excel export (of exactly what is shown, in the
  * columns chosen), the Credit and Debit values with what remains, a column picker (show, hide, reorder, reset: kept for this
- * recipient) and editing of the original transaction. On a phone each line is a card.
+ * recipient) and editing of the original transaction. On a phone each line is a card. The list can be switched to category wise:
+ * the same transactions, grouped by where they were entered, with an amount for each group.
  */
 export function RecipientTransactions({
   partyId,
@@ -53,6 +55,7 @@ export function RecipientTransactions({
   resetColumns: typeof resetRecipientColumnsAction;
 }) {
   const router = useRouter();
+  const [view] = useListView();
   const [filters, setFilters] = useState<RecipientFilters>(DEFAULT_FILTERS);
   const [types, setTypes] = useState<string[]>([]);
   const [cats, setCats] = useState<string[]>([]);
@@ -182,6 +185,7 @@ export function RecipientTransactions({
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2" role="toolbar" aria-label="Transaction actions">
+        <ListViewSwitch className="mr-auto h-10" />
         <button type="button" title="Refresh" aria-label="Refresh" onClick={() => startRefresh(() => router.refresh())} className={ICON}>
           <RefreshCw className={cn("size-5", refreshing && "animate-spin")} aria-hidden />
         </button>
@@ -189,11 +193,13 @@ export function RecipientTransactions({
         <button type="button" title="Order" aria-label={`Order: ${filters.order === "desc" ? "new to old" : "old to new"}`} onClick={() => set({ order: filters.order === "desc" ? "asc" : "desc" })} className={ICON}>
           <ArrowDownUp className="size-5" aria-hidden />
         </button>
-        <ColumnsPicker prefs={prefs} onChange={changeColumns} onReset={async () => {
-          const r = await resetColumns({ partyId });
-          if (r.ok) setPrefs(r.columns);
-          else toast.error(r.error);
-        }} />
+        {view === "date" ? (
+          <ColumnsPicker prefs={prefs} onChange={changeColumns} onReset={async () => {
+            const r = await resetColumns({ partyId });
+            if (r.ok) setPrefs(r.columns);
+            else toast.error(r.error);
+          }} />
+        ) : null}
         <a href={exportHref("pdf")} download title="Export as PDF" aria-label="Export as PDF" className={ICON}>
           <FileText className="size-5" aria-hidden />
         </a>
@@ -223,6 +229,8 @@ export function RecipientTransactions({
 
       {shown.length === 0 ? (
         <p className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">{items.length === 0 ? "Nothing is recorded in this period." : "Nothing matches the search and filters."}</p>
+      ) : view === "category" ? (
+        <GroupedItems items={shown} action={rowMenu} />
       ) : (
         <>
           <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">

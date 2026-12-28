@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChoiceControl } from "@/components/shared/choice-control";
 
-/** Oldest to Newest or Newest to Oldest. The choice lives in the address (order=desc), so a refresh keeps it. */
+/** Newest to Oldest (to begin with) or Oldest to Newest. The choice lives in the address (order=asc), so a refresh keeps it. */
 export function OrderSelect({ value }: { value: "asc" | "desc" }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -15,13 +15,13 @@ export function OrderSelect({ value }: { value: "asc" | "desc" }) {
       <ChoiceControl
         label="Order"
         choices={[
-          { value: "asc", label: "Oldest to Newest" },
           { value: "desc", label: "Newest to Oldest" },
+          { value: "asc", label: "Oldest to Newest" },
         ]}
         value={value}
         onChange={(v) => {
           const next = new URLSearchParams(params.toString());
-          if (v === "desc") next.set("order", "desc");
+          if (v === "asc") next.set("order", "asc");
           else next.delete("order");
           router.replace(`${pathname}?${next.toString()}`, { scroll: false });
         }}

@@ -101,7 +101,7 @@ export function TransactionsToolbar({
   function clearAll() {
     if (timer.current) clearTimeout(timer.current);
     setSearch("");
-    go({ q: "", banks: "", cats: "", people: "", by: "", types: "", all: "", from: "", to: "" });
+    go({ q: "", banks: "", cats: "", people: "", by: "", types: "", all: "", from: "", to: "", sort: "" });
   }
 
   /** Total Credits or Total Debits: a card that is also a quick filter. */
@@ -254,7 +254,7 @@ export function TransactionsToolbar({
                 <DropdownMenuItem onClick={columns.showAll}>Show all</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <button type="button" title="Clear filters" aria-label="Clear filters" disabled={activeFilters === 0} onClick={clearAll} className={cn(TOOL_BUTTON, "disabled:pointer-events-none disabled:opacity-40")}>
+            <button type="button" title="Clear filters" aria-label="Clear filters" disabled={activeFilters === 0 && !params.get("sort")} onClick={clearAll} className={cn(TOOL_BUTTON, "disabled:pointer-events-none disabled:opacity-40")}>
               <FilterX aria-hidden />
             </button>
           </div>

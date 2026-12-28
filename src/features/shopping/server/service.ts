@@ -156,7 +156,7 @@ function toRow(r: Row, platformName: string, number: number): PurchaseRow {
 }
 
 /** Each purchase's place among its platform's purchases, oldest first. An older purchase added later shifts the numbers. */
-async function numbering(db: PrismaClient, userId: string): Promise<{ numbers: Map<string, number>; names: Map<string, string> }> {
+export async function numbering(db: PrismaClient, userId: string): Promise<{ numbers: Map<string, number>; names: Map<string, string> }> {
   const [all, platforms] = await Promise.all([
     db.shoppingPurchase.findMany({ where: { userId, deletedAt: null }, select: { id: true, platformId: true }, orderBy: [{ occurredAt: "asc" }, { createdAt: "asc" }, { id: "asc" }] }),
     db.shoppingPlatform.findMany({ where: { userId }, select: { id: true, name: true } }),
@@ -340,11 +340,12 @@ export interface RecipientPurchase {
   items: { name: string; quantity: number | null; ratePaise: number | null; fullPaise: number; paise: number; sharedWith: number }[];
 }
 
-/** Every purchase with a part for this person, newest first. The parts follow the same rules as shoppingShares. */
-export async function listShoppingForRecipient(db: PrismaClient, userId: string, partyId: string): Promise<RecipientPurchase[]> {
+/** Every purchase with a part for this person (in the period, when one is given), newest first. The parts follow the same rules as shoppingShares. */
+export async function listShoppingForRecipient(db: PrismaClient, userId: string, partyId: string, range: { from: string | null; to: string | null } = { from: null, to: null }): Promise<RecipientPurchase[]> {
+  const bounds = rangeToInstants(range.from, range.to);
   const [purchases, { numbers }] = await Promise.all([
     db.shoppingPurchase.findMany({
-      where: { userId, deletedAt: null, platform: { deletedAt: null }, OR: [{ recipientIds: { has: partyId } }, { items: { some: { recipientIds: { has: partyId } } } }] },
+      where: { userId, deletedAt: null, platform: { deletedAt: null }, ...(bounds.gte || bounds.lt ? { occurredAt: bounds } : {}), OR: [{ recipientIds: { has: partyId } }, { items: { some: { recipientIds: { has: partyId } } } }] },
       select: { ...SELECT, platform: { select: { name: true } }, items: { orderBy: { position: "asc" } } },
       orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
     }),

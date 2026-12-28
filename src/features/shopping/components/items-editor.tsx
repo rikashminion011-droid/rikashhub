@@ -89,9 +89,9 @@ export function ItemsEditor({
   }
 
   return (
-    <div className="space-y-3">
-      {/* Phones: one card per row. */}
-      <ol className="space-y-2 md:hidden">
+    <div className="@container space-y-3">
+      {/* No room for the table (a phone, or a narrow window beside the receipt): one card per row. */}
+      <ol className="space-y-2 @2xl:hidden">
         {lines.map((l, i) => {
           const total = rowTotal(l);
           const running = runs[i] ?? 0;
@@ -117,8 +117,8 @@ export function ItemsEditor({
           );
         })}
       </ol>
-      <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
-        <table className="w-full min-w-[40rem] text-sm">
+      <div className="hidden overflow-hidden rounded-xl border bg-card @2xl:block">
+        <table className="w-full text-sm">
           <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
             <tr>
               <th scope="col" className="px-2 py-2.5 text-left font-medium">Items</th>

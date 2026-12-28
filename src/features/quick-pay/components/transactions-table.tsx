@@ -27,6 +27,7 @@ import { MAX_REASON_LENGTH } from "../validation";
 import { rowTone } from "../row-tone";
 import { DateRangePicker } from "@/components/shared/date-picker";
 import { sharedCategories } from "../availability";
+import { nextSort, parseAmountSort, sortOn } from "../filters";
 import { ColumnFilter, ColumnSearch } from "./column-filter";
 import { useHiddenColumns, type TxColumn } from "./column-visibility";
 import { EditEntryDialog } from "./edit-entry-dialog";
@@ -111,7 +112,7 @@ export function TransactionsTable({
     const measure = () => {
       const pager = document.getElementById("tx-pager");
       // The page bar, the gap above it and the space under the page.
-      const below = (pager?.offsetHeight ?? 0) + 40;
+      const below = (pager?.offsetHeight ?? 0) + 16;
       const top = el.getBoundingClientRect().top + window.scrollY;
       setFit(Math.max(320, Math.floor(window.innerHeight - top - below)));
     };
@@ -209,6 +210,9 @@ export function TransactionsTable({
     return null;
   }
 
+  // Sorted by the amounts of the Debit or the Credit column, one of them at a time; without it the list goes by date.
+  const amountSort = parseAmountSort(params.get("sort"));
+
   if (view.length === 0) {
     return (
       <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-14 text-center">
@@ -267,7 +271,7 @@ export function TransactionsTable({
                 <span className="inline-flex items-center gap-1.5">
                   <CalendarDays className={TH_ICON} aria-hidden />
                   Date &amp; Time
-                  <button type="button" onClick={() => go({ order: descending ? "asc" : "" })} title={descending ? "Newest first: press for oldest first" : "Oldest first: press for newest first"} aria-label={`Order: ${descending ? "new to old" : "old to new"}`} className="rounded p-0.5 text-muted-foreground outline-none hover:bg-background/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+                  <button type="button" onClick={() => go(amountSort ? { sort: "" } : { order: descending ? "asc" : "" })} title={amountSort ? "Sorted by amount: press to sort by date" : descending ? "Newest first: press for oldest first" : "Oldest first: press for newest first"} aria-label={amountSort ? "Sort by date" : `Order: ${descending ? "new to old" : "old to new"}`} className={cn("rounded p-0.5 text-muted-foreground outline-none hover:bg-background/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50", amountSort && "opacity-40")}>
                     {descending ? <ArrowDown className="size-3.5" aria-hidden /> : <ArrowUp className="size-3.5" aria-hidden />}
                   </button>
                   <DateRangePicker iconOnly from={rawFrom} to={rawTo} max={today} ariaLabel="Filter dates" className="size-6 rounded border-0 bg-transparent [&_svg]:size-3.5" onChange={(r) => go({ from: r.from, to: r.to, month: "", all: "" })} />
@@ -276,8 +280,8 @@ export function TransactionsTable({
               {show("reason") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><AlignLeft className={TH_ICON} aria-hidden />{labels.reason} <ColumnSearch label={labels.reason} value={params.get("q") ?? ""} onApply={(text) => go({ q: text })} /></span></th> : null}
               {show("category") ? <th scope="col" className={cn(TH, "w-44")}><span className="inline-flex items-center gap-1.5"><LayoutGrid className={TH_ICON} aria-hidden />{labels.category} <ColumnFilter label={labels.category} options={categoryFilter} selected={listOf(params.get("cats"))} onApply={(v) => go({ cats: v.join(",") })} /></span></th> : null}
               {show("through") ? <th scope="col" className={TH}><span className="inline-flex items-center gap-1.5"><Landmark className={TH_ICON} aria-hidden />Through <ColumnFilter label="Through" options={bankFilter} selected={listOf(params.get("banks"))} onApply={(v) => go({ banks: v.join(",") })} /></span></th> : null}
-              {show("debit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowDown className={cn(TH_ICON, "text-red-500")} aria-hidden />Debit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th> : null}
-              {show("credit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowUp className={cn(TH_ICON, "text-green-600 dark:text-green-400")} aria-hidden />Credit <ColumnFilter label="Type" options={kindFilter} selected={kinds} searchable={false} onApply={(v) => go({ types: v.join(",") })} /></span></th> : null}
+              {show("debit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowDown className={cn(TH_ICON, "text-red-500")} aria-hidden />Debit <ColumnFilter label="Type" sort={{ label: "Debit", value: sortOn(amountSort, "debit") }} options={kindFilter} selected={kinds} searchable={false} onApply={(v, s) => go({ types: v.join(","), sort: nextSort(amountSort, "debit", s) })} /></span></th> : null}
+              {show("credit") ? <th scope="col" className={cn(TH, "text-right")}><span className="inline-flex items-center justify-end gap-1.5"><CircleArrowUp className={cn(TH_ICON, "text-green-600 dark:text-green-400")} aria-hidden />Credit <ColumnFilter label="Type" sort={{ label: "Credit", value: sortOn(amountSort, "credit") }} options={kindFilter} selected={kinds} searchable={false} onApply={(v, s) => go({ types: v.join(","), sort: nextSort(amountSort, "credit", s) })} /></span></th> : null}
               {show("balances") ? (
                 <th scope="col" className={cn(TH, "text-right")}>
                   <span className="inline-flex items-center justify-end gap-1.5"><Wallet className={TH_ICON} aria-hidden />Balances</span>

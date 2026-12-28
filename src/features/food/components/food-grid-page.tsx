@@ -43,7 +43,7 @@ export async function FoodGridPage({ title, description, params, switcher }: { t
     to = b.to;
   }
   if (from > to) [from, to] = [to, from];
-  const order = one(params.order) === "desc" ? "desc" : "asc";
+  const order = one(params.order) === "asc" ? "asc" : "desc";
 
   let data: FoodEntriesData;
   let track: FoodTrackSettings;

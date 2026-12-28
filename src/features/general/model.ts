@@ -16,6 +16,10 @@ export type TimeFormat = (typeof TIME_FORMATS)[number];
 export const THEME_MODES = ["light", "dark"] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
 
+/** Night and day mode by the clock (India time): night runs from `nightFrom` to `dayFrom`, day from `dayFrom` to `nightFrom`. */
+export const DEFAULT_THEME_TIMER = { on: false, nightFrom: "19:00", dayFrom: "06:00" };
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time.");
+
 export const DEFAULT_PRIMARY = "#7c3aed";
 export const DEFAULT_SURFACE = "#ffffff";
 
@@ -37,8 +41,18 @@ export const generalSchema = z.object({
       /** Takes the place of white: the page, cards and pop-ups (light mode only). */
       surface: hex.default(DEFAULT_SURFACE),
       mode: z.enum(THEME_MODES).default("light"),
+      /** When `mode` was last picked with the moon button (milliseconds). With the timer on, that pick holds until the next switch. */
+      modeAt: z.number().int().min(0).default(0),
+      timer: z
+        .object({
+          on: z.boolean().default(DEFAULT_THEME_TIMER.on),
+          nightFrom: clockTime.default(DEFAULT_THEME_TIMER.nightFrom),
+          dayFrom: clockTime.default(DEFAULT_THEME_TIMER.dayFrom),
+        })
+        .refine((t) => !t.on || t.nightFrom !== t.dayFrom, "Night mode and day mode cannot start at the same time.")
+        .default(DEFAULT_THEME_TIMER),
     })
-    .default({ primary: DEFAULT_PRIMARY, surface: DEFAULT_SURFACE, mode: "light" }),
+    .default({ primary: DEFAULT_PRIMARY, surface: DEFAULT_SURFACE, mode: "light", modeAt: 0, timer: DEFAULT_THEME_TIMER }),
   dateFormat: z.enum(DATE_FORMATS).default("EEE, d MMM yyyy"),
   timeFormat: z.enum(TIME_FORMATS).default("12"),
   showSeconds: z.boolean().default(true),
@@ -50,6 +64,42 @@ export const generalSchema = z.object({
   logo: logo.default(""),
 });
 export type GeneralSettings = z.infer<typeof generalSchema>;
+
+// ───────────────────────── Night and day mode by the clock ─────────────────────────
+
+/** What decides light or night mode. */
+export type ThemeChoice = Pick<GeneralSettings["theme"], "mode" | "modeAt" | "timer">;
+
+const DAY_MS = 86_400_000;
+const clockMs = (time: string) => (Number(time.slice(0, 2)) * 60 + Number(time.slice(3))) * 60_000;
+/** How long ago the clock in India last showed this time (0 when it shows it now). */
+const sinceClock = (time: string, at: number) => (((at + 330 * 60_000 - clockMs(time)) % DAY_MS) + DAY_MS) % DAY_MS;
+
+/** The mode the app is in at this moment. A pick with the moon button wins until the timer's next switch. */
+export function modeNow({ mode, modeAt, timer }: ThemeChoice, at: Date): ThemeMode {
+  if (!timer.on) return mode;
+  const now = at.getTime();
+  const night = sinceClock(timer.nightFrom, now);
+  const day = sinceClock(timer.dayFrom, now);
+  if (modeAt >= now - Math.min(night, day)) return mode;
+  return night < day ? "dark" : "light";
+}
+
+/** The timer as kept in a cookie, so the first paint is already in the right mode. Empty when the timer is off. */
+export const timerCookieValue = ({ modeAt, timer }: ThemeChoice) => (timer.on ? `${timer.nightFrom}_${timer.dayFrom}_${modeAt}` : "");
+
+/** What the two cookies say. Anything unreadable counts as light mode, or no timer. */
+export function choiceFromCookies(mode: string | undefined, timer: string | undefined): ThemeChoice {
+  const parts = /^((?:[01]\d|2[0-3]):[0-5]\d)_((?:[01]\d|2[0-3]):[0-5]\d)_(\d{1,15})$/.exec(timer ?? "");
+  return {
+    mode: mode === "dark" ? "dark" : "light",
+    modeAt: parts ? Number(parts[3]) : 0,
+    timer: parts ? { on: true, nightFrom: parts[1]!, dayFrom: parts[2]! } : DEFAULT_THEME_TIMER,
+  };
+}
+
+/** A time of day such as "19:00", written the chosen way ("07:00 PM"). */
+export const formatClock = (time: string, format: TimeFormat) => formatTimeWith(new Date(clockMs(time) - 330 * 60_000), format, false);
 
 // ───────────────────────── Dates and times ─────────────────────────
 
@@ -211,7 +261,7 @@ export const hasDarkSurface = (theme: Pick<GeneralSettings["theme"], "surface" |
  * The CSS that recolours the app from the two chosen colours, so the whole app (and the violet shades used here and there)
  * follows. With the built-in colours nothing is written, so the app looks exactly as designed.
  */
-export function themeCss(theme: GeneralSettings["theme"]): string {
+export function themeCss(theme: Pick<GeneralSettings["theme"], "primary" | "surface" | "mode">): string {
   const chosen = theme.primary.toLowerCase();
   if (chosen === DEFAULT_PRIMARY && theme.surface.toLowerCase() === DEFAULT_SURFACE) return "";
   const c = themeColors(theme);

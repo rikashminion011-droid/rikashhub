@@ -1,11 +1,11 @@
 "use client";
 
 import { SearchSelect } from "@/components/shared/search-select";
-import { ArrowDown, ArrowUp, ImagePlus, Loader2, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Loader2, Moon, Plus, RotateCcw, Sun, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { applyThemeMode, useNow } from "@/components/layout/header-tools";
+import { applyTheme, currentTheme, useNow } from "@/components/layout/header-tools";
 import { Logo } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +16,7 @@ import type { SettingsFormActions } from "@/features/quick-pay/components/settin
 import type { QuickPaySettingsData } from "@/features/quick-pay/settings-model";
 import { cn } from "@/lib/utils";
 import type { saveProfileAction } from "../actions";
-import { DATE_FORMATS, DATE_FORMAT_LABEL, DEFAULT_PRIMARY, DEFAULT_SURFACE, MAX_LOGO_LENGTH, formatDateWith, formatTimeWith, type GeneralSettings, themeColors } from "../model";
+import { DATE_FORMATS, DATE_FORMAT_LABEL, DEFAULT_PRIMARY, DEFAULT_SURFACE, MAX_LOGO_LENGTH, formatClock, formatDateWith, formatTimeWith, modeNow, type GeneralSettings, themeColors } from "../model";
 import type { ProfileData } from "../server";
 
 export interface GeneralPage {
@@ -69,14 +69,19 @@ export function GeneralSettingsSection({
   async function save() {
     setSaving(true);
     setError(null);
-    const result = await actions.save({ section: "general", value: draft, scope: "quick-entry" });
+    // Unless the mode or the timer was changed here, the moon button's last pick stays: it may be newer than this form.
+    const { mode, timer } = draft.theme;
+    const modeChanged = mode !== settings.theme.mode || JSON.stringify(timer) !== JSON.stringify(settings.theme.timer);
+    const live = currentTheme();
+    const theme = { ...draft.theme, ...(modeChanged ? { modeAt: 0 } : { mode: live.mode, modeAt: live.modeAt }) };
+    const result = await actions.save({ section: "general", value: { ...draft, theme }, scope: "quick-entry" });
     setSaving(false);
     if (!result.ok) return setError(result.error);
     const saved = result.settings.general;
     setDraft(saved);
     onSaved(result.settings);
     // This device follows straight away: the mode, the Assistant (when its default changed) and the colours (a fresh render).
-    applyThemeMode(saved.theme.mode);
+    applyTheme(saved.theme);
     if (saved.assistantDefault !== settings.assistantDefault) useAssistantPlace.getState().setShown(saved.assistantDefault);
     router.refresh();
     toast.success("General settings saved.");
@@ -89,7 +94,7 @@ export function GeneralSettingsSection({
     if (!result.ok) return setError(result.error);
     setDraft(result.settings.general);
     onSaved(result.settings);
-    applyThemeMode(result.settings.general.theme.mode);
+    applyTheme(result.settings.general.theme);
     router.refresh();
     toast.success("General settings are back to the defaults.");
   }
@@ -117,7 +122,7 @@ export function GeneralSettingsSection({
         </CardContent>
       </Card>
 
-      <ThemeCard theme={draft.theme} onChange={(theme) => setDraft({ ...draft, theme })} />
+      <ThemeCard theme={draft.theme} timeFormat={draft.timeFormat} onChange={(theme) => setDraft({ ...draft, theme })} />
 
       <Card>
         <CardHeader>
@@ -261,14 +266,14 @@ function ProfileCard({ initial, saveProfile }: { initial: ProfileData; saveProfi
   );
 }
 
-function ThemeCard({ theme, onChange }: { theme: GeneralSettings["theme"]; onChange: (t: GeneralSettings["theme"]) => void }) {
+function ThemeCard({ theme, timeFormat, onChange }: { theme: GeneralSettings["theme"]; timeFormat: GeneralSettings["timeFormat"]; onChange: (t: GeneralSettings["theme"]) => void }) {
   // The same colours the app itself will use, so the preview is what you get.
   const look = themeColors(theme);
   return (
     <Card>
       <CardHeader>
         <CardTitle>Colour theme</CardTitle>
-        <CardDescription>Two colours: one in place of violet (buttons, highlights, the selected menu item) and one in place of white (the page and cards). The whole app follows, on the computer and on the phone. Night mode can also be switched with the moon button in the header.</CardDescription>
+        <CardDescription>Two colours: one in place of violet (buttons, highlights, the selected menu item) and one in place of white (the page and cards). The whole app follows, on the computer and on the phone. Night mode can also be switched with the moon button in the header, or by itself at the times you choose.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-2" aria-label="Ready-made colours">
@@ -291,19 +296,24 @@ function ThemeCard({ theme, onChange }: { theme: GeneralSettings["theme"]; onCha
         </div>
         <div className={row}>
           Mode
-          <div role="radiogroup" aria-label="Light or night mode" className="flex w-fit gap-1 rounded-xl bg-muted p-1">
+          <div role="radiogroup" aria-label="Light mode, night mode or by timer" className="flex w-fit gap-1 rounded-xl bg-muted p-1">
             {(
               [
                 ["light", "Light"],
                 ["dark", "Night"],
+                ["timer", "Timer"],
               ] as const
-            ).map(([value, label]) => (
-              <button key={value} type="button" role="radio" aria-checked={theme.mode === value} onClick={() => onChange({ ...theme, mode: value })} className={cn("h-9 rounded-lg px-4 text-sm font-semibold", theme.mode === value ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background")}>
-                {label}
-              </button>
-            ))}
+            ).map(([value, label]) => {
+              const on = value === (theme.timer.on ? "timer" : theme.mode);
+              return (
+                <button key={value} type="button" role="radio" aria-checked={on} onClick={() => onChange(value === "timer" ? { ...theme, timer: { ...theme.timer, on: true } } : { ...theme, mode: value, timer: { ...theme.timer, on: false } })} className={cn("h-9 rounded-lg px-4 text-sm font-semibold", on ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background")}>
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
+        {theme.timer.on ? <ThemeTimer timer={theme.timer} timeFormat={timeFormat} onChange={(timer) => onChange({ ...theme, timer })} /> : null}
         {/* A small preview drawn with the chosen colours */}
         <div className="overflow-hidden rounded-xl border" style={{ background: theme.surface }} aria-label="Preview">
           <div className="flex items-center gap-2 px-3 py-2" style={{ background: look.header }}>
@@ -326,6 +336,46 @@ function ThemeCard({ theme, onChange }: { theme: GeneralSettings["theme"]; onCha
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** From what time to what time night mode and day mode run. Each ends when the other starts, so changing one end moves the other. */
+function ThemeTimer({ timer, timeFormat, onChange }: { timer: GeneralSettings["theme"]["timer"]; timeFormat: GeneralSettings["timeFormat"]; onChange: (t: GeneralSettings["theme"]["timer"]) => void }) {
+  const now = useNow();
+  const same = timer.nightFrom === timer.dayFrom;
+  const mode = now && !same ? modeNow({ mode: "light", modeAt: 0, timer }, now) : null;
+  const rows = [
+    { name: "Night mode", icon: Moon, from: "nightFrom", to: "dayFrom" },
+    { name: "Day mode", icon: Sun, from: "dayFrom", to: "nightFrom" },
+  ] as const;
+  const box = (label: string, key: "nightFrom" | "dayFrom") => (
+    <Input type="time" aria-label={label} value={timer[key]} onChange={(e) => e.target.value && onChange({ ...timer, [key]: e.target.value.slice(0, 5) })} className="h-10 w-full min-w-0 text-base sm:w-34 sm:text-sm" />
+  );
+  return (
+    <div className="space-y-4 rounded-xl border p-3 sm:p-4">
+      {rows.map(({ name, icon: Icon, from, to }) => (
+        <div key={name} className="flex flex-col gap-1.5 text-sm font-medium sm:flex-row sm:items-center sm:justify-between">
+          <span className="flex items-center gap-2">
+            <Icon className="size-4 text-muted-foreground" aria-hidden /> {name}
+          </span>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:flex">
+            {box(`${name} from`, from)}
+            <span className="text-muted-foreground">to</span>
+            {box(`${name} to`, to)}
+          </div>
+        </div>
+      ))}
+      {same ? (
+        <p role="alert" className="text-sm text-destructive">
+          Night mode and day mode cannot start at the same time.
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {mode ? `By this timer it is ${mode === "dark" ? "night" : "day"} mode now, until ${formatClock(mode === "dark" ? timer.dayFrom : timer.nightFrom, timeFormat)}. ` : ""}
+          The two always meet, so changing one also moves the other. The moon button still works: it changes the mode until the next switch. Times are India time.
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -38,7 +38,6 @@ const ORDER: readonly { id: Panel; label: string; icon: ReactNode }[] = [
   { id: "transactions", label: "Transactions", icon: <Receipt className="size-4 max-sm:size-3.5" aria-hidden /> },
   { id: "payment", label: "Payment Entry", icon: <Wallet className="size-4 max-sm:size-3.5" aria-hidden /> },
   { id: "food", label: "Food Entry", icon: <Soup className="size-4 max-sm:size-3.5" aria-hidden /> },
-  // The Sleep Tracker widget is for phones; a wide screen has the Sleep Tracker page.
   { id: "sleep", label: "Sleep", icon: <Moon className="size-4 max-sm:size-3.5" aria-hidden /> },
 ];
 
@@ -65,7 +64,7 @@ export function EntryModeSwitch({
   transactionActions?: QuickPayActions & QuickAddActions;
   transactions: ReactNode;
   payment: ReactNode;
-  /** The Sleep Tracker widget, shown beside Food Entry on a phone only. */
+  /** The Sleep screen: the last tab, or below Food Entry on a very wide screen. */
   sleep: ReactNode;
   foodActions: FoodActions;
   /** The switch beside Notes in Food Entry (Customize, Switch). */
@@ -197,7 +196,7 @@ export function EntryModeSwitch({
   if (wide) {
     return (
       <PeriodContext.Provider value={{ period, today, onPeriod: setPeriod, todayList }}>
-        <div className="mx-auto grid w-full max-w-[112rem] grid-cols-[minmax(0,1fr)_minmax(0,38rem)_minmax(0,1fr)] items-start gap-x-12">
+        <div className="mx-auto grid w-full max-w-[112rem] grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)] items-start gap-x-5 min-[1800px]:grid-cols-[minmax(0,1fr)_minmax(0,38rem)_minmax(0,1fr)] min-[1800px]:gap-x-12">
           <aside aria-label="Transactions" className="min-w-0 space-y-3">
             <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
               <Receipt className="size-4" aria-hidden /> Transactions
@@ -214,6 +213,10 @@ export function EntryModeSwitch({
             </h2>
             <PeriodHeader period={period} onPeriod={setPeriod} today={today} food getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
             <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} transactionActions={transactionActions} />
+            <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
+              <Moon className="size-4" aria-hidden /> Sleep
+            </h2>
+            {sleep}
           </aside>
         </div>
       </PeriodContext.Provider>
@@ -231,7 +234,7 @@ export function EntryModeSwitch({
         className="flex w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1 max-sm:rounded-lg max-sm:p-0.5 [scrollbar-width:none] before:w-[20%] before:shrink-0 after:w-[20%] after:shrink-0 sm:w-fit sm:overflow-visible sm:before:hidden sm:after:hidden [&::-webkit-scrollbar]:hidden"
       >
         {ORDER.map((p) => (
-          <Fragment key={p.id}>{p.id === "sleep" ? <span className="contents lg:hidden">{tab(active === p.id, () => show(p.id), p.label, p.icon, p.id)}</span> : tab(active === p.id, () => show(p.id), p.label, p.icon, p.id)}</Fragment>
+          <Fragment key={p.id}>{tab(active === p.id, () => show(p.id), p.label, p.icon, p.id)}</Fragment>
         ))}
       </div>
 
@@ -256,7 +259,7 @@ export function EntryModeSwitch({
               aria-label={p.label}
               inert={!desktop && active !== p.id}
               data-active={active === p.id}
-              className={cn("w-full shrink-0 lg:max-w-3xl lg:data-[active=false]:hidden", p.id === "sleep" && "lg:hidden")}
+              className="w-full shrink-0 lg:max-w-3xl lg:data-[active=false]:hidden"
             >
               {pages[p.id]}
             </section>

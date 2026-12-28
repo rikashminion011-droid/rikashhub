@@ -12,7 +12,7 @@ import { SettingCheck } from "@/features/life/components/label-list-editor";
 import { newLabelId } from "@/features/life/labels";
 import { SaveBar, SectionCard, useSection, type SettingsFormActions } from "@/features/quick-pay/components/settings-sections";
 import type { QuickPaySettingsData } from "@/features/quick-pay/settings-model";
-import { ACTION_KINDS, ACTION_KIND_LABEL, INTERACTIONS, INTERACTION_LABEL, type SleepTrackSettings } from "../tracking";
+import { ACTION_KINDS, ACTION_KIND_LABEL, INTERACTIONS, INTERACTION_LABEL, MOTIONS, MOTION_LABEL, type SleepTrackSettings } from "../tracking";
 
 const selectClass = "h-8 rounded-lg border border-input bg-background px-1.5 text-sm";
 
@@ -62,6 +62,10 @@ export function SleepSettingsSection({ settings, actions, onSaved }: { settings:
           <span className="block font-semibold">Record an action with</span>
           <ChoiceControl label="Record an action with" value={draft.interaction} onChange={(interaction) => setDraft({ ...draft, interaction })} choices={INTERACTIONS.map((i) => ({ value: i, label: INTERACTION_LABEL[i] }))} />
         </div>
+        <div className="space-y-1 text-sm">
+          <span className="block font-semibold">Movement on the Sleep screen</span>
+          <ChoiceControl label="Movement on the Sleep screen" value={draft.motion} onChange={(motion) => setDraft({ ...draft, motion })} choices={MOTIONS.map((m) => ({ value: m, label: MOTION_LABEL[m] }))} />
+        </div>
         <label className="space-y-1 text-sm">
           <span className="block font-semibold">Sleep target (hours)</span>
           <Input inputMode="decimal" value={String(draft.targetHours)} onChange={(e) => setDraft({ ...draft, targetHours: Math.min(14, Math.max(3, Number(e.target.value) || 8)) })} className="w-24" />
@@ -71,6 +75,9 @@ export function SleepSettingsSection({ settings, actions, onSaved }: { settings:
           <Input inputMode="decimal" value={String(draft.closeAfterHours)} onChange={(e) => setDraft({ ...draft, closeAfterHours: Math.min(12, Math.max(1, Number(e.target.value) || 4)) })} className="w-24" />
         </label>
       </div>
+      <SettingCheck checked={draft.haptics} onChange={(haptics) => setDraft({ ...draft, haptics })}>
+        Vibrate a little while sliding (on phones that can)
+      </SettingCheck>
       <SettingCheck checked={draft.checkin} onChange={(checkin) => setDraft({ ...draft, checkin })}>
         Ask for a morning check-in (quality, energy, mood)
       </SettingCheck>

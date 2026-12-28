@@ -24,15 +24,15 @@ interface Line {
 const show = (paise: number) => (paise === 0 ? "" : (paise / 100).toFixed(2).replace(/\.00$/, ""));
 
 /**
- * "My other expenses" or "My monthly bills": a list of named amounts, each with the month it belongs to and, if you like, an exact
- * date in it. A new row starts on the month being viewed; press it to pick a day or another month. Only the rows whose month the date filter covers are shown, and they are the
+ * "My Monthly Expenses / My Debt" or "My Monthly Bills": a list of named amounts, each with the month it belongs to and, if you like, an exact
+ * date in it (its due date). It opens inside its row on the page, and closes again once saved. A new row starts on the month being viewed; press it to pick a day or another month. Only the rows whose month the date filter covers are shown, and they are the
  * ones that count. Nothing changes until Save.
  */
-export function MonthlyItemsEditor({ kind, title, rows, scope, defaultMonth, saveItems }: { kind: ExpenseKind; title: string; rows: ExpenseRow[]; scope: string[]; defaultMonth: string; saveItems: DueActions["saveItems"] }) {
+export function MonthlyItemsEditor({ kind, title, rows, scope, defaultMonth, saveItems, onClose }: { kind: ExpenseKind; title: string; rows: ExpenseRow[]; scope: string[]; defaultMonth: string; saveItems: DueActions["saveItems"]; onClose: () => void }) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>(() => {
     const start = rows.map((r, key) => ({ key, name: r.name, amount: show(r.amountPaise), month: r.month, day: r.day }));
-    // My other expenses begins with Room Rent, ready to be filled in.
+    // My Monthly Expenses begins with Room Rent, ready to be filled in.
     return start.length === 0 && kind === "OTHER" ? [{ key: 0, name: DEFAULT_EXPENSE_NAME, amount: "", month: defaultMonth, day: null }] : start;
   });
   const [saving, setSaving] = useState(false);
@@ -51,15 +51,13 @@ export function MonthlyItemsEditor({ kind, title, rows, scope, defaultMonth, sav
     setSaving(false);
     if (!r.ok) return setError(r.error);
     toast.success(`${title} saved.`);
+    onClose();
     router.refresh();
   }
 
   return (
-    <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4" aria-label={title}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        <p className="text-sm font-semibold tabular-nums">{formatINR(total)}</p>
-      </div>
+    <section className="min-w-0 space-y-3" aria-label={`Edit ${title}`}>
+      <p className="text-xs text-muted-foreground">Press the month of a row to pick its due date.</p>
       {lines.length === 0 ? <p className="text-sm text-muted-foreground">Nothing for the months in this period. Add a row and choose its month.</p> : null}
       <ul className="space-y-2.5">
         {lines.map((l, i) => (
@@ -80,6 +78,10 @@ export function MonthlyItemsEditor({ kind, title, rows, scope, defaultMonth, sav
         <Button type="button" size="sm" onClick={save} disabled={saving}>
           {saving ? <Loader2 className="animate-spin" /> : null} Save
         </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <p className="ml-auto text-sm font-semibold tabular-nums">{formatINR(total)}</p>
       </div>
       {error ? (
         <p role="alert" className="text-sm text-destructive">

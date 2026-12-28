@@ -13,6 +13,7 @@ import { flattenGroups, groupBanks, groupCategories } from "../cascade";
 import { categoriesFor, keywordsFor, switchBanks, visibleBanks } from "../availability";
 import { withCategory, withCategoryAction, withKind, withReason, type FormState } from "../entry-state";
 import { nextSwitch } from "../switching";
+import { SuggestionPopup } from "@/components/shared/suggestion-popup";
 import { OthersInput } from "@/components/shared/others-input";
 import { isOthersName } from "@/lib/others";
 import type { QuickPayOptions, RecentCredit } from "../types";
@@ -141,6 +142,7 @@ export function EntryFields({
   const showCredits = form.type === "DEBIT" && form.creditsAdded;
   const isDebit = form.type === "DEBIT";
   const [reasonFocus, setReasonFocus] = useState(false);
+  const reasonBox = useRef<HTMLDivElement>(null);
   const [reasonDialog, setReasonDialog] = useState(false);
   // The pop-up that is open: what an option asks for.
   // It keeps its contents while it fades away, so it never flashes empty.
@@ -411,7 +413,7 @@ export function EntryFields({
               </span>
             ) : null}
           </div>
-          <div className="relative">
+          <div ref={reasonBox}>
             <Input
               id={id("reason")}
               autoComplete="off"
@@ -422,18 +424,17 @@ export function EntryFields({
               onBlur={() => setReasonFocus(false)}
               onChange={(e) => {
                 const value = e.target.value;
+                setReasonFocus(true);
                 setForm((f) => withCategoryAction(withReason(f, value, keywordsFor(options, f.type)), options, f.categoryId));
               }}
               className={cn(boxClass, "text-base sm:text-sm")}
             />
-            {reasonFocus && suggestions.length > 0 ? (
-              <ul role="listbox" aria-label="Reasons you use often" className="absolute top-full right-0 left-0 z-40 mt-1 max-h-48 overflow-y-auto rounded-lg border bg-popover p-1 shadow-lg">
+            <SuggestionPopup open={reasonFocus && suggestions.length > 0} onClose={() => setReasonFocus(false)} anchor={reasonBox}>
+              <ul role="listbox" aria-label="Reasons you use often" className="p-1">
                 {suggestions.map((r) => (
                   <li key={r} role="option" aria-selected={false}>
                     <button
                       type="button"
-                      // Pressing a suggestion must not blur the box first, or the list would vanish before the tap lands.
-                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         setForm((f) => withCategoryAction(withReason(f, r, keywordsFor(options, f.type)), options, f.categoryId));
                         setReasonFocus(false);
@@ -445,7 +446,7 @@ export function EntryFields({
                   </li>
                 ))}
               </ul>
-            ) : null}
+            </SuggestionPopup>
           </div>
         </div>
         <div className="min-w-0 space-y-1 max-sm:space-y-0.5">

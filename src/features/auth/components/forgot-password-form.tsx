@@ -45,7 +45,7 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate method="post" className="mt-7 space-y-5 xl:mt-8">
+    <form onSubmit={onSubmit} noValidate method="post" className="mt-6 space-y-4">
       <Field id="email" label="Email" error={errors.email?.message} hideLabel>
         <AuthInput
           id="email"
@@ -71,9 +71,9 @@ export function ForgotPasswordForm() {
         {pending ? "Sending…" : "Send Reset Link"}
       </AuthSubmit>
 
-      <p className="text-center text-sm text-[#848484]">
+      <p className="pt-1 text-center text-[0.9375rem] text-[#5B6070]">
         Remembered it?{" "}
-        <Link href="/login" className="font-semibold text-neutral-950 underline-offset-4 hover:underline">
+        <Link href="/login" className="font-bold text-neutral-950 underline-offset-4 hover:underline">
           Log in
         </Link>
       </p>

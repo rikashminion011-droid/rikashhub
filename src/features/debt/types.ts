@@ -45,6 +45,8 @@ export interface DebtItem {
   category: string;
   /** The platform, portal or bank it belongs to. */
   related: string;
+  /** For Shopping, the purchase's name on the Shopping Records page ("DMart 2"). */
+  purchase?: string;
   /** Owed in paise (negative for a refund); for a payment, the amount paid. */
   amountPaise: number;
   /** Where to open the original entry. */

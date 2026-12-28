@@ -1,4 +1,11 @@
+import { MONTH_NAMES, ordinalSuffix } from "@/features/quick-pay/date-format";
+import { addDays } from "@/lib/date-range";
+
 /** Monthly Due maths. Pure functions on paise, so the page, the server and the tests agree. */
+
+/** What the two typed lists are called everywhere. */
+export const EXPENSES_TITLE = "My Monthly Expenses / My Debt";
+export const BILLS_TITLE = "My Monthly Bills";
 
 export const DEFAULT_EXPENSE_NAME = "Room Rent";
 export const MAX_EXPENSE_ROWS = 40;
@@ -8,15 +15,15 @@ export interface Balances {
   debtPaise: number;
   /** My monthly bills for the months of the period. */
   billsPaise: number;
-  /** Everything that is yours for the period: food, your shopping, your credit portal share, and my other expenses (those ticked). */
+  /** Everything that is yours for the period: food, your shopping, your credit portal share, and my monthly expenses (those ticked). */
   myDuePaise: number;
   /** The money in all your banks now (Update Balance). */
   oldPaise: number;
 }
 
 /**
- * My Balance = Debt Amount - My monthly bills - My Due.
- * New Balance = Update Balance total + My Balance.
+ * What the dues change (myBalancePaise) = Debt Amount - My Monthly Bills - My Due.
+ * The balance once they are settled, "Balance on <date>" (newBalancePaise) = Balance Amount (every account) + that.
  */
 export function computeBalances({ debtPaise, billsPaise, myDuePaise, oldPaise }: Balances): { myBalancePaise: number; newBalancePaise: number } {
   const myBalancePaise = debtPaise - billsPaise - myDuePaise;
@@ -75,35 +82,73 @@ export interface DueTickState {
   balance: { debt: boolean; bills: boolean; myDue: boolean };
   billsOff: readonly string[];
   debtOff: readonly string[];
+  debtItemsOff: readonly string[];
+  hdfcOff: readonly string[];
+  shoppingOff: readonly string[];
+}
+
+/** One amount with a tick of its own. */
+interface Tickable {
+  id: string;
+  amountPaise: number;
+}
+
+/** The key one transaction of a recipient is ticked by (a split belongs to several people, so the person is part of it). */
+export const debtItemKey = (partyId: string, itemId: string) => `${partyId}:${itemId}`;
+
+const sumTicked = (items: readonly Tickable[], off: ReadonlySet<string>) => items.reduce((s, i) => s + (off.has(i.id) ? 0 : i.amountPaise), 0);
+
+/** What a recipient still owes from the transactions that are ticked; nothing when the recipient is left out. */
+export function countedDebt(person: { partyId: string; remainingPaise: number; items: readonly Tickable[] }, t: Pick<DueTickState, "debtOff" | "debtItemsOff">): number {
+  if (t.debtOff.includes(person.partyId)) return 0;
+  const off = new Set(t.debtItemsOff);
+  return person.remainingPaise - person.items.reduce((s, i) => s + (off.has(debtItemKey(person.partyId, i.id)) ? i.amountPaise : 0), 0);
 }
 
 /**
- * The Monthly Due figures with only the ticked parts counted: My Due (its ticked parts), My monthly bills (ticked bills),
- * Debt Amount (ticked recipients), My Balance (its ticked terms) and New Balance (Update Balance + My Balance).
+ * The Monthly Due figures with only the ticked parts counted: My Due (its ticked parts, without the lines left out), My Monthly
+ * Bills (ticked bills), Debt Amount (ticked recipients and transactions), and the balance once the ticked ones are settled.
  */
 export function tickedFigures(
   o: {
     food: { totalPaise: number };
-    hdfc: { totalPaise: number };
-    shopping: { totalPaise: number };
+    hdfc: { items: readonly Tickable[] };
+    shopping: { items: readonly Tickable[] };
     expenses: { totalPaise: number };
     bills: { rows: readonly { month: string; name: string; amountPaise: number }[] };
-    debt: { people: readonly { partyId: string; remainingPaise: number }[] };
-    debtAmountPaise: number;
+    debt: { people: readonly { partyId: string; remainingPaise: number; items: readonly Tickable[] }[] };
     updateBalance: { totalPaise: number };
   },
   t: DueTickState,
-): { myDuePaise: number; billsPaise: number; debtPaise: number; myBalancePaise: number; newBalancePaise: number } {
-  const myDuePaise = (t.myDue.food ? o.food.totalPaise : 0) + (t.myDue.hdfc ? o.hdfc.totalPaise : 0) + (t.myDue.shopping ? o.shopping.totalPaise : 0) + (t.myDue.expenses ? o.expenses.totalPaise : 0);
+): { hdfcPaise: number; shoppingPaise: number; myDuePaise: number; billsPaise: number; debtPaise: number; myBalancePaise: number; newBalancePaise: number } {
+  const hdfcPaise = sumTicked(o.hdfc.items, new Set(t.hdfcOff));
+  const shoppingPaise = sumTicked(o.shopping.items, new Set(t.shoppingOff));
+  const myDuePaise = (t.myDue.food ? o.food.totalPaise : 0) + (t.myDue.hdfc ? hdfcPaise : 0) + (t.myDue.shopping ? shoppingPaise : 0) + (t.myDue.expenses ? o.expenses.totalPaise : 0);
   const billsOff = new Set(t.billsOff);
   const billsPaise = o.bills.rows.reduce((s, r) => s + (billsOff.has(billKey(r)) ? 0 : r.amountPaise), 0);
-  const debtOff = new Set(t.debtOff);
-  const debtPaise = o.debtAmountPaise - o.debt.people.reduce((s, p) => s + (debtOff.has(p.partyId) ? p.remainingPaise : 0), 0);
+  const debtPaise = o.debt.people.reduce((s, p) => s + countedDebt(p, t), 0);
   const { myBalancePaise, newBalancePaise } = computeBalances({
     debtPaise: t.balance.debt ? debtPaise : 0,
     billsPaise: t.balance.bills ? billsPaise : 0,
     myDuePaise: t.balance.myDue ? myDuePaise : 0,
     oldPaise: o.updateBalance.totalPaise,
   });
-  return { myDuePaise, billsPaise, debtPaise, myBalancePaise, newBalancePaise };
+  return { hdfcPaise, shoppingPaise, myDuePaise, billsPaise, debtPaise, myBalancePaise, newBalancePaise };
+}
+
+type DatedRow = { month: string; day?: number | null; name: string };
+
+/** The latest due date among the monthly expenses and bills that are counted, or null when none of them has an exact date. */
+export function latestDueDate(o: { expenses: { rows: readonly DatedRow[] }; bills: { rows: readonly DatedRow[] } }, t: DueTickState): string | null {
+  const off = new Set(t.billsOff);
+  const rows = [...(t.balance.myDue && t.myDue.expenses ? o.expenses.rows : []), ...(t.balance.bills ? o.bills.rows.filter((r) => !off.has(billKey(r))) : [])];
+  return rows.map(itemDate).reduce((latest, d) => (d > latest ? d : latest), "") || null;
+}
+
+/** "Balance on 6th December" when the latest due date is 5 December: the day after everything is paid. Without a due date, "Balance after dues". */
+export function balanceOnTitle(latestDue: string | null): string {
+  if (!latestDue) return "Balance after dues";
+  const next = addDays(latestDue, 1);
+  const day = Number(next.slice(8, 10));
+  return `Balance on ${day}${ordinalSuffix(day)} ${MONTH_NAMES[Number(next.slice(5, 7)) - 1]}`;
 }

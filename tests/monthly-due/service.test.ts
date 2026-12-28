@@ -1,13 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDebtEntries, deleteDebtEntry, getDebtHistory, listDebtCategories, syncCreditedBy } from "@/features/debt/server/service";
+import { groupItems } from "@/features/debt/groups";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { computeBalances, itemDate, monthsOfRange } from "@/features/monthly-due/model";
-import { getDueOverview, getUpdateBalances, listMonthlyItems, saveMonthlyItems, setPersonalParty } from "@/features/monthly-due/server/service";
+import { loadMonthlyDue, monthlyDueFigures } from "@/features/monthly-due/server/figures";
+import { getDueOverview, getPersonalPartyId, getUpdateBalances, listMonthlyItems, saveMonthlyItems, setPersonalParty } from "@/features/monthly-due/server/service";
 import { createFromQuickEntry, createPurchase, listPlatforms, saveItems } from "@/features/shopping/server/service";
 import { addPortal, importStatement, saveUnbilledBulk, syncQuickEntryUnbilled } from "@/features/credit-portal/server/service";
 import { createFoodEntry } from "@/features/food/server/service";
 import { getDebtSummary } from "@/features/debt/server/service";
 import { istInstant } from "@/features/quick-pay/datetime";
+import { getSettings, saveSettingsSection } from "@/features/quick-pay/server/prefs";
+import { dueTicksSchema } from "@/features/quick-pay/settings-model";
 import { startTestDatabase, type TestDatabase } from "../db/test-database";
 
 const ME = { id: "99999999-9999-4999-8999-999999999999", email: "due-me@example.com", name: "Me" };
@@ -33,8 +37,8 @@ beforeAll(async () => {
 afterAll(async () => database?.close());
 
 describe("monthly due maths", () => {
-  it("works My Balance and New Balance out", () => {
-    // My Balance = Debt Amount - My monthly bills - My Due; New Balance = Update Balance total + My Balance.
+  it("works the balance after the dues out", () => {
+    // Balance after dues = every account + Debt Amount - My Monthly Bills - My Due.
     expect(computeBalances({ debtPaise: 100000, billsPaise: 20000, myDuePaise: 30000, oldPaise: 500000 })).toEqual({ myBalancePaise: 50000, newBalancePaise: 550000 });
     expect(computeBalances({ debtPaise: 10000, billsPaise: 0, myDuePaise: 30000, oldPaise: 0 })).toEqual({ myBalancePaise: -20000, newBalancePaise: -20000 });
   });
@@ -122,6 +126,19 @@ describe("the overview", () => {
     // HDFC statement, 15 October to 15 November: my half of Dinner (200) and the October line (100); not Netflix (Dhanush's) or the early one.
     expect(o.hdfc.range).toEqual({ from: "2026-10-15", to: "2026-11-15" });
     expect(o.hdfc.totalPaise).toBe(20000 + 10000);
+    expect(o.hdfc.items.map((i) => i.reason)).toEqual(["Dinner", "OCTOBER"]);
+    // Shopping lists purchases by name, with what was bought inside.
+    expect(o.shopping.items.map((p) => [p.name, p.amountPaise, p.items.map((i) => i.name)])).toEqual([[`${platforms[0]!.name} 1`, 15000, ["Rice"]]]);
+    // Each recipient's transactions add up to what they still owe.
+    for (const p of o.debt.people) expect(p.items.reduce((s, i) => s + i.amountPaise, 0)).toBe(p.remainingPaise);
+    expect(o.debt.people.find((p) => p.partyId === mukesh)!.items).toHaveLength(3);
+    // Category wise: Quick Entry, Credit Portal by statement and Shopping Records by purchase, adding up to the same total.
+    for (const p of o.debt.people) expect(groupItems(p.items).reduce((s, g) => s + g.totalPaise, 0)).toBe(p.remainingPaise);
+    expect(groupItems(o.debt.people.find((p) => p.partyId === mukesh)!.items).map((g) => [g.title, g.totalPaise, g.parts.map((x) => [x.title, x.totalPaise])])).toEqual([
+      ["Quick Entry", 25000, []],
+      ["Credit Portal", 20000, [["HDFC · Statement", 20000]]],
+      ["Shopping Records", 15000, [[`${platforms[0]!.name} 1`, 15000]]],
+    ]);
     expect(o.expenses.totalPaise).toBe(700000);
     // Splits and the other portals are not part of My Due.
     expect(o.myDuePaise).toBe(10000 + 30000 + 15000 + 700000);
@@ -372,4 +389,52 @@ describe("two date filters, Add Debt and Update Balance", () => {
     expect(rows.map((r) => r.name).every((n) => order.includes(n))).toBe(true);
     expect(rows.map((r) => order.indexOf(r.name))).toEqual([...rows.map((r) => order.indexOf(r.name))].sort((a, b) => a - b));
   });
+});
+
+describe("who is me", () => {
+  it("is the recipient with my profile name, and the one chosen earlier when there is none", async () => {
+    await setPersonalParty(db, ME.id, me);
+    expect(await getPersonalPartyId(db, ME.id)).toBe(me);
+    await db.userProfile.update({ where: { userId: ME.id }, data: { fullName: "dhanush  Kumar" } });
+    expect(await getPersonalPartyId(db, ME.id)).toBe(dhanush);
+    await db.userProfile.update({ where: { userId: ME.id }, data: { fullName: ME.name } });
+    expect(await getPersonalPartyId(db, ME.id)).toBe(me);
+  });
+});
+
+describe("the figures for the phone widget", () => {
+  it("are the ones the page opens on, with the saved ticks and dates", async () => {
+    const now = istInstant("2026-11-20", "10:00");
+    await saveMonthlyItems(db, ME.id, "BILL", ["2026-11"], [{ name: "Electricity", amountPaise: 120000, month: "2026-11", day: 5 }]);
+    const o = await getDueOverview(db, ME.id, range, { from: "2026-10-15", to: "2026-11-15" });
+    const f = await monthlyDueFigures(db, ME.id, now);
+    expect(f).toMatchObject({ myDuePaise: o.myDuePaise, billsPaise: 120000, debtPaise: o.debtAmountPaise, balancePaise: o.updateBalance.totalPaise, balanceOn: { title: "Balance on 6th November", amountPaise: o.newBalancePaise, latestDueDate: "2026-11-05" } });
+    // Custom HDFC dates that change every month: saved in December, asked for in November.
+    const { dates } = await getSettings(db, ME.id);
+    await saveSettingsSection(db, ME.id, "dates", { ...dates, monthlyDue: { ...dates.monthlyDue, hdfc: "custom", hfrom: "2026-11-15", hto: "2026-12-15", hrepeat: "monthly", hanchor: "2026-12" } });
+    await saveSettingsSection(db, ME.id, "dueTicks", dueTicksSchema.parse({ hdfcOff: o.hdfc.items.map((i) => i.id) }));
+    const g = await monthlyDueFigures(db, ME.id, now);
+    expect(g.hdfc).toEqual({ from: "2026-10-15", to: "2026-11-15", all: false });
+    expect(g.myDuePaise).toBe(o.myDuePaise - o.hdfc.totalPaise);
+  });
+  it("keep the dates chosen inside a box, whatever month the page shows, until changed there", async () => {
+    const now = istInstant("2026-11-20", "10:00");
+    const { dueBoxes } = await getSettings(db, ME.id);
+    expect(dueBoxes.debt.mode).toBe("page");
+    await saveSettingsSection(db, ME.id, "dueBoxes", { ...dueBoxes, debt: { mode: "all" }, bills: { mode: "dates", from: "2026-11-01", to: "2026-11-10" } });
+    const nov = await loadMonthlyDue(db, ME.id, {}, now);
+    const oct = await loadMonthlyDue(db, ME.id, { month: "2026-10" }, now);
+    for (const view of [nov, oct]) {
+      expect(view.boxes.debt).toMatchObject({ all: true, own: true });
+      expect(view.boxes.bills).toEqual({ from: "2026-11-01", to: "2026-11-10", all: false, own: true });
+    }
+    // My Due was left alone, so it follows the month; the month itself is not kept.
+    expect(oct.boxes.myDue).toMatchObject({ from: "2026-10-01", own: false });
+    expect(nov.period).toMatchObject({ from: "2026-11-01", to: "2026-11-30" });
+    expect((await monthlyDueFigures(db, ME.id, now)).debtPaise).toBe(nov.overview.debtAmountPaise);
+    await expect(saveSettingsSection(db, ME.id, "dueBoxes", { debt: { mode: "dates", from: "2026-11-10", to: "2026-11-01" } })).rejects.toThrow(/From date/);
+    await saveSettingsSection(db, ME.id, "dueBoxes", { ...dueBoxes, debt: { mode: "page" } });
+    expect((await loadMonthlyDue(db, ME.id, {}, now)).boxes.debt.own).toBe(false);
+  });
+  const range = { from: "2026-11-01", to: "2026-11-30" };
 });

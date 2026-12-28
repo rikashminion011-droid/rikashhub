@@ -46,6 +46,9 @@ export function periodFromParams(params: Record<string, string | string[] | unde
   return { from: bounds.from, to: bounds.to, month, custom: false, all: false };
 }
 
+/** The month saved dates that move every month are shown for: the month the page is on, or today's when it shows dates or All time. */
+export const monthShown = (period: PagePeriod, today: string) => (period.custom || period.all ? today.slice(0, 7) : period.month);
+
 export interface HdfcPeriod {
   from: string;
   to: string;
@@ -77,14 +80,11 @@ export function hdfcFromParams(params: Record<string, string | string[] | undefi
   return { ...hdfcCycle(today), custom: false, all: false };
 }
 
-/** One box's own dates, from ?<box>From=…&<box>To=… or ?<box>All=1. Without them it follows the page's period. */
-export function boxFromParams(params: Record<string, string | string[] | undefined>, box: string, page: PagePeriod, today: string): { from: string; to: string; all: boolean; own: boolean } {
-  if (one(params[`${box}All`]) === "1") return { ...allTimeRange(today), all: true, own: true };
-  const [a, b] = [one(params[`${box}From`]), one(params[`${box}To`])];
-  if (!isDate(a) && !isDate(b)) return { from: page.from, to: page.to, all: page.all, own: false };
-  const from = isDate(a) ? a : b;
-  const to = isDate(b) ? b : a;
-  return from <= to ? { from, to, all: false, own: true } : { from: to, to: from, all: false, own: true };
+/** The dates a box covers: the ones saved for it, or else the page's period. */
+export function boxPeriod(saved: { mode: "page" | "all" | "dates"; from: string; to: string }, page: PagePeriod, today: string): { from: string; to: string; all: boolean; own: boolean } {
+  if (saved.mode === "all") return { ...allTimeRange(today), all: true, own: true };
+  if (saved.mode === "dates" && isDate(saved.from) && isDate(saved.to)) return { from: saved.from, to: saved.to, all: false, own: true };
+  return { from: page.from, to: page.to, all: page.all, own: false };
 }
 
 /** The address parts that carry a chosen period (general and HDFC) to another page, so it shows the same dates. */

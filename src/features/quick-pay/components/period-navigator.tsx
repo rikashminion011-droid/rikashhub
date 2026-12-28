@@ -34,10 +34,10 @@ export function PeriodNavigator({ value, onChange, today, className }: { value: 
     if (/^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= today && to <= today) onChange({ kind: "custom", from, to });
   }
 
-  const arrow = "flex size-9 items-center justify-center rounded-lg border border-input bg-background text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
+  const arrow = "flex size-9 shrink-0 items-center justify-center rounded-lg border border-input bg-background text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
 
   return (
-    <div className={cn("inline-flex items-center gap-1.5", className)}>
+    <div className={cn("inline-flex max-w-full items-center gap-1.5", className)}>
       <button type="button" aria-label="Earlier" className={arrow} disabled={!canStep(value, -1, today)} onClick={() => onChange(stepPeriod(value, -1))}>
         <ChevronLeft className="size-4" aria-hidden />
       </button>

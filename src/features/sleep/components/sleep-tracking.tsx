@@ -245,7 +245,7 @@ function Timeline({ night, settings, now }: { night: Night; settings: SleepTrack
   );
 }
 
-function Stars({ label, value, onChange }: { label: string; value: number | null; onChange: (v: number) => void }) {
+export function Stars({ label, value, onChange }: { label: string; value: number | null; onChange: (v: number) => void }) {
   return (
     <div className="space-y-1">
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -290,7 +290,7 @@ function CheckinCard({ date, onSave }: { date: string; onSave: (c: unknown) => P
   );
 }
 
-function EventDialog({ title, actions, event, today, onClose, onSave }: { title: string; actions?: SleepAction[]; event?: { at: string; note: string | null }; today: string; onClose: () => void; onSave: (actionId: string, at: string, note: string | null) => Promise<string | null> }) {
+export function EventDialog({ title, actions, event, today, onClose, onSave }: { title: string; actions?: SleepAction[]; event?: { at: string; note: string | null }; today: string; onClose: () => void; onSave: (actionId: string, at: string, note: string | null) => Promise<string | null> }) {
   const at = event ? new Date(event.at) : new Date();
   const [actionId, setActionId] = useState(actions?.[0]?.id ?? "");
   const [date, setDate] = useState(istDateOf(at));

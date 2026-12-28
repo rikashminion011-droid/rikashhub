@@ -1,0 +1,294 @@
+/*
+ * The Sleep screen in Quick Entry. Only transform and opacity move, slowly. --ss-pace stretches every loop (Settings > Sleep
+ * Tracker > Movement: Slower). Everything stops while the screen is out of sight, when movement is Off, and on a device set to
+ * reduce motion.
+ */
+.ss-stage {
+  --ss-pace: 1;
+}
+.ss-stage[data-motion="gentle"] {
+  --ss-pace: 2;
+}
+.ss-stage[data-paused="true"] *,
+.ss-stage[data-paused="true"] *::before {
+  animation-play-state: paused !important;
+}
+.ss-stage[data-motion="off"] *,
+.ss-stage[data-motion="off"] *::before {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-stage *,
+  .ss-stage *::before {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.ss-sky {
+  transition: opacity 1.6s ease-in-out;
+}
+.ss-center {
+  position: absolute;
+  top: 3.75rem;
+  left: calc(50% - var(--ss-half, 4rem));
+}
+.ss-center.size-28 {
+  --ss-half: 3.5rem;
+}
+.ss-glow {
+  background: radial-gradient(circle, color-mix(in srgb, var(--ss-light) 42%, transparent), transparent 68%);
+  animation: ss-glow calc(7s * var(--ss-pace)) ease-in-out infinite alternate;
+}
+.ss-float {
+  animation: ss-float calc(9s * var(--ss-pace)) ease-in-out infinite alternate;
+}
+.ss-moon-dim {
+  animation: ss-moon-dim calc(12s * var(--ss-pace)) ease-in-out infinite alternate;
+}
+.ss-twinkle {
+  animation: ss-twinkle calc(5s * var(--ss-pace)) ease-in-out infinite alternate;
+}
+.ss-twinkle-late {
+  animation-duration: calc(7s * var(--ss-pace));
+  animation-delay: -3s;
+}
+.ss-stars-out {
+  opacity: 0;
+  animation: ss-out 6s ease-in forwards;
+}
+.ss-cloud {
+  left: 0;
+  animation: ss-drift calc(70s * var(--ss-pace)) linear infinite;
+}
+.ss-cloud-a {
+  animation-delay: -34s;
+}
+.ss-cloud-b {
+  animation-duration: calc(95s * var(--ss-pace));
+  animation-delay: -30s;
+}
+.ss-cloud-c {
+  animation-duration: calc(120s * var(--ss-pace));
+  animation-delay: -84s;
+}
+.ss-breath {
+  background: var(--ss-light);
+  animation: ss-breath calc(4.5s * var(--ss-pace)) ease-in-out infinite alternate;
+}
+.ss-blink {
+  animation: ss-blink calc(8s * var(--ss-pace)) ease-in-out infinite;
+}
+.ss-sunrise {
+  animation: ss-sunrise 3.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ss-sun-high {
+  animation: ss-sunrise 2.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ss-rays {
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--ss-light) 34%, transparent) 0deg 9deg, transparent 9deg 30deg);
+  mask-image: radial-gradient(circle, transparent 24%, #000 30%, transparent 68%);
+  animation:
+    ss-rays-open 2.4s cubic-bezier(0.22, 1, 0.36, 1) both,
+    ss-spin calc(80s * var(--ss-pace)) linear infinite;
+}
+.ss-picture-in {
+  animation: ss-in 1.4s ease-out both;
+}
+.ss-picture-out {
+  opacity: 0;
+  animation: ss-out 1.2s ease-in both;
+}
+
+/* The words and sliders arriving after a step is recorded. */
+.ss-rise {
+  animation: ss-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ss-status-dot {
+  animation: ss-twinkle calc(2.4s * var(--ss-pace)) ease-in-out infinite alternate;
+}
+
+/* The slider. --x is how far the knob is, set while dragging without drawing the page again. */
+.ss-slider {
+  --x: 0px;
+}
+.ss-knob {
+  transform: translateX(var(--x));
+  transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.ss-trail {
+  clip-path: inset(0 calc(100% - var(--x) - 3.75rem) 0 0 round 999px);
+  transition: clip-path 0.4s ease-out;
+}
+.ss-slider[data-dragging="true"] .ss-knob,
+.ss-slider[data-dragging="true"] .ss-trail {
+  transition: none;
+}
+.ss-slider[data-end="true"] .ss-knob,
+.ss-slider[data-end="true"] .ss-trail {
+  transition-duration: 0.25s;
+  transition-timing-function: ease-out;
+}
+.ss-knob::before {
+  content: "";
+  position: absolute;
+  inset: -0.4rem;
+  border-radius: 999px;
+  background: radial-gradient(circle, var(--ss-tone), transparent 70%);
+  animation: ss-glow calc(3.6s * var(--ss-pace)) ease-in-out infinite alternate;
+}
+.ss-arrow {
+  opacity: 0.25;
+  animation: ss-arrow calc(2.1s * var(--ss-pace)) ease-in-out infinite;
+}
+.ss-check path {
+  stroke-dasharray: 24;
+  animation: ss-draw 0.45s ease-out both;
+}
+.ss-done {
+  animation: ss-done 0.6s ease-out both;
+}
+.ss-ring {
+  transition: stroke-dashoffset 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: ss-ring 1.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ss-glow {
+  from {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+@keyframes ss-float {
+  from {
+    transform: translateY(5px) rotate(-2deg);
+  }
+  to {
+    transform: translateY(-7px) rotate(2deg);
+  }
+}
+@keyframes ss-moon-dim {
+  from {
+    opacity: 0.85;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 0.4;
+    transform: translateY(8px);
+  }
+}
+@keyframes ss-twinkle {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ss-drift {
+  from {
+    transform: translateX(-16rem);
+  }
+  to {
+    transform: translateX(min(100vw, 56rem));
+  }
+}
+@keyframes ss-breath {
+  from {
+    transform: scale(0.7);
+  }
+  to {
+    transform: scale(var(--ss-grow));
+  }
+}
+@keyframes ss-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes ss-sunrise {
+  from {
+    opacity: 0;
+    transform: translateY(9rem) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ss-rays-open {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes ss-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ss-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ss-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ss-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes ss-arrow {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translateX(-2px);
+  }
+  45% {
+    opacity: 0.95;
+    transform: translateX(3px);
+  }
+}
+@keyframes ss-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ss-done {
+  0% {
+    transform: scale(0.96);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+}
+@keyframes ss-ring {
+  from {
+    stroke-dashoffset: var(--ss-round);
+  }
+}

@@ -24,6 +24,11 @@ const actionSchema = z.object({
 });
 export type SleepAction = z.infer<typeof actionSchema>;
 
+/** How much the Sleep screen in Quick Entry moves. A device set to reduce motion always gets "off". */
+export const MOTIONS = ["full", "gentle", "off"] as const;
+export type SleepMotion = (typeof MOTIONS)[number];
+export const MOTION_LABEL: Record<SleepMotion, string> = { full: "Full", gentle: "Slower", off: "Off" };
+
 const DEFAULT_ACTIONS: SleepAction[] = [
   { id: "bed", name: "Going to Bed", kind: "bed", color: "#6366f1", enabled: true },
   { id: "asleep", name: "Fell Asleep", kind: "asleep", color: "#1e3a8a", enabled: true },
@@ -48,6 +53,9 @@ export const sleepTrackSchema = z.object({
   checkin: z.boolean().default(true),
   /** A night without an out-of-bed press ends this many hours after the final wake-up. */
   closeAfterHours: z.number().min(1).max(12).default(4),
+  motion: z.enum(MOTIONS).default("full"),
+  /** A small vibration while sliding, on phones that can. */
+  haptics: z.boolean().default(true),
 });
 export type SleepTrackSettings = z.infer<typeof sleepTrackSchema>;
 
@@ -198,6 +206,72 @@ export function suggestedKinds(state: ActionKind | null): ActionKind[] {
     default:
       return ["asleep", "wake", "up"];
   }
+}
+
+/**
+ * What an action stands for on screen. Its kind says what it means for the night; the names are yours to change, so "Nah! I
+ * can't sleep" and "Back to Sleep" are told apart by their words. This only chooses what to offer next and which scene to show.
+ */
+export type SleepRole = "bed" | "restless" | "asleep" | "back" | "awake" | "wake" | "up" | "note";
+export function roleOf(action: Pick<SleepAction, "id" | "name" | "kind">): SleepRole {
+  if (/can.?t sleep|cannot sleep|not sleepy|\bnah\b/i.test(action.name)) return "restless";
+  if (action.kind === "asleep" && (action.id === "back" || /\bback\b/i.test(action.name))) return "back";
+  return action.kind;
+}
+
+const NEXT_ROLES: Record<SleepRole | "none", readonly SleepRole[]> = {
+  none: ["bed", "asleep"],
+  bed: ["asleep", "restless", "awake", "wake"],
+  restless: ["asleep", "back", "awake", "wake"],
+  asleep: ["awake", "wake", "restless"],
+  back: ["awake", "wake", "restless"],
+  awake: ["back", "restless", "wake"],
+  wake: ["up", "back"],
+  up: ["bed", "asleep"],
+  note: ["bed", "asleep"],
+};
+const NEXT_MAX = 3;
+
+/** The enabled actions that make sense after `last` (null when no night is going on), most likely first. */
+export function nextActions(settings: Pick<SleepTrackSettings, "actions">, last: SleepRole | null): SleepAction[] {
+  const enabled = settings.actions.filter((a) => a.enabled);
+  const next = NEXT_ROLES[last ?? "none"].flatMap((role) => enabled.filter((a) => roleOf(a) === role));
+  // Without a "Back to Sleep" of its own, falling asleep again is the same action as the first time.
+  if ((last === "awake" || last === "wake") && !next.some((a) => roleOf(a) === "back")) next.push(...enabled.filter((a) => roleOf(a) === "asleep"));
+  return (next.length > 0 ? next : enabled).slice(0, NEXT_MAX);
+}
+
+export interface SleepNowState {
+  /** The last recorded action, whatever it was, or null when nothing is on record. */
+  last: { eventId: string; actionId: string; name: string; kind: ActionKind; color: string; at: string } | null;
+  /** The step the night is at: the last action that is not just a note, or null when no night is going on. */
+  role: SleepRole | null;
+  /** Where the elapsed timer counts from, and the words before it. Null when the last action is over a day old. */
+  since: string | null;
+  sinceLabel: string | null;
+  next: SleepAction[];
+}
+
+const SINCE_LABEL: Record<SleepRole, string> = { bed: "In bed for", restless: "Trying to sleep for", asleep: "Asleep for", back: "Asleep for", awake: "Awake for", wake: "Awake for", up: "Up for", note: "Since then" };
+
+/** What is going on right now, from the recorded actions: used by the Sleep screen in Quick Entry and by the phone's widget. */
+export function sleepNow(events: readonly SleepEventRow[], settings: SleepTrackSettings, now: Date = new Date()): SleepNowState {
+  const actionOf = new Map(settings.actions.map((a) => [a.id, a]));
+  const known = events.filter((e) => actionOf.has(e.actionId)).sort((a, b) => a.at.localeCompare(b.at));
+  const lastEvent = known.at(-1) ?? null;
+  const step = known.findLast((e) => actionOf.get(e.actionId)!.kind !== "note") ?? null;
+  const stepRole = step ? roleOf(actionOf.get(step.actionId)!) : null;
+  const going = nightsFrom(known, settings, now).at(-1)?.open ?? false;
+  const role = going ? stepRole : null;
+  const recent = step !== null && now.getTime() - new Date(step.at).getTime() < 24 * 3_600_000;
+  const a = lastEvent ? actionOf.get(lastEvent.actionId)! : null;
+  return {
+    last: lastEvent && a ? { eventId: lastEvent.id, actionId: a.id, name: a.name, kind: a.kind, color: a.color, at: lastEvent.at } : null,
+    role,
+    since: recent ? step.at : null,
+    sinceLabel: recent && stepRole ? SINCE_LABEL[stepRole] : null,
+    next: nextActions(settings, role),
+  };
 }
 
 export const checkinSchema = z.object({

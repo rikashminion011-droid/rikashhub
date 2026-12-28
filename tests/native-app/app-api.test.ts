@@ -4,11 +4,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { createHabit, loadHabits, saveChallenge } from "@/features/habits/server/service";
 import { istDateOf } from "@/features/quick-pay/datetime";
+import { getSettings, saveSettingsSection } from "@/features/quick-pay/server/prefs";
 import { getQuickPayOptions, addSubCategory } from "@/features/quick-pay/server/settings";
 import type { PageAccess } from "@/features/users/plans";
 import { startTestDatabase, type TestDatabase } from "../db/test-database";
 
 const signedIn = vi.hoisted(() => ({ user: null as { id: string; email: string; name: null } | null, access: { plan: "VIP", allPages: true, pages: [], status: "ACTIVE" } as PageAccess & { status: string }, db: null as unknown }));
+vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/db/prisma", () => ({ getPrisma: () => signedIn.db }));
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => signedIn.user, requireUser: async () => signedIn.user, accessOf: async () => signedIn.access }));
@@ -90,6 +92,56 @@ describe("what the phone widgets ask for", () => {
     const { body } = await ask({ do: "balances" });
     expect(body.ok).toBe(true);
     expect(body.totalPaise).toBe(body.rows.reduce((s: number, r: { amountPaise: number }) => s + r.amountPaise, 0));
+  });
+
+  it("reads the Monthly Due figures ticked in Settings, only with that page in the plan", async () => {
+    const all = (await ask({ do: "monthly-due" })).body;
+    expect(all.ok).toBe(true);
+    expect(all.rows.map((r: { name: string }) => r.name)).toEqual(["My Due", "My Monthly Bills", "Debt Amount", "Balance Amount", "Balance after dues"]);
+    expect(all.rows[3].amountPaise).toBe((await ask({ do: "balances" })).body.totalPaise);
+
+    await saveSettingsSection(t.prisma, user.id, "dueWidget", { myDue: false, bills: false, debt: true, balance: false, balanceOn: true });
+    expect((await ask({ do: "monthly-due" })).body.rows).toEqual([all.rows[2], all.rows[4]]);
+    await expect(saveSettingsSection(t.prisma, user.id, "dueWidget", { myDue: false, bills: false, debt: false, balance: false, balanceOn: false })).rejects.toThrow();
+    expect((await getSettings(t.prisma, user.id)).dueWidget.debt).toBe(true);
+
+    signedIn.access = { plan: "USER", allPages: false, pages: ["/quick-pay"], status: "ACTIVE" };
+    expect((await ask({ do: "monthly-due" })).status).toBe(403);
+  });
+
+  it("records a sleep action once, offers what comes next, and undoes it", async () => {
+    const start = (await ask({ do: "sleep" })).body;
+    expect(start).toMatchObject({ ok: true, last: null, since: null, confirm: true });
+    expect(start.buttons.map((b: { id: string }) => b.id)).toEqual(["bed", "asleep"]);
+
+    const press = { do: "save-sleep", requestId: randomUUID(), actionId: "bed" };
+    expect((await ask(press)).body).toEqual({ ok: true, id: press.requestId });
+    // Tried again later, with the moment it was pressed: still the one entry.
+    expect((await ask({ ...press, at: new Date(Date.now() - 60_000).toISOString() })).body).toEqual({ ok: true, id: press.requestId });
+    expect(await t.prisma.sleepEvent.count({ where: { userId: user.id, deletedAt: null } })).toBe(1);
+    const inBed = (await ask({ do: "sleep" })).body;
+    expect(inBed).toMatchObject({ last: { name: "Going to Bed" }, sinceLabel: "In bed for" });
+    expect(inBed.buttons[0]).toEqual({ id: "asleep", name: "Fell Asleep" });
+
+    expect((await ask({ do: "undo-sleep", id: press.requestId })).body).toEqual({ ok: true });
+    expect((await ask({ do: "undo-sleep", id: press.requestId })).body).toEqual({ ok: true });
+    expect((await ask({ do: "sleep" })).body.last).toBeNull();
+    expect(await t.prisma.sleepSession.count({ where: { userId: user.id, deletedAt: null } })).toBe(0);
+  });
+
+  it("records a sleep action that got no answer at the moment it was pressed", async () => {
+    const at = new Date(Date.now() - 20 * 60_000).toISOString();
+    const { body } = await ask({ do: "save-sleep", requestId: randomUUID(), actionId: "bed", at });
+    expect((await ask({ do: "sleep" })).body.since).toBe(at);
+    await ask({ do: "undo-sleep", id: body.id });
+  });
+
+  it("shows the sleep actions chosen in Settings, in their order, only with the Sleep page in the plan", async () => {
+    await saveSettingsSection(t.prisma, user.id, "sleepWidget", { buttons: "chosen", actionIds: ["up", "bed"], confirm: false });
+    expect((await ask({ do: "sleep" })).body).toMatchObject({ confirm: false, buttons: [{ id: "bed" }, { id: "up" }] });
+    await expect(saveSettingsSection(t.prisma, user.id, "sleepWidget", { buttons: "chosen", actionIds: [], confirm: true })).rejects.toThrow();
+    signedIn.access = { plan: "USER", allPages: false, pages: ["/quick-pay"], status: "ACTIVE" };
+    expect((await ask({ do: "sleep" })).status).toBe(403);
   });
 
   it("ticks what is left of a challenge day from its notification, and answers with what still rings", async () => {

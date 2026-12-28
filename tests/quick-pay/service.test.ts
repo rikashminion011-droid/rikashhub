@@ -613,6 +613,40 @@ describe("Transaction History: several filters at once", () => {
   });
 });
 
+describe("Transaction History: sorted by amount", () => {
+  it("sorts the Debit or the Credit amounts across pages, with the other transactions after them by date", async () => {
+    const user = { id: "55555555-5555-4555-8555-555555555555", email: "sort@example.com", name: "S" };
+    await ensureUserSetup(db, user);
+    const o = await getQuickPayOptions(db, user.id);
+    const hdfc = bank(o, "HDFC");
+    const add = (reason: string, type: "DEBIT" | "CREDIT", amountPaise: number, day: string) => createEntry(db, user.id, rid(), entry({ accountId: hdfc, type, amountPaise, reason }), istInstant(day, "10:00"));
+    await add("d900", "DEBIT", 90000, "2026-08-01"); // more than ₹100, so sorting as text would be wrong
+    await add("c50", "CREDIT", 5000, "2026-08-02");
+    await add("d1000", "DEBIT", 100000, "2026-08-03");
+    await add("c700", "CREDIT", 70000, "2026-08-04");
+    await add("d20", "DEBIT", 2000, "2026-08-05");
+    await createTransfer(db, user.id, rid(), { fromId: hdfc, toId: bank(o, "GPay → DBS"), amountPaise: 95000, reason: "t950" }, istInstant("2026-08-06", "10:00"));
+
+    const page = async (params: Record<string, string>, pageSize = 50) => (await listTransactions(db, user.id, parseTxFilters(params), { pageSize })).rows.map((r) => r.reason);
+    // A self transfer shows its amount in the Debit column, so it is sorted with the debits.
+    const debitDesc = ["d1000", "t950", "d900", "d20", "c700", "c50"];
+    expect(await page({ sort: "debit-desc" })).toEqual(debitDesc);
+    expect(await page({ sort: "debit-asc" })).toEqual(["d20", "d900", "t950", "d1000", "c700", "c50"]);
+    expect(await page({ sort: "credit-desc" })).toEqual(["c700", "c50", "t950", "d20", "d1000", "d900"]);
+    expect(await page({ sort: "credit-asc", order: "asc" })).toEqual(["c50", "c700", "d900", "d1000", "d20", "t950"]);
+    expect(await page({ sort: "debit-desc", types: "DEBIT" })).toEqual(["d1000", "d900", "d20"]);
+    expect(await page({ sort: "nonsense" })).toEqual(["t950", "d20", "c700", "d1000", "c50", "d900"]);
+
+    // Every page size gives the same order, with nothing repeated or missed where the two parts meet.
+    for (const size of [1, 2, 3, 4, 5]) {
+      const pages: string[] = [];
+      for (let n = 1; n <= Math.ceil(6 / size); n++) pages.push(...(await page({ sort: "debit-desc", page: String(n) }, size)));
+      expect(pages).toEqual(debitDesc);
+    }
+    expect((await listForExport(db, user.id, parseTxFilters({ sort: "debit-desc" }))).rows.map((r) => r.reason)).toEqual(debitDesc);
+  });
+});
+
 describe("Debit and Credit share one list of categories", () => {
   it("a category added as a credit one is offered to a debit too, and the other way round", async () => {
     const before = await options();

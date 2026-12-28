@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ChoiceControl } from "@/components/shared/choice-control";
 import { DateRangePicker } from "@/components/shared/date-picker";
 import { ColumnFilter } from "@/features/quick-pay/components/column-filter";
 import { DeleteManualDebt } from "./delete-manual-debt";
+import { GroupedItems, ListViewSwitch, useListView } from "./list-view";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -17,7 +19,7 @@ import { formatINR } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import type { DebtSettings } from "@/features/quick-pay/settings-model";
 import type { DebtActions } from "../actions";
-import { visibleDebtRows } from "../view";
+import { filterByPayment, FIRST_PEOPLE, visibleDebtRows, type PaymentFilter } from "../view";
 import type { DebtHistory, DebtItem, DebtRow, DebtSummary } from "../types";
 
 const when = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
@@ -33,14 +35,29 @@ function Remaining({ paise }: { paise: number }) {
   );
 }
 
-/** One row for every person: what they owe from splits, what they have paid, and what remains. */
+const PAYMENT_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "settled", label: "Settled" },
+  { value: "pending", label: "Pending payment" },
+] as const satisfies readonly { value: PaymentFilter; label: string }[];
+
+/**
+ * One row for every person: what they owe from splits, what they have paid, and what remains. The payment filter narrows the
+ * list; under All it starts with the first few people, and "Show all" lists everyone.
+ */
 export function DebtTable({ summary: full, actions, settings, range, query }: { summary: DebtSummary; actions: DebtActions; settings: DebtSettings; range: { from: string | null; to: string | null; hdfc?: { from: string; to: string } | null }; query: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   // Settings decides who is listed and which columns show.
-  const summary = visibleDebtRows(full, settings);
+  const everyone = visibleDebtRows(full, settings);
+  const [filter, setFilter] = useState<PaymentFilter>("all");
+  const [showAll, setShowAll] = useState(false);
+  // The totals cover everyone the filter matches, including people not shown until "Show all".
+  const summary = filterByPayment(everyone, filter);
+  const rows = filter === "all" && !showAll ? summary.rows.slice(0, FIRST_PEOPLE) : summary.rows;
+  const total = everyone.rows.length;
   const col = settings.columns;
 
-  if (summary.rows.length === 0) {
+  if (total === 0) {
     return (
       <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-14 text-center">
         <UsersRound className="size-7 text-muted-foreground" aria-hidden />
@@ -59,8 +76,16 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
 
   return (
     <>
+      <ChoiceControl choices={PAYMENT_FILTERS} value={filter} onChange={setFilter} label="Payment status" />
+
+      {rows.length === 0 ? (
+        <p className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
+          {filter === "pending" ? "Nobody has a pending payment." : settings.hideSettled ? "Settled people are hidden in your Debt settings." : "Nobody is settled yet."}
+        </p>
+      ) : null}
+
       {/* Wide screens: a table */}
-      <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
+      <div className={cn("hidden overflow-x-auto rounded-xl border bg-card", rows.length > 0 && "md:block")}>
         <table className="w-full min-w-[44rem] text-sm">
           <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
             <tr>
@@ -76,7 +101,7 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
             </tr>
           </thead>
           <tbody className="divide-y">
-            {summary.rows.map((row) => (
+            {rows.map((row) => (
               <tr key={row.partyId} className="hover:bg-muted/30">
                 <td className="px-4 py-3 font-medium">
                   <Link href={`/debt/${row.partyId}${query}`} className="underline-offset-4 hover:underline">
@@ -106,7 +131,7 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
           </tbody>
           <tfoot>
             <tr className="border-t bg-muted/30 font-semibold">
-              <td className="px-4 py-3">Total</td>
+              <td className="px-4 py-3">Total{rows.length < summary.rows.length ? ` (all ${summary.rows.length})` : ""}</td>
               {col.splitAmount ? <td className="px-4 py-3 text-right tabular-nums">{formatINR(summary.totalSplitPaise)}</td> : null}
               <td className="px-4 py-3 text-right tabular-nums">{formatINR(summary.totalShoppingPaise)}</td>
               <td className="px-4 py-3 text-right tabular-nums">{formatINR(summary.totalPortalPaise)}</td>
@@ -126,7 +151,7 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
 
       {/* Phones: a card for each person */}
       <ul className="space-y-3 md:hidden">
-        {summary.rows.map((row) => (
+        {rows.map((row) => (
           <li key={row.partyId} className="space-y-3 rounded-xl border bg-card p-3">
             <div className="flex items-center justify-between gap-2">
               <Link href={`/debt/${row.partyId}${query}`} className="text-base font-semibold underline-offset-4 hover:underline">
@@ -179,6 +204,27 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
         ))}
       </ul>
 
+      {rows.length < total ? (
+        <div className="flex justify-center">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setFilter("all");
+              setShowAll(true);
+            }}
+          >
+            Show all ({total})
+          </Button>
+        </div>
+      ) : filter === "all" && total > FIRST_PEOPLE ? (
+        <div className="flex justify-center">
+          <Button type="button" variant="outline" onClick={() => setShowAll(false)}>
+            Show less
+          </Button>
+        </div>
+      ) : null}
+
       <Dialog open={openId !== null} onOpenChange={(open) => !open && setOpenId(null)}>
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[min(96rem,calc(100vw-2rem))]">
           {openId ? <HistoryBody key={openId} partyId={openId} actions={actions} range={range} /> : null}
@@ -190,6 +236,7 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
 
 function HistoryBody({ partyId, actions, range }: { partyId: string; actions: DebtActions; range: { from: string | null; to: string | null; hdfc?: { from: string; to: string } | null } }) {
   const router = useRouter();
+  const [view] = useListView();
   const [history, setHistory] = useState<DebtHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -232,6 +279,7 @@ function HistoryBody({ partyId, actions, range }: { partyId: string; actions: De
   }
 
   const { row } = history;
+  const owed = history.items.filter((i) => i.source !== "PAYMENT");
   // After a payment is added or removed, the same period is loaded again, so the dialog and the totals behind it agree.
   const update = () => {
     void actions.getHistory({ partyId, ...range }).then((result) => result.ok && setHistory(result.history));
@@ -272,8 +320,11 @@ function HistoryBody({ partyId, actions, range }: { partyId: string; actions: De
       </section>
 
       <section aria-labelledby="splits-heading" className="space-y-2">
-        <h3 id="splits-heading" className="text-sm font-semibold">Everything owed ({history.items.filter((i) => i.source !== "PAYMENT").length})</h3>
-        <DebtItems items={history.items.filter((i) => i.source !== "PAYMENT")} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="splits-heading" className="text-sm font-semibold">Everything owed ({owed.length})</h3>
+          {owed.length > 0 ? <ListViewSwitch /> : null}
+        </div>
+        {view === "category" && owed.length > 0 ? <GroupedItems items={owed} action={(i) => (i.source === "MANUAL" ? <DeleteManualDebt id={i.id.replace("manual:", "")} /> : null)} /> : <DebtItems items={owed} />}
       </section>
     </div>
   );

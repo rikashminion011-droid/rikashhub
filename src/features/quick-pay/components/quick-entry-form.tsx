@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
-import { DatePicker } from "@/components/shared/date-picker";
+import { DatePicker, TimePicker } from "@/components/shared/date-picker";
 import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/finance";
 import { rememberChoice } from "../recent-choices";
@@ -84,6 +84,9 @@ export function QuickEntryForm({
   // The day a new entry is for: today, unless an earlier day is picked in the Add pop-up.
   const [today] = useState(() => istDateOf(new Date()));
   const [entryDate, setEntryDate] = useState(prefill?.date && prefill.date <= today ? prefill.date : today);
+  // Its time: null means now, and the box keeps showing the current time until another one is picked.
+  const [entryTime, setEntryTime] = useState<string | null>(null);
+  const [nowTime, setNowTime] = useState(() => istTimeOf(new Date()));
 
   // The saved entry being edited (opened with ?entry=…); none means a new entry.
   const [current, setCurrent] = useState<EntryDetails | null>(initialEntry);
@@ -96,6 +99,16 @@ export function QuickEntryForm({
   const setForm = useCallback((update: (f: FormState) => FormState) => setFormState((f) => update(f)), []);
   const clearError = useCallback((key: keyof QuickPayErrors) => setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e)), []);
   const adders = useQuickAdd(actions, setOptions);
+
+  // Only the Add pop-ups, where an earlier transaction can be added, ask for the date and time. Quick Entry saves on now.
+  const asksWhen = !current && Boolean(onSaved);
+  useEffect(() => {
+    if (!asksWhen) return;
+    const timer = window.setInterval(() => setNowTime(istTimeOf(new Date())), 10_000);
+    return () => window.clearInterval(timer);
+  }, [asksWhen]);
+  /** The date and time to save with, or null for today and now, which the server stamps itself. */
+  const chosenWhen = () => (asksWhen && (entryDate !== today || entryTime !== null) ? { date: entryDate, time: entryTime ?? istTimeOf(new Date()) } : null);
 
   // ── Loading data the form needs ─────────────────────────────────────────
 
@@ -173,9 +186,7 @@ export function QuickEntryForm({
     setSaving(true);
     let result: Awaited<ReturnType<QuickPayActions["saveEntry"]>>;
     try {
-      // Only a new entry on another day sends a date; today's entries are stamped by the server at this moment.
-      const dated = !current && entryDate !== today ? { date: entryDate, time: istTimeOf(new Date()) } : {};
-      result = await actions.saveEntry({ requestId, entryId: current?.id ?? null, ...input, ...dated });
+      result = await actions.saveEntry({ requestId, entryId: current?.id ?? null, ...input, ...chosenWhen() });
     } catch {
       result = { ok: false, error: "Could not reach the server. Nothing was saved. Check your connection and try again." };
     }
@@ -213,6 +224,7 @@ export function QuickEntryForm({
       setFormState(emptyState(options.settings, options));
       setRequestId(newRequestId());
       setEntryDate(today);
+      setEntryTime(null);
       setCredits(null);
       router.refresh(); // today's summary and recent entries
       onSaved?.({ id: result.id, type: form.type, reason: form.reason.trim(), amountPaise: result.amountPaise });
@@ -266,8 +278,14 @@ export function QuickEntryForm({
           }}
         >
           <EntryFields
-            // Quick Entry saves on today. Only the Add pop-ups, where an earlier transaction can be added, ask for the date.
-            top={current || !onSaved ? undefined : <DatePicker shortText ariaLabel="Choose the date of this entry" value={entryDate} max={today} onChange={(d) => setEntryDate(d || today)} className="h-9" />}
+            top={
+              asksWhen ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <DatePicker shortText ariaLabel="Choose the date of this entry" value={entryDate} max={today} onChange={(d) => setEntryDate(d || today)} className="h-9" />
+                  <TimePicker ariaLabel="Choose the time of this entry" value={entryTime ?? nowTime} onChange={(t) => setEntryTime(t || null)} className="h-9" />
+                </div>
+              ) : undefined
+            }
             form={form}
             setForm={setForm}
             errors={errors}
@@ -313,7 +331,7 @@ export function QuickEntryForm({
         </form>
       </div>
 
-      {actions.saveTransfer ? <SelfTransferDialog open={transferOpen} onOpenChange={setTransferOpen} options={options} saveTransfer={actions.saveTransfer} /> : null}
+      {actions.saveTransfer ? <SelfTransferDialog open={transferOpen} onOpenChange={setTransferOpen} options={options} saveTransfer={actions.saveTransfer} when={transferOpen ? (chosenWhen() ?? undefined) : undefined} /> : null}
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

@@ -8,10 +8,11 @@ import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
 import type { QuickPaySettingsData } from "@/features/quick-pay/settings-model";
 import { toReminder } from "@/features/reminders/server/service";
 import { listSchedule } from "@/features/schedule/server/service";
+import { getSleepNowState } from "@/features/sleep/server/tracking";
 import { toPaise } from "@/lib/finance";
 import { challengeAlerts, tasksLeft, type ChallengeAlerts } from "../challenges";
 import { upcomingAlerts, type PhoneAlert } from "../model";
-import { favouritesOf, uniqueNotes, type Favourite } from "../widgets";
+import { favouritesOf, sleepButtons, uniqueNotes, type Favourite } from "../widgets";
 
 export async function phoneAlerts(db: PrismaClient, userId: string, now = new Date()): Promise<PhoneAlert[]> {
   const [reminders, events] = await Promise.all([
@@ -74,4 +75,20 @@ export async function foodWidget(db: PrismaClient, userId: string): Promise<Food
   const [lists, settings] = await Promise.all([Promise.all(MEALS.map((meal) => listRecentFood(db, userId, meal, 20))), getSettings(db, userId)]);
   const recent = Object.fromEntries(MEALS.map((meal, i) => [meal, uniqueNotes(lists[i]!.map((e) => e.notes).filter((n) => !isNilNotes(n)))])) as Record<Meal, string[]>;
   return { recent, nilLabel: settings.foodTrack.nilLabel };
+}
+
+export interface SleepWidgetData {
+  last: { name: string; at: string } | null;
+  /** Where the timer counts from and the words before it, or null when there is nothing to time. */
+  since: string | null;
+  sinceLabel: string | null;
+  buttons: { id: string; name: string }[];
+  /** Whether a button asks for a second tap. */
+  confirm: boolean;
+}
+
+export async function sleepWidget(db: PrismaClient, userId: string, now = new Date()): Promise<SleepWidgetData> {
+  const { sleepTrack, sleepWidget: widget } = await getSettings(db, userId);
+  const { last, since, sinceLabel, next } = await getSleepNowState(db, userId, sleepTrack, now);
+  return { last: last && { name: last.name, at: last.at }, since, sinceLabel, buttons: sleepButtons(widget, sleepTrack.actions, next), confirm: widget.confirm };
 }

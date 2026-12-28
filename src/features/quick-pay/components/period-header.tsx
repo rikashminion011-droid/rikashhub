@@ -57,8 +57,8 @@ export function PeriodHeader({
   const stat = "min-w-0 px-2 first:pl-0 sm:px-0 [&:not(:first-child)]:border-l sm:[&:not(:first-child)]:border-l-0";
 
   return (
-    // A card holding the totals; on a wide screen the period control sits inside it, on a phone it sits centred just below.
-    <div className="space-y-1.5 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:space-y-0 sm:rounded-xl sm:border sm:bg-muted/30 sm:px-4 sm:py-2.5">
+    // A card holding the totals; on a wide screen the period control sits inside it (under the totals when the card is too narrow for both), on a phone it sits centred just below.
+    <div className="space-y-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-2 sm:space-y-0 sm:rounded-xl sm:border sm:bg-muted/30 sm:px-4 sm:py-2.5">
       <div className="flex items-center gap-4 rounded-xl border bg-muted/30 px-3 py-1.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0">
         <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-muted sm:flex" aria-hidden>
           <Wallet className="size-4" />
@@ -87,7 +87,7 @@ export function PeriodHeader({
           </dl>
         )}
       </div>
-      <div className="flex justify-center sm:justify-end">
+      <div className="flex min-w-0 justify-center sm:grow sm:justify-end">
         <PeriodNavigator value={period} onChange={onPeriod} today={today} />
       </div>
     </div>

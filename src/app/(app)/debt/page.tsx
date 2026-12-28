@@ -23,7 +23,7 @@ import { customDefault, customHdfcDefault, type DateDefaults, type DebtSettings 
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { formatINR } from "@/lib/finance";
-import { carryPeriod, hdfcFromParams, periodFromParams, type HdfcPeriod, type PagePeriod } from "@/lib/period-params";
+import { carryPeriod, hdfcFromParams, monthShown, periodFromParams, type HdfcPeriod, type PagePeriod } from "@/lib/period-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Debt Management" };
@@ -53,8 +53,8 @@ export default async function DebtPage({ searchParams }: PageProps<"/debt">) {
     settings = all.debt;
     // The page opens on its saved default dates (All time to begin with) until a month or dates are chosen here.
     dates = all.dates.debt;
-    period = periodFromParams(params, today, dates.general === "all", customDefault(dates));
-    hdfc = hdfcFromParams(params, today, dates.hdfc === "all", customHdfcDefault(dates));
+    period = periodFromParams(params, today, dates.general === "all", customDefault(dates, today.slice(0, 7)));
+    hdfc = hdfcFromParams(params, today, dates.hdfc === "all", customHdfcDefault(dates, monthShown(period, today)));
     if (fromAddress.length === 0) picked = await getDebtRecipients(db, user.id);
     const full = await getDebtSummary(db, user.id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to }, excludePartyIds: personal ? [personal] : [] });
     if (picked.length === 1) categories = await listDebtCategories(db, user.id);
@@ -98,10 +98,10 @@ export default async function DebtPage({ searchParams }: PageProps<"/debt">) {
       />
       <div className="space-y-5">
         {chosenOne ? <AddDebtDialog partyId={chosenOne.id} name={chosenOne.name} categories={categories} add={addDebtEntriesAction} /> : null}
-        <PeriodFilter today={today} defaultAll={dates.general === "all"} defaultRange={customDefault(dates)} defaultLabel="Default dates">
+        <PeriodFilter today={today} defaultAll={dates.general === "all"} defaultRange={customDefault(dates, today.slice(0, 7))} defaultLabel="Default dates">
           <RecipientFilter key={picked.join(",")} people={everyone} selected={picked} save={setDebtRecipientsAction} />
         </PeriodFilter>
-        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} defaultAll={dates.hdfc === "all"} customDefault={customHdfcDefault(dates)} />
+        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} defaultAll={dates.hdfc === "all"} customDefault={customHdfcDefault(dates, monthShown(period, today))} />
 
         {rikash ? (
           <section className="rounded-2xl border border-primary/30 bg-primary/5 p-3" aria-label={`${rikash.name}'s debt`}>

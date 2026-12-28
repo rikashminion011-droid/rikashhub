@@ -8,6 +8,7 @@ import { ChoiceControl } from "@/components/shared/choice-control";
 import { DatePicker } from "@/components/shared/date-picker";
 import { ConfirmDialog } from "@/components/shared/option-dialogs";
 import { PageHeader } from "@/components/shared/page-header";
+import { SuggestionPopup } from "@/components/shared/suggestion-popup";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -212,6 +213,8 @@ function EntryDialog({ sessionId: initialSession, entry, date, foods, settings, 
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [listOpen, setListOpen] = useState(true);
+  const foodBox = useRef<HTMLDivElement>(null);
   const food = foods.find((f) => f.id === foodId) ?? null;
   const matches = query && !food ? foods.filter((f) => f.name.toLowerCase().includes(query.toLowerCase())).slice(0, 8) : [];
   const calculated = food ? nutritionFor(food, Number(quantity), unit) : null;
@@ -237,11 +240,11 @@ function EntryDialog({ sessionId: initialSession, entry, date, foods, settings, 
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
             <Field label="Food">
-              <div className="relative">
+              <div ref={foodBox} className="relative">
                 <Search className="absolute top-2.5 left-2 size-4 text-muted-foreground" />
-                <Input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setFoodId(null); }} placeholder="Search your library or type a name" className="pl-7 text-base sm:text-sm" />
-                {matches.length > 0 ? (
-                  <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-lg border bg-popover shadow-lg">
+                <Input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setFoodId(null); setListOpen(true); }} placeholder="Search your library or type a name" className="pl-7 text-base sm:text-sm" />
+                <SuggestionPopup open={listOpen && matches.length > 0} onClose={() => setListOpen(false)} anchor={foodBox}>
+                  <ul>
                     {matches.map((f) => (
                       <li key={f.id}>
                         <button type="button" onClick={() => { setFoodId(f.id); setQuery(f.name); setUnit(f.servingSize ? f.servingName || "serving" : f.basisUnit); setQuantity(f.servingSize ? "1" : String(f.basisAmount)); setTyped(false); }} className="flex w-full justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted">
@@ -251,7 +254,7 @@ function EntryDialog({ sessionId: initialSession, entry, date, foods, settings, 
                       </li>
                     ))}
                   </ul>
-                ) : null}
+                </SuggestionPopup>
               </div>
             </Field>
             <Field label="Meal">

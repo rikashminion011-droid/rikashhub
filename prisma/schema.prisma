@@ -1325,6 +1325,8 @@ model AutopayEntry {
   owner     AutopayOwner
   payDate   DateTime     @db.Date
   amount    Decimal      @db.Decimal(14, 2)
+  /// What the autopay is for (Netflix, insurance…). Empty when not given.
+  reason    String       @default("")
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
   deletedAt DateTime?

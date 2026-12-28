@@ -63,7 +63,8 @@ function describeFilters(filters: TxFilters, options: QuickPayOptions): string[]
   if (filters.categories?.length) lines.push(`Category: ${names(filters.categories, (id) => [...options.categories, ...options.creditCategories].find((c) => c.id === id)?.label)}`);
   if (filters.people?.length) lines.push(`People: ${names(filters.people, (id) => options.persons.find((p) => p.id === id)?.name)}`);
   if (filters.by?.length) lines.push(`Credited by: ${names(filters.by, (id) => options.persons.find((p) => p.id === id)?.name)}`);
-  lines.push(`Order: ${filters.order === "asc" ? "old to new" : "new to old"}`);
+  const [column, direction] = filters.sort?.split("-") ?? [];
+  lines.push(`Order: ${column ? `${column} amount, ${direction === "desc" ? "high to low" : "low to high"}` : filters.order === "asc" ? "old to new" : "new to old"}`);
   return lines;
 }
 

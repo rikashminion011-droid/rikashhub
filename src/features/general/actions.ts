@@ -40,7 +40,7 @@ export async function setThemeModeAction(raw: unknown): Promise<GeneralResult> {
     (await cookies()).set(THEME_COOKIE, mode.data, { path: "/", maxAge: 31_536_000, sameSite: "lax" });
     const { user, db } = await context();
     const general = (await getSettings(db, user.id)).general;
-    await saveSettingsSection(db, user.id, "general", { ...general, theme: { ...general.theme, mode: mode.data } });
+    await saveSettingsSection(db, user.id, "general", { ...general, theme: { ...general.theme, mode: mode.data, modeAt: Date.now() } });
     return { ok: true };
   } catch (error) {
     return failure(error, "theme mode");

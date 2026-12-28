@@ -644,7 +644,25 @@ async function totalsFor(db: PrismaClient, where: Prisma.TransactionWhereInput):
   return { debitPaise: sum("EXPENSE"), creditPaise: sum("INCOME"), count: groups.reduce((n, g) => n + g._count._all, 0) };
 }
 
-/** One page of the filtered transactions (newest first) and the totals for the whole filtered set. */
+/**
+ * The matching transactions in the chosen order: by date, or by the amount in the Debit or Credit column. Sorted by amount, the
+ * transactions with nothing in that column come after the ones that have an amount, by date. A self transfer shows in Debit.
+ */
+async function findOrdered(db: PrismaClient, where: Prisma.TransactionWhereInput, filters: Pick<TxFilters, "order" | "sort">, skip: number, take: number): Promise<RowWithRelations[]> {
+  const byDate: Prisma.TransactionOrderByWithRelationInput[] = filters.order === "asc" ? [{ occurredAt: "asc" }, { createdAt: "asc" }, { id: "asc" }] : [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }];
+  if (!filters.sort) return db.transaction.findMany({ where, include: includeForRows, orderBy: byDate, skip, take });
+
+  const [column, direction] = filters.sort.split("-") as ["debit" | "credit", "asc" | "desc"];
+  const inColumn: Prisma.TransactionWhereInput = { type: { in: column === "debit" ? ["EXPENSE", "TRANSFER"] : ["INCOME"] } };
+  const withAmount: Prisma.TransactionWhereInput = { AND: [where, inColumn] };
+  const count = await db.transaction.count({ where: withAmount });
+  const first = skip < count ? await db.transaction.findMany({ where: withAmount, include: includeForRows, orderBy: [{ amount: direction }, ...byDate], skip, take }) : [];
+  if (first.length === take) return first;
+  const rest = await db.transaction.findMany({ where: { AND: [where, { NOT: inColumn }] }, include: includeForRows, orderBy: byDate, skip: Math.max(0, skip - count), take: take - first.length });
+  return [...first, ...rest];
+}
+
+/** One page of the filtered transactions (newest first unless another order is chosen) and the totals for the whole filtered set. */
 export async function listTransactions(
   db: PrismaClient,
   userId: string,
@@ -658,28 +676,16 @@ export async function listTransactions(
   const pageCount = Math.max(1, Math.ceil(totals.count / size));
   const page = Math.min(filters.page, pageCount);
 
-  const rows = await db.transaction.findMany({
-    where,
-    include: includeForRows,
-    // Oldest first unless newest first was asked for.
-    orderBy: filters.order === "asc" ? [{ occurredAt: "asc" }, { createdAt: "asc" }, { id: "asc" }] : [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-    skip: (page - 1) * size,
-    take: size,
-  });
+  const rows = await findOrdered(db, where, filters, (page - 1) * size, size);
   const [withCredited, typeCounts] = await Promise.all([withCreditedBy(db, userId, rows.map(toRow)), typeCountsFor(db, userId, filters, creditedIds)]);
   return { rows: withCredited, totals, page, pageCount, typeCounts };
 }
 
-/** Every transaction matching the filters (for export), newest first. */
+/** Every transaction matching the filters (for export), in the same order as the list. */
 export async function listForExport(db: PrismaClient, userId: string, filters: TxFilters, limit = 20_000): Promise<{ rows: TxRow[]; totals: TxTotals; truncated: boolean }> {
   const where = buildWhere(userId, filters, await creditedIdsFor(db, userId, filters));
   const totals = await totalsFor(db, where);
-  const rows = await db.transaction.findMany({
-    where,
-    include: includeForRows,
-    orderBy: filters.order === "asc" ? [{ occurredAt: "asc" }, { createdAt: "asc" }, { id: "asc" }] : [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-    take: limit,
-  });
+  const rows = await findOrdered(db, where, filters, 0, limit);
   return { rows: await withCreditedBy(db, userId, rows.map(toRow)), totals, truncated: totals.count > rows.length };
 }
 

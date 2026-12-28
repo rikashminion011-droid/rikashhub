@@ -1,5 +1,6 @@
 "use client";
 
+import { Popover } from "@base-ui/react/popover";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Filter } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,25 +19,6 @@ type Load = (raw: unknown) => Promise<LifeResult<{ items: CalendarItem[]; failed
 type SaveFilter = (raw: unknown) => Promise<LifeResult<{ visible: CalendarSource[] | null }>>;
 
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** Closes a pop-over when you click or tap outside it, or press Escape. */
-function useDismiss(open: boolean, close: () => void) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, close]);
-  return ref;
-}
 
 /**
  * My Calendar. A "Show" dropdown at the top (All, or any mix of Reminders, To-Do, Planner, Habits, Monthly Due, Savings goals,
@@ -206,8 +188,6 @@ export function CalendarView({ today, settings, initial, initialFailed, load, sa
 
 /** The "Show" dropdown: All, or any mix of the sources. The choice is saved to the account. */
 function ShowFilter({ sources, visible, color, onChange }: { sources: CalendarSource[]; visible: CalendarSource[] | null; color: (s: CalendarSource) => string; onChange: (v: CalendarSource[] | null) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useDismiss(open, () => setOpen(false));
   const all = visible === null || visible.length === sources.length;
   const ticked = (s: CalendarSource) => visible === null || visible.includes(s);
   const label = all ? "All" : visible!.length === 0 ? "Nothing" : visible!.length === 1 ? SOURCE_LABEL[visible![0]!] : `${visible!.length} selected`;
@@ -217,28 +197,30 @@ function ShowFilter({ sources, visible, color, onChange }: { sources: CalendarSo
     onChange(next.length === sources.length ? null : sources.filter((x) => next.includes(x)));
   }
   return (
-    <div ref={ref} className="relative">
-      <Button size="sm" variant="outline" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <Popover.Root>
+      <Popover.Trigger render={<Button size="sm" variant="outline" />}>
         <Filter /> Show: {label} <ChevronDown className="opacity-60" />
-      </Button>
-      {open ? (
-        <div role="group" aria-label="What the calendar shows" className="absolute top-full left-0 z-40 mt-1 w-60 rounded-xl border bg-popover p-1 shadow-lg">
-          <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-semibold hover:bg-muted">
-            <input type="checkbox" checked={all} onChange={() => onChange(all ? [] : null)} className="size-4 accent-primary" />
-            All
-          </label>
-          <div className="my-1 border-t" />
-          {sources.map((s) => (
-            <label key={s} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm hover:bg-muted">
-              <input type="checkbox" checked={ticked(s)} onChange={() => toggle(s)} className="size-4 accent-primary" />
-              <span className="size-2.5 rounded-full" style={{ backgroundColor: color(s) }} />
-              {SOURCE_LABEL[s]}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={8} className="isolate z-[60]">
+          <Popover.Popup aria-label="What the calendar shows" className="max-h-(--available-height) w-60 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg outline-none">
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-semibold hover:bg-muted">
+              <input type="checkbox" checked={all} onChange={() => onChange(all ? [] : null)} className="size-4 accent-primary" />
+              All
             </label>
-          ))}
-          <p className="px-2.5 pt-1 pb-1.5 text-[11px] text-muted-foreground">Kept until you change it, on every device.</p>
-        </div>
-      ) : null}
-    </div>
+            <div className="my-1 border-t" />
+            {sources.map((s) => (
+              <label key={s} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm hover:bg-muted">
+                <input type="checkbox" checked={ticked(s)} onChange={() => toggle(s)} className="size-4 accent-primary" />
+                <span className="size-2.5 rounded-full" style={{ backgroundColor: color(s) }} />
+                {SOURCE_LABEL[s]}
+              </label>
+            ))}
+            <p className="px-2.5 pt-1 pb-1.5 text-[11px] text-muted-foreground">Kept until you change it, on every device.</p>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
@@ -246,53 +228,54 @@ function ShowFilter({ sources, visible, color, onChange }: { sources: CalendarSo
 function MonthPicker({ month, onPick }: { month: string; onPick: (month: string) => void }) {
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(+month.slice(0, 4));
-  const ref = useDismiss(open, () => setOpen(false));
   return (
-    <div ref={ref} className="relative">
-      <button
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setYear(+month.slice(0, 4));
+        setOpen(next);
+      }}
+    >
+      <Popover.Trigger
         type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => {
-          setYear(+month.slice(0, 4));
-          setOpen(!open);
-        }}
         className="flex h-8 min-w-36 items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold hover:bg-muted"
       >
         {formatMonth(month)} <ChevronDown className="size-3.5 opacity-60" />
-      </button>
-      {open ? (
-        <div role="dialog" aria-label="Choose a month" className="absolute top-full left-1/2 z-40 mt-1 w-64 -translate-x-1/2 rounded-xl border bg-popover p-2 shadow-lg">
-          <div className="mb-2 flex items-center justify-between">
-            <Button size="icon-sm" variant="ghost" aria-label="Previous year" onClick={() => setYear(year - 1)}>
-              <ChevronLeft />
-            </Button>
-            <span className="text-sm font-semibold tabular-nums">{year}</span>
-            <Button size="icon-sm" variant="ghost" aria-label="Next year" onClick={() => setYear(year + 1)}>
-              <ChevronRight />
-            </Button>
-          </div>
-          <div className="grid grid-cols-3 gap-1">
-            {MONTH_SHORT.map((m, i) => {
-              const value = `${year}-${String(i + 1).padStart(2, "0")}`;
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    onPick(value);
-                    setOpen(false);
-                  }}
-                  className={cn("h-9 rounded-lg text-sm", value === month ? "bg-primary font-semibold text-primary-foreground" : "hover:bg-muted")}
-                >
-                  {m}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-    </div>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="center" sideOffset={4} collisionPadding={8} className="isolate z-[60]">
+          <Popover.Popup aria-label="Choose a month" className="w-64 max-w-[calc(100vw-1rem)] rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg outline-none">
+            <div className="mb-2 flex items-center justify-between">
+              <Button size="icon-sm" variant="ghost" aria-label="Previous year" onClick={() => setYear(year - 1)}>
+                <ChevronLeft />
+              </Button>
+              <span className="text-sm font-semibold tabular-nums">{year}</span>
+              <Button size="icon-sm" variant="ghost" aria-label="Next year" onClick={() => setYear(year + 1)}>
+                <ChevronRight />
+              </Button>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {MONTH_SHORT.map((m, i) => {
+                const value = `${year}-${String(i + 1).padStart(2, "0")}`;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      onPick(value);
+                      setOpen(false);
+                    }}
+                    className={cn("h-9 rounded-lg text-sm", value === month ? "bg-primary font-semibold text-primary-foreground" : "hover:bg-muted")}
+                  >
+                    {m}
+                  </button>
+                );
+              })}
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

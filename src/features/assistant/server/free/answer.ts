@@ -358,9 +358,8 @@ async function dues(q: Asked, L: Lookups, p: Period): Promise<Built> {
       { label: "Shopping", value: inr(d.parts.shopping) },
       { label: "Other expenses", value: inr(d.parts.otherExpenses) },
       { label: "Monthly bills", value: inr(d.monthlyBills) },
-      { label: "Bank balances", value: inr(d.bankBalancesTotal) },
-      { label: "My Balance", value: inr(d.myBalance) },
-      { label: "New Balance", value: inr(d.newBalance) },
+      { label: "Balance Amount", value: inr(d.bankBalancesTotal) },
+      { label: "Balance after dues", value: inr(d.newBalance) },
       { label: "Debt still owed", value: `${inr(d.debt.remaining)} of ${inr(d.debt.total)}` },
     ],
     columns: ["Person", "Owes (₹)", "Paid (₹)", "Remaining (₹)"],
@@ -392,13 +391,13 @@ async function dues(q: Asked, L: Lookups, p: Period): Promise<Built> {
   }
   if (/\bbalances?\b|\bbank\b/.test(q.raw)) {
     return {
-      text: `**Bank balances**\nTotal **${inr(d.bankBalancesTotal)}** · My Balance ${inr(d.myBalance)} · New Balance ${inr(d.newBalance)}${d.bankBalances.length ? `\n\n${table(["Bank", "Balance"], d.bankBalances.map((b) => [b.bank, inr(b.rupees)]))}` : "\nNo balances typed in Update Balance yet."}`,
+      text: `**Bank balances**\nTotal **${inr(d.bankBalancesTotal)}** · after dues ${inr(d.newBalance)}${d.bankBalances.length ? `\n\n${table(["Bank", "Balance"], d.bankBalances.map((b) => [b.bank, inr(b.rupees)]))}` : "\nNo balances typed in Update Balance yet."}`,
       content,
       follow: [follow[0]!, follow[2]!],
     };
   }
   return {
-    text: `**Monthly Due, ${p.name}**\n- My Due: **${inr(d.myDue)}** (food ${inr(d.parts.food)}, HDFC statement ${inr(d.parts.hdfcStatement)}, shopping ${inr(d.parts.shopping)}, other ${inr(d.parts.otherExpenses)})\n- Monthly bills: ${inr(d.monthlyBills)}\n- Debt still owed: ${inr(d.debt.remaining)} of ${inr(d.debt.total)}\n- Bank balances: ${inr(d.bankBalancesTotal)} · My Balance ${inr(d.myBalance)} · New Balance ${inr(d.newBalance)}`,
+    text: `**Monthly Due, ${p.name}**\n- My Due: **${inr(d.myDue)}** (food ${inr(d.parts.food)}, HDFC statement ${inr(d.parts.hdfcStatement)}, shopping ${inr(d.parts.shopping)}, other ${inr(d.parts.otherExpenses)})\n- Monthly bills: ${inr(d.monthlyBills)}\n- Debt still owed: ${inr(d.debt.remaining)} of ${inr(d.debt.total)}\n- Balance Amount: ${inr(d.bankBalancesTotal)} · after dues ${inr(d.newBalance)}`,
     content,
     follow,
   };
