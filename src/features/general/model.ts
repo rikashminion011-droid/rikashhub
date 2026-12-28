@@ -23,6 +23,11 @@ const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time."
 export const DEFAULT_PRIMARY = "#7c3aed";
 export const DEFAULT_SURFACE = "#ffffff";
 
+export const FOOTER_PER_PAGE = [3, 4, 5, 6] as const;
+
+/** The footer's pages, so many at a time, each group swiped to in turn. The last may hold fewer. */
+export const footerGroups = <T>(items: readonly T[], perPage: number): T[][] => Array.from({ length: Math.ceil(items.length / perPage) }, (_, i) => items.slice(i * perPage, (i + 1) * perPage));
+
 /** A logo is kept small: a square picture resized in the browser, stored as a data URL (at most about 150 KB). */
 export const MAX_LOGO_LENGTH = 200_000;
 const logo = z
@@ -60,6 +65,8 @@ export const generalSchema = z.object({
   assistantDefault: z.boolean().default(false),
   /** The pages in the phone footer, in order (their addresses). Empty means the built-in choice. */
   footerPages: z.array(z.string().regex(/^\/[a-z0-9/-]*$/).max(200)).max(40).default([]),
+  /** How many of them show at a time; the rest are a swipe away. */
+  footerPerPage: z.number().int().min(FOOTER_PER_PAGE[0]).max(FOOTER_PER_PAGE.at(-1)!).default(5),
   /** Your own logo, replacing the "R" badge. Empty keeps the built-in one. */
   logo: logo.default(""),
 });

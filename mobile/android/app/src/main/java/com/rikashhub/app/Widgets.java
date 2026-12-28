@@ -54,6 +54,9 @@ final class Widgets {
     private static final long CONFIRM_MS = 10_000;
     private static final long CONFIRM_AFTER_MS = 500;
     private static final int[] SLEEP_BUTTONS = { R.id.sleep_1, R.id.sleep_2, R.id.sleep_3, R.id.sleep_4, R.id.sleep_5, R.id.sleep_6 };
+    private static final int[] DUE_LINES = { R.id.line_1, R.id.line_2, R.id.line_3, R.id.line_4 };
+    private static final int[] DUE_NAMES = { R.id.name_1, R.id.name_2, R.id.name_3, R.id.name_4 };
+    private static final int[] DUE_AMOUNTS = { R.id.amount_1, R.id.amount_2, R.id.amount_3, R.id.amount_4 };
     private static final int[] FAVOURITES = { R.id.favourite_1, R.id.favourite_2, R.id.favourite_3, R.id.favourite_4 };
 
     /** Something was saved outside the open page, which should then read its data again. */
@@ -478,28 +481,32 @@ final class Widgets {
         view.setOnClickPendingIntent(R.id.note_action, tap(context, tap));
     }
 
-    /** The balance and Monthly Due widgets: a line for each amount, or hidden with a message when there is no answer to show. */
+    /** The balance and Monthly Due widgets: the amounts, or hidden with a message when there is no answer to show. They are only ever in this drawing, never in the phone's storage. */
     private static void drawAmounts(Context context, String kind, JSONObject answer, String message) {
         boolean due = DUE.equals(kind);
         Class<? extends AppWidgetProvider> widget = due ? DueWidget.class : BalanceWidget.class;
         if (!present(context, widget)) return;
         boolean signedOut = store(context).getBoolean("signedOut", false);
-        RemoteViews view = new RemoteViews(context.getPackageName(), due ? R.layout.widget_due : R.layout.widget_balance);
-        boolean shown = answer != null && !signedOut;
-        // Amounts are only ever in this drawing, never in the phone's storage.
+        JSONObject shown = signedOut ? null : answer;
+        String text = signedOut ? context.getString(R.string.sign_in) : message;
+        Intent toggle = new Intent(shown != null ? HIDE : SHOW).putExtra("kind", kind).setData(Uri.parse("hub://amounts/" + kind));
+        PendingIntent tap = signedOut ? page(context, "/") : tap(context, toggle);
+        show(context, widget, due ? due(context, shown, text, tap) : balance(context, shown, text, tap));
+    }
+
+    private static RemoteViews balance(Context context, JSONObject shown, String message, PendingIntent tap) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_balance);
         boolean scrolls = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
-        view.setViewVisibility(scrolls ? R.id.list : R.id.rows, shown ? View.VISIBLE : View.GONE);
-        view.setViewVisibility(R.id.note, shown ? View.GONE : View.VISIBLE);
-        view.setTextViewText(R.id.total, shown && !due ? rupees(answer.optLong("totalPaise")) : context.getString(R.string.hidden_amount));
-        // Monthly Due has no total of its own: its lines take that place.
-        if (due) view.setViewVisibility(R.id.total, shown ? View.GONE : View.VISIBLE);
-        view.setTextViewText(R.id.note, signedOut ? context.getString(R.string.sign_in) : message);
+        view.setViewVisibility(scrolls ? R.id.list : R.id.rows, shown != null ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(R.id.note, shown != null ? View.GONE : View.VISIBLE);
+        view.setTextViewText(R.id.total, shown != null ? rupees(shown.optLong("totalPaise")) : context.getString(R.string.hidden_amount));
+        view.setTextViewText(R.id.note, message);
         view.removeAllViews(R.id.rows);
-        JSONArray rows = shown ? answer.optJSONArray("rows") : null;
+        JSONArray rows = shown != null ? shown.optJSONArray("rows") : null;
         List<RemoteViews> lines = new ArrayList<>();
         for (int i = 0; rows != null && i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
-            RemoteViews line = new RemoteViews(context.getPackageName(), due ? R.layout.widget_due_row : R.layout.widget_balance_row);
+            RemoteViews line = new RemoteViews(context.getPackageName(), R.layout.widget_balance_row);
             line.setTextViewText(R.id.name, row.optString("name"));
             line.setTextViewText(R.id.amount, rupees(row.optLong("amountPaise")));
             lines.add(line);
@@ -511,9 +518,61 @@ final class Widgets {
         } else {
             for (RemoteViews line : lines) view.addView(R.id.rows, line);
         }
-        Intent toggle = new Intent(shown ? HIDE : SHOW).putExtra("kind", kind).setData(Uri.parse("hub://amounts/" + kind));
-        view.setOnClickPendingIntent(R.id.widget, signedOut ? page(context, "/") : tap(context, toggle));
-        show(context, widget, view);
+        view.setOnClickPendingIntent(R.id.widget, tap);
+        return view;
+    }
+
+    /** From Android 12 a wide widget has the full names and a heading; a narrow one (and before that, every one) has short names, so nothing is cut off. */
+    private static RemoteViews due(Context context, JSONObject shown, String message, PendingIntent tap) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return due(context, shown, message, tap, false);
+        return new RemoteViews(Map.of(new SizeF(100, 100), due(context, shown, message, tap, false), new SizeF(210, 150), due(context, shown, message, tap, true)));
+    }
+
+    /** "Balance on <date>" is large at the top, with the other amounts below it; all of them share the height, so all are always in view. */
+    private static RemoteViews due(Context context, JSONObject shown, String message, PendingIntent tap, boolean wide) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_due);
+        view.setOnClickPendingIntent(R.id.widget, tap);
+        view.setViewVisibility(R.id.heading, shown == null || wide ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(R.id.total, shown == null ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(R.id.note, shown == null ? View.VISIBLE : View.GONE);
+        view.setTextViewText(R.id.note, message);
+        view.setViewVisibility(R.id.main_name, View.GONE);
+        view.setViewVisibility(R.id.main_amount, View.GONE);
+        int line = 0;
+        JSONArray rows = shown == null ? null : shown.optJSONArray("rows");
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            String name = row.optString("name");
+            String amount = rupees(row.optLong("amountPaise"));
+            if (name.startsWith("Balance on ") || name.equals("Balance after dues")) {
+                view.setViewVisibility(R.id.main_name, View.VISIBLE);
+                view.setViewVisibility(R.id.main_amount, View.VISIBLE);
+                // "Balance on 6th December" as "Balance on 6th Dec" where there is little room.
+                view.setTextViewText(R.id.main_name, wide ? name : name.replaceAll("(\\d\\w+ \\p{L}{3})\\p{L}+", "$1"));
+                view.setTextViewText(R.id.main_amount, amount);
+            } else if (line < DUE_LINES.length) {
+                view.setViewVisibility(DUE_LINES[line], View.VISIBLE);
+                view.setTextViewText(DUE_NAMES[line], wide ? name : shortName(name));
+                view.setTextViewText(DUE_AMOUNTS[line], amount);
+                line++;
+            }
+        }
+        for (; line < DUE_LINES.length; line++) view.setViewVisibility(DUE_LINES[line], View.GONE);
+        return view;
+    }
+
+    /** The website's names, shortened to fit beside an amount in a narrow widget. */
+    private static String shortName(String name) {
+        switch (name) {
+            case "My Monthly Bills":
+                return "Bills";
+            case "Debt Amount":
+                return "Debt";
+            case "Balance Amount":
+                return "Balance";
+            default:
+                return name;
+        }
     }
 
     private static String label(JSONObject favourite) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceControl } from "@/components/shared/choice-control";
 import { SearchSelect } from "@/components/shared/search-select";
 import { ArrowDown, ArrowUp, ImagePlus, Loader2, Moon, Plus, RotateCcw, Sun, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -16,7 +17,7 @@ import type { SettingsFormActions } from "@/features/quick-pay/components/settin
 import type { QuickPaySettingsData } from "@/features/quick-pay/settings-model";
 import { cn } from "@/lib/utils";
 import type { saveProfileAction } from "../actions";
-import { DATE_FORMATS, DATE_FORMAT_LABEL, DEFAULT_PRIMARY, DEFAULT_SURFACE, MAX_LOGO_LENGTH, formatClock, formatDateWith, formatTimeWith, modeNow, type GeneralSettings, themeColors } from "../model";
+import { DATE_FORMATS, DATE_FORMAT_LABEL, DEFAULT_PRIMARY, DEFAULT_SURFACE, FOOTER_PER_PAGE, MAX_LOGO_LENGTH, formatClock, formatDateWith, formatTimeWith, modeNow, type GeneralSettings, themeColors } from "../model";
 import type { ProfileData } from "../server";
 
 export interface GeneralPage {
@@ -184,7 +185,7 @@ export function GeneralSettingsSection({
         </CardContent>
       </Card>
 
-      <FooterCard chosen={draft.footerPages} pages={pages} titleOf={titleOf} onChange={(footerPages) => setDraft({ ...draft, footerPages })} />
+      <FooterCard perPage={draft.footerPerPage} onPerPage={(footerPerPage) => setDraft({ ...draft, footerPerPage })} chosen={draft.footerPages} pages={pages} titleOf={titleOf} onChange={(footerPages) => setDraft({ ...draft, footerPages })} />
 
       <LogoCard logo={draft.logo} onChange={(logo) => setDraft({ ...draft, logo })} />
 
@@ -412,7 +413,7 @@ function ClockPreview({ format }: { format: Pick<GeneralSettings, "dateFormat" |
   );
 }
 
-function FooterCard({ chosen, pages, titleOf, onChange }: { chosen: string[]; pages: readonly GeneralPage[]; titleOf: (href: string) => string; onChange: (pages: string[]) => void }) {
+function FooterCard({ perPage, onPerPage, chosen, pages, titleOf, onChange }: { perPage: number; onPerPage: (n: number) => void; chosen: string[]; pages: readonly GeneralPage[]; titleOf: (href: string) => string; onChange: (pages: string[]) => void }) {
   const [adding, setAdding] = useState("");
   const left = pages.filter((p) => !chosen.includes(p.href));
   const move = (i: number, delta: -1 | 1) => {
@@ -426,9 +427,13 @@ function FooterCard({ chosen, pages, titleOf, onChange }: { chosen: string[]; pa
     <Card>
       <CardHeader>
         <CardTitle>Phone footer</CardTitle>
-        <CardDescription>The pages in the bar at the bottom of the screen on a phone, in this order. Five show at a time; swipe the bar for the rest. With none chosen, the footer shows a built-in set.</CardDescription>
+        <CardDescription>The pages in the bar at the bottom of the screen on a phone, in this order. Those shown share the width evenly; swipe the bar for the rest. With none chosen, the footer shows a built-in set.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        <div className="space-y-1.5 text-sm">
+          <span className="block font-medium">Pages shown at a time</span>
+          <ChoiceControl label="Pages shown at a time" choices={FOOTER_PER_PAGE.map((n) => ({ value: String(n), label: String(n) }))} value={String(perPage)} onChange={(n) => onPerPage(Number(n))} />
+        </div>
         {chosen.length === 0 ? (
           <p className="text-sm text-muted-foreground">No pages chosen yet: the built-in set is used.</p>
         ) : (

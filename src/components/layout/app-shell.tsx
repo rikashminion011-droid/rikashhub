@@ -44,7 +44,7 @@ export function AppShell({
   /** Shown in the header just before the user menu (Update Balance). */
   headerExtra?: ReactNode;
   /** Settings > General: light or dark mode, the clock's format, your logo and whether the Assistant starts on. */
-  general: Pick<GeneralSettings, "theme" | "dateFormat" | "timeFormat" | "showSeconds" | "logo" | "assistantDefault" | "footerPages">;
+  general: Pick<GeneralSettings, "theme" | "dateFormat" | "timeFormat" | "showSeconds" | "logo" | "assistantDefault" | "footerPages" | "footerPerPage">;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -116,7 +116,7 @@ export function AppShell({
 
         {/* Quick Pay (Quick Entry, Transaction History, Add Bulk…) uses the full width: only a hair of space is left at the edges so boxes never touch the screen. Transaction History also ends right under its page bar. */}
         <main className={cn("w-full flex-1", (pathname.startsWith("/quick-pay") || pathname.startsWith("/bank-statement")) ? "px-1 py-3 lg:py-5" : "mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8", pathname === "/quick-pay/transactions" ? "pb-[calc(var(--footer-h)+0.5rem)] md:pb-2 lg:pb-2" : "pb-[calc(var(--footer-h)+1.25rem)] md:pb-5 lg:pb-8")}>{children}</main>
-        <MobileFooterNav pages={general.footerPages} layout={layout} blocked={blocked} />
+        <MobileFooterNav pages={general.footerPages} perPage={general.footerPerPage} layout={layout} blocked={blocked} />
       </div>
     </div>
   );

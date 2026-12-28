@@ -4,26 +4,26 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ALL_NAV_ITEMS, findNavItem } from "@/config/navigation";
+import { footerGroups } from "@/features/general/model";
 import { titleOf, type NavLayout } from "@/features/navigation/model";
 import { cn } from "@/lib/utils";
 
 /** The pages in the footer when none are chosen in Settings › General. */
 export const DEFAULT_FOOTER_PAGES = ["/quick-pay", "/dashboard", "/calendar", "/quick-pay/transactions", "/food", "/reminders", "/todo", "/notes", "/habits", "/sleep"];
-const PER_SET = 5;
 
 /**
- * The phone footer: the pages chosen in Settings › General (or a few useful ones), five at a time. Swipe left or right for the
- * next five; tap to open. Hidden from tablet width up, where the side navigator is.
+ * The phone footer: the pages chosen in Settings › General (or a few useful ones), as many at a time as chosen there. Those
+ * shown share the width evenly, however few they are. Swipe left or right for the next ones; tap to open. Hidden from tablet width up, where the side navigator is.
  */
-export function MobileFooterNav({ pages, layout, blocked }: { pages: readonly string[]; layout: NavLayout; blocked: readonly string[] }) {
+export function MobileFooterNav({ pages, perPage, layout, blocked }: { pages: readonly string[]; perPage: number; layout: NavLayout; blocked: readonly string[] }) {
   const pathname = usePathname();
   const known = new Map(ALL_NAV_ITEMS.map((i) => [i.href, i]));
   const items = (pages.length ? pages : DEFAULT_FOOTER_PAGES).filter((href) => known.has(href) && !blocked.includes(href)).map((href) => known.get(href)!);
-  const sets = Array.from({ length: Math.ceil(items.length / PER_SET) }, (_, i) => items.slice(i * PER_SET, i * PER_SET + PER_SET));
+  const sets = footerGroups(items, perPage);
   const current = findNavItem(pathname)?.href;
   const [set, setSet] = useState(() => Math.max(0, sets.findIndex((s) => s.some((i) => i.href === current))));
   const scroller = useRef<HTMLDivElement>(null);
-  // Opens on the five that hold the page you are on.
+  // Opens on the group that holds the page you are on.
   const startSet = useRef(set);
   useEffect(() => {
     const el = scroller.current;
@@ -42,12 +42,12 @@ export function MobileFooterNav({ pages, layout, blocked }: { pages: readonly st
         }}
       >
         {sets.map((group, i) => (
-          <ul key={i} className="grid w-full shrink-0 snap-start grid-cols-5" aria-label={`Pages ${i * PER_SET + 1} to ${i * PER_SET + group.length}`}>
+          <ul key={i} className="flex w-full shrink-0 snap-start" aria-label={`Pages ${i * perPage + 1} to ${i * perPage + group.length}`}>
             {group.map((item) => {
               const Icon = item.icon;
               const active = item.href === current;
               return (
-                <li key={item.href}>
+                <li key={item.href} className="min-w-0 flex-1">
                   <Link href={item.href} prefetch={item.href === "/quick-pay" ? true : undefined /* fetched in full ahead of time, so it opens at once */} aria-current={active ? "page" : undefined} className={cn("flex h-14 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-medium", active ? "text-primary" : "text-muted-foreground")}>
                     <span className={cn("flex h-7 w-11 items-center justify-center rounded-full transition-colors", active && "bg-primary/15")}>
                       <Icon className="size-5" />
