@@ -3,6 +3,7 @@ import { label, labelListSchema } from "@/features/life/labels";
 import { istDateOf, istInstant, istTimeOf } from "@/features/quick-pay/datetime";
 import { addMonthsClamped } from "@/lib/date-range";
 import { plusDays } from "@/features/life/dates";
+import { SCROLL_SOURCES } from "@/features/less-scroll/model";
 
 /**
  * Reminders you set yourself. One pops up while the app is open (and as a browser notification when allowed) at its time or,
@@ -47,6 +48,11 @@ export interface ReminderRow {
   sourceType: string | null;
   sourceId: string | null;
 }
+
+/** Sources with their own page and pop-up: My Schedule and Less Scrolling. */
+export const OTHER_SOURCES: readonly string[] = ["schedule", ...SCROLL_SOURCES];
+/** Whether it is one of the Reminders page's own, which ask Completed, Decline or Snooze. */
+export const isOwnReminder = (r: { sourceType: string | null }) => !OTHER_SOURCES.includes(r.sourceType ?? "");
 
 /** When it next goes off: the snooze time, else its time. */
 export const alertAt = (r: Pick<ReminderRow, "dueAt" | "snoozedUntil">) => r.snoozedUntil ?? r.dueAt;

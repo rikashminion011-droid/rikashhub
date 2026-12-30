@@ -11,7 +11,7 @@ import { listSchedule } from "@/features/schedule/server/service";
 import { getSleepNowState } from "@/features/sleep/server/tracking";
 import { toPaise } from "@/lib/finance";
 import { challengeAlerts, tasksLeft, type ChallengeAlerts } from "../challenges";
-import { upcomingAlerts, type PhoneAlert } from "../model";
+import { upcomingAlerts, type PhoneAlert, type ReminderAlerts } from "../model";
 import { favouritesOf, sleepButtons, uniqueNotes, type Favourite } from "../widgets";
 
 export async function phoneAlerts(db: PrismaClient, userId: string, now = new Date()): Promise<PhoneAlert[]> {
@@ -20,6 +20,12 @@ export async function phoneAlerts(db: PrismaClient, userId: string, now = new Da
     listSchedule(db, userId),
   ]);
   return upcomingAlerts(reminders.map(toReminder), events, now);
+}
+
+/** The reminders the app itself shows with buttons, none when notifications are turned off in Settings. */
+export async function phoneReminderAlerts(db: PrismaClient, userId: string, settings: QuickPaySettingsData, now = new Date()): Promise<ReminderAlerts> {
+  const { browserNotifications, snoozeMinutes } = settings.reminders;
+  return { alerts: browserNotifications ? (await phoneAlerts(db, userId, now)).filter((a) => a.reminderId) : [], snoozeMinutes };
 }
 
 export async function phoneChallengeAlerts(db: PrismaClient, userId: string, settings: QuickPaySettingsData, now = new Date()): Promise<ChallengeAlerts> {

@@ -11,6 +11,8 @@
     <string name="downloading">Downloading %1$s</string>
     <string name="save_failed">The file could not be saved.</string>
 
+    <string name="share_payment">My Hub: add payment</string>
+
     <!-- Widgets -->
     <string name="widget_payment">Payment entry</string>
     <string name="widget_payment_about">Add a debit or credit, or save a usual payment with one tap.</string>
@@ -70,4 +72,23 @@
     <string name="channel_alarm">Challenges (alarm sound)</string>
     <string name="channel_silent">Challenges (no sound)</string>
     <string name="challenge_failed">Not ticked: no answer from My Hub. Check the internet and press the button again.</string>
+
+    <!-- Reminders -->
+    <string name="channel_reminders">Reminders</string>
+    <string name="channel_reminders_about">Your reminders and schedule</string>
+    <string name="completed">Completed</string>
+    <string name="decline">Decline</string>
+    <string name="snooze">Snooze</string>
+    <string name="snooze_ask">Remind me again after</string>
+    <string name="back">Back</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$d hr</string>
+    <plurals name="days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="snoozed">I will remind you again in %1$s</string>
+    <string name="completed_saved">Completed</string>
+    <string name="declined">Declined. It stays on your Reminders list.</string>
+    <string name="reminder_failed">Not saved: no answer from My Hub. Check the internet and press Completed again.</string>
 </resources>

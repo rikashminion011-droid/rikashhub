@@ -5,14 +5,12 @@ import { useEffect } from "react";
 import type { LifeResult } from "@/features/life/result";
 import type { ChallengeAlerts } from "../challenges";
 import type { PhoneAlert } from "../model";
-import { clearPhone, isPhoneApp, setPhoneAlerts, setPhoneChallenges } from "../phone";
+import { CHANGED, clearPhone, isPhoneApp, setPhoneAlerts, setPhoneChallenges } from "../phone";
 
 const EVERY_MS = 60_000;
-/** Sent by the app (MainActivity.java) when it is opened again after a widget or a notification saved something. */
-const CHANGED = "my-hub-changed";
 
 /** In the phone app only: keeps the phone's alarms the same as the reminders and challenges here, while it is open and as it is put away. */
-export function PhoneAlerts({ load }: { load: () => Promise<LifeResult<{ alerts: PhoneAlert[]; challenges: ChallengeAlerts }>> }) {
+export function PhoneAlerts({ load }: { load: () => Promise<LifeResult<{ alerts: PhoneAlert[]; snoozeMinutes: number[]; challenges: ChallengeAlerts }>> }) {
   const router = useRouter();
   useEffect(() => {
     if (!isPhoneApp()) return;
@@ -29,7 +27,7 @@ export function PhoneAlerts({ load }: { load: () => Promise<LifeResult<{ alerts:
         const result = await load();
         // Signed out meanwhile: the sign-in page has cleared the alarms.
         if (result.ok && !stopped) {
-          await setPhoneAlerts(result.alerts);
+          await setPhoneAlerts(result.alerts, result.snoozeMinutes);
           await setPhoneChallenges(result.challenges);
         }
       } catch (error) {

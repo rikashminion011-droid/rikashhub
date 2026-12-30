@@ -1,8 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { istDateOf, istInstant } from "@/features/quick-pay/datetime";
-import { SCROLL_SOURCES } from "@/features/less-scroll/model";
-import { isDueNow, missedMovesTo, nextDue, type ReminderInput, type ReminderRow, type Repeat } from "../model";
+import { OTHER_SOURCES, isDueNow, missedMovesTo, nextDue, type ReminderInput, type ReminderRow, type Repeat } from "../model";
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -35,7 +34,7 @@ export async function rollMissedRepeats(db: PrismaClient, userId: string, now = 
 
 export async function listReminders(db: PrismaClient, userId: string): Promise<ReminderRow[]> {
   // My Schedule's reminders are set from the schedule entry, and Less Scrolling's from its settings, so they are not listed (or changed) here.
-  const rows = await db.userReminder.findMany({ where: { userId, deletedAt: null, OR: [{ sourceType: null }, { sourceType: { notIn: ["schedule", ...SCROLL_SOURCES] } }] }, orderBy: [{ dueAt: "asc" }], take: 2000 });
+  const rows = await db.userReminder.findMany({ where: { userId, deletedAt: null, OR: [{ sourceType: null }, { sourceType: { notIn: [...OTHER_SOURCES] } }] }, orderBy: [{ dueAt: "asc" }], take: 2000 });
   return rows.map(toReminder);
 }
 
@@ -98,6 +97,17 @@ export async function snoozeReminder(db: PrismaClient, userId: string, id: strin
 export async function dismissReminder(db: PrismaClient, userId: string, id: string, now = new Date()) {
   await own(db, userId, id);
   await db.userReminder.update({ where: { id }, data: { notifiedAt: now, dismissedAt: now } });
+}
+
+export type ReminderAnswer = { answer: "DONE" } | { answer: "DECLINE" } | { answer: "SNOOZE"; minutes: number };
+
+/** The phone's pop-up and notification buttons. Pressed again after no answer came, Completed does not skip a repeating reminder's next time. */
+export async function answerReminder(db: PrismaClient, userId: string, id: string, a: ReminderAnswer, now = new Date()) {
+  if (a.answer === "SNOOZE") return snoozeReminder(db, userId, id, a.minutes, now);
+  if (a.answer === "DECLINE") return dismissReminder(db, userId, id, now);
+  const r = await own(db, userId, id);
+  if (r.status === "COMPLETED" || (r.snoozedUntil ?? r.dueAt) > now) return;
+  await completeReminder(db, userId, id, true, now);
 }
 
 /** Marks reminders as announced (they popped up), so they do not pop up again for this moment. */

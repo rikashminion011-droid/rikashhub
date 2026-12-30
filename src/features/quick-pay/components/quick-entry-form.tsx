@@ -29,6 +29,8 @@ export interface EntryPrefill {
   amountPaise: number;
   /** YYYY-MM-DD; today when left out. */
   date?: string;
+  /** The bank; the usual one when left out. */
+  accountId?: string | null;
 }
 
 /** A new entry that was just saved, for whoever opened the form. */
@@ -38,6 +40,8 @@ export interface SavedEntry {
   reason: string;
   amountPaise: number;
 }
+
+const withBank = (form: FormState, accountId?: string | null): FormState => (accountId ? { ...form, accountId } : form);
 
 export function QuickEntryForm({
   initialOptions,
@@ -72,7 +76,15 @@ export function QuickEntryForm({
     initialEntry
       ? fromEntry(initialEntry, initialOptions.settings)
       : prefill
-        ? { ...emptyState(initialOptions.settings, initialOptions), type: "DEBIT", reason: prefill.reason, amount: (prefill.amountPaise / 100).toFixed(2).replace(/\.00$/, "") }
+        ? withBank(
+            {
+              ...(startType ? startState("DEBIT", initialOptions) : emptyState(initialOptions.settings, initialOptions)),
+              type: "DEBIT",
+              reason: prefill.reason,
+              amount: (prefill.amountPaise / 100).toFixed(2).replace(/\.00$/, ""),
+            },
+            prefill.accountId,
+          )
         : startType
           ? startState(startType, initialOptions)
           : emptyState(initialOptions.settings, initialOptions),

@@ -1,5 +1,5 @@
 import type { ChallengeAlerts } from "./challenges";
-import { phoneChanges, type PendingAlert, type PhoneAlert } from "./model";
+import { phoneChanges, type PendingAlert, type PhoneAlert, type ReminderAlerts } from "./model";
 
 type Permission = { display: "granted" | "denied" | "prompt" | "prompt-with-rationale" };
 
@@ -18,7 +18,17 @@ interface Hub {
   setChallengeAlerts(options: ChallengeAlerts): Promise<void>;
   /** From app version 1.1: takes away the challenge notifications and everything the home-screen widgets show. */
   signedOut(): Promise<void>;
+  /** From app version 1.6: sets exactly these reminders, which pop up with Completed, Decline and Snooze. */
+  setReminderAlerts(options: ReminderAlerts): Promise<void>;
+  /** From app version 1.6: takes a reminder answered here off the phone's notifications. */
+  reminderAnswered(options: { reminderId: string }): Promise<void>;
 }
+
+/** Sent by the app (MainActivity.java) when it is opened again after a widget or a notification saved something; also here after a reminder is answered. */
+export const CHANGED = "my-hub-changed";
+/** Sent by the app when a reminder rings while a page is open, and when some were answered outside the page (their ids). */
+export const REMINDER_RANG = "my-hub-reminder-rang";
+export const REMINDER_ANSWERED = "my-hub-reminder-answered";
 
 /** Put on the page by the phone app before anything else runs; absent in every browser. */
 type PhoneWindow = Window & { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: { LocalNotifications?: LocalNotifications; Hub?: Partial<Hub> } } };
@@ -54,10 +64,23 @@ export async function clearPhone(): Promise<void> {
   await hub()?.signedOut?.();
 }
 
+/** Takes a reminder answered on the page off the phone's notifications. */
+export async function clearPhoneReminder(reminderId: string): Promise<void> {
+  await hub()?.reminderAnswered?.({ reminderId });
+}
+
 /** Makes the phone ring exactly these alerts. Asks for permission the first time there is something to ring. */
-export async function setPhoneAlerts(alerts: readonly PhoneAlert[]): Promise<void> {
+export async function setPhoneAlerts(all: readonly PhoneAlert[], snoozeMinutes: number[] = []): Promise<void> {
   const phone = notifications();
   if (!phone) return;
+  const app = hub();
+  // Older app versions ring every alert as a plain notification.
+  const popUps = app?.setReminderAlerts ? all.filter((a) => a.reminderId) : [];
+  const alerts = app?.setReminderAlerts ? all.filter((a) => !a.reminderId) : all;
+  if (app?.setReminderAlerts) {
+    if (popUps.length > 0) await allowed(phone);
+    await app.setReminderAlerts({ alerts: popUps, snoozeMinutes });
+  }
   const { set, cancel } = phoneChanges(alerts, (await phone.getPending()).notifications, Date.now());
   if (cancel.length > 0) await phone.cancel({ notifications: cancel.map((id) => ({ id })) });
   if (set.length === 0) return;

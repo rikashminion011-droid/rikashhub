@@ -158,11 +158,35 @@ public class HubPlugin extends Plugin {
         });
     }
 
+    /** The coming reminders and their snooze choices. */
+    @PluginMethod
+    public void setReminderAlerts(PluginCall call) {
+        JSArray alerts = call.getArray("alerts");
+        if (alerts == null) {
+            call.reject("No alerts were given.");
+            return;
+        }
+        Context app = getContext().getApplicationContext();
+        getActivity().runOnUiThread(() -> {
+            Reminders.set(app, alerts, call.getArray("snoozeMinutes"));
+            call.resolve();
+        });
+    }
+
+    /** Answered on the page, so its notification goes too. */
+    @PluginMethod
+    public void reminderAnswered(PluginCall call) {
+        String id = call.getString("reminderId");
+        if (id != null) Reminders.hide(getContext(), id);
+        call.resolve();
+    }
+
     @PluginMethod
     public void signedOut(PluginCall call) {
         Context app = getContext().getApplicationContext();
         getActivity().runOnUiThread(() -> {
             Challenges.clear(app);
+            Reminders.clear(app);
             Widgets.signedOut(app);
             call.resolve();
         });

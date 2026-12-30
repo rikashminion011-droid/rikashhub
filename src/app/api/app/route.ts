@@ -5,13 +5,14 @@ import { ExpenseError } from "@/features/expenses/server/service";
 import { deleteFoodEntryAction, saveFoodEntryAction } from "@/features/food/actions";
 import { MEALS, type Meal } from "@/features/food/pricing";
 import { LEGACY_ID } from "@/features/native-app/challenges";
-import { finishChallengeDay, foodWidget, paymentWidget, phoneChallengeAlerts, sleepWidget } from "@/features/native-app/server/service";
+import { finishChallengeDay, foodWidget, paymentWidget, phoneChallengeAlerts, phoneReminderAlerts, sleepWidget } from "@/features/native-app/server/service";
 import { dueRows, widgetEntry } from "@/features/native-app/widgets";
 import { monthlyDueFigures } from "@/features/monthly-due/server/figures";
 import { getUpdateBalances } from "@/features/monthly-due/server/service";
 import { deleteEntryAction, saveEntryAction } from "@/features/quick-pay/actions";
 import { getSettings } from "@/features/quick-pay/server/prefs";
 import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
+import { answerReminder } from "@/features/reminders/server/service";
 import { undoSleepAction } from "@/features/sleep/server/tracking";
 import { sleepEventAction } from "@/features/sleep/tracking-actions";
 import { canOpen } from "@/features/users/plans";
@@ -20,7 +21,7 @@ import { getPrisma } from "@/lib/db/prisma";
 import { RateLimiter } from "@/lib/security/rate-limit";
 
 /**
- * What the phone app's home-screen widgets and challenge notifications ask for, with the app's own signed-in session. The header
+ * What the phone app's home-screen widgets, challenge notifications and reminder pop-ups ask for, with the app's own signed-in session. The header
  * is one no other website can add to a request here, so another site can never use the session (as Server Actions check theirs).
  */
 const APP_HEADER = "x-my-hub-app";
@@ -42,6 +43,9 @@ const requestSchema = z.discriminatedUnion("do", [
   z.object({ do: z.literal("save-sleep"), requestId: id, actionId: z.string().min(1).max(40), at: z.iso.datetime().optional() }),
   z.object({ do: z.literal("undo-sleep"), id }),
   z.object({ do: z.literal("challenge-done"), challengeId: z.union([id, z.literal(LEGACY_ID)]), date: z.iso.date() }),
+  z.object({ do: z.literal("reminder-done"), reminderId: id }),
+  z.object({ do: z.literal("reminder-decline"), reminderId: id }),
+  z.object({ do: z.literal("reminder-snooze"), reminderId: id, minutes: z.number().int().min(1).max(10_080) }),
 ]);
 type AppRequest = z.infer<typeof requestSchema>;
 
@@ -59,6 +63,9 @@ const PAGE: Record<AppRequest["do"], string> = {
   "save-sleep": "/sleep",
   "undo-sleep": "/sleep",
   "challenge-done": "/habits",
+  "reminder-done": "/reminders",
+  "reminder-decline": "/reminders",
+  "reminder-snooze": "/reminders",
 };
 
 const no = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status });
@@ -105,6 +112,13 @@ async function answer(userId: string, ask: AppRequest): Promise<{ ok: boolean }>
       await finishChallengeDay(db, userId, ask.challengeId, ask.date);
       for (const path of ["/habits", "/calendar", "/dashboard"]) revalidatePath(path);
       return { ok: true, ...{ challenges: await phoneChallengeAlerts(db, userId, await getSettings(db, userId)) } };
+    }
+    case "reminder-done":
+    case "reminder-decline":
+    case "reminder-snooze": {
+      await answerReminder(db, userId, ask.reminderId, ask.do === "reminder-snooze" ? { answer: "SNOOZE", minutes: ask.minutes } : { answer: ask.do === "reminder-done" ? "DONE" : "DECLINE" });
+      for (const path of ["/reminders", "/calendar", "/planner"]) revalidatePath(path);
+      return { ok: true, ...{ reminders: await phoneReminderAlerts(db, userId, await getSettings(db, userId)) } };
     }
   }
 }

@@ -13,7 +13,9 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import java.util.HashSet;
 import java.util.Set;
+import org.json.JSONArray;
 
 public class MainActivity extends BridgeActivity {
 
@@ -79,13 +81,44 @@ public class MainActivity extends BridgeActivity {
         else view.goBack();
     }
 
-    /** A widget or a notification saved something while this page was away: the page reads its data again. */
+    /** The page on the screen, while there is one. */
+    private static MainActivity shown;
+    /** Reminders answered outside the page, which then closes its own pop-up of them. */
+    private static final Set<String> ANSWERED = new HashSet<>();
+
     @Override
     public void onResume() {
         super.onResume();
-        if (!Widgets.changed || bridge == null) return;
+        shown = this;
+        tellPage();
+    }
+
+    @Override
+    public void onPause() {
+        if (shown == this) shown = null;
+        super.onPause();
+    }
+
+    /** A widget or a notification saved something while this page was away: the page reads its data again. */
+    private void tellPage() {
+        if (bridge == null) return;
+        if (!ANSWERED.isEmpty()) {
+            bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('my-hub-reminder-answered', { detail: " + new JSONArray(ANSWERED) + " }))", null);
+            ANSWERED.clear();
+        }
+        if (!Widgets.changed) return;
         Widgets.changed = false;
         bridge.getWebView().evaluateJavascript("window.dispatchEvent(new Event('my-hub-changed'))", null);
+    }
+
+    static void reminderAnswered(String id) {
+        ANSWERED.add(id);
+        if (shown != null) shown.tellPage();
+    }
+
+    /** The open page shows its pop-up at once instead of at its next look. */
+    static void reminderRang() {
+        if (shown != null && shown.bridge != null) shown.bridge.getWebView().evaluateJavascript("window.dispatchEvent(new Event('my-hub-reminder-rang'))", null);
     }
 
     /** Sleep may have been recorded in the app, so its widget reads again as the app is left. */

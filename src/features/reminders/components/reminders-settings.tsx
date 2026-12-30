@@ -56,7 +56,7 @@ export function RemindersSettingsSection({ settings, actions, onSaved }: { setti
         <SettingCheck checked={draft.remindByDefault} onChange={(remindByDefault) => setDraft({ ...draft, remindByDefault })}>
           New reminders start with &quot;Remind me&quot; on
         </SettingCheck>
-        <p className="text-xs text-muted-foreground">In a browser, reminders reach you only while My Hub is open. The My Hub Android app also rings them while it is closed.</p>
+        <p className="text-xs text-muted-foreground">In a browser, reminders reach you only while My Hub is open. The My Hub Android app also rings them while it is closed, with Completed, Decline and Snooze.</p>
       </div>
     </SectionCard>
   );

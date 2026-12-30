@@ -32,12 +32,13 @@ import org.json.JSONObject;
 
 /**
  * The box the payment widget opens over the home screen. It shows the website's own Quick Entry form (bank, category, split, debt
- * and the rest), so an option added there is here too. Every other page opens in the app itself.
+ * and the rest), so an option added there is here too. A bank SMS shared to the app opens it with the payment filled in. Every other page opens in the app itself.
  */
 public class PaymentActivity extends AppCompatActivity {
 
     private static final String BOX = "/quick-pay/box";
     private static final int TALLEST_DP = 640;
+    private static final int LONGEST_SMS = 2000;
 
     private WebView web;
     private View loading;
@@ -55,7 +56,7 @@ public class PaymentActivity extends AppCompatActivity {
         web = findViewById(R.id.web);
         loading = findViewById(R.id.loading);
         problem = findViewById(R.id.problem);
-        address = HubApi.SITE + BOX + "?type=" + ("CREDIT".equals(getIntent().getStringExtra("choice")) ? "CREDIT" : "DEBIT");
+        address = addressFor(getIntent());
         findViewById(R.id.close).setOnClickListener((view) -> finish());
         fitAboveKeyboard();
 
@@ -90,6 +91,23 @@ public class PaymentActivity extends AppCompatActivity {
             }
         );
         load();
+    }
+
+    /** Another SMS shared while the box is still open. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        address = addressFor(intent);
+        load();
+    }
+
+    private static String addressFor(Intent intent) {
+        CharSequence shared = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getCharSequenceExtra(Intent.EXTRA_TEXT) : null;
+        if (shared == null) return HubApi.SITE + BOX + "?type=" + ("CREDIT".equals(intent.getStringExtra("choice")) ? "CREDIT" : "DEBIT");
+        String text = shared.length() > LONGEST_SMS ? shared.subSequence(0, LONGEST_SMS).toString() : shared.toString();
+        // What follows # stays on the phone. The time makes a second SMS load the page again.
+        return HubApi.SITE + BOX + "?type=DEBIT&at=" + System.currentTimeMillis() + "#sms=" + Uri.encode(text);
     }
 
     private void load() {

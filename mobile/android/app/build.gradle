@@ -15,8 +15,8 @@ android {
     defaultConfig {
         applicationId "com.rikashhub.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 5
-        versionName "1.4"
+        versionCode 7
+        versionName "1.6"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -33,6 +33,7 @@ android {
             }
         }
     }
+    testOptions { unitTests.includeAndroidResources = true }
     buildTypes {
         release {
             minifyEnabled false
@@ -43,6 +44,8 @@ android {
 }
 
 dependencies {
+    testImplementation 'org.robolectric:robolectric:4.16'
+    testImplementation 'junit:junit:4.13.2'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"

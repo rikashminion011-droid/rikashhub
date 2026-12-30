@@ -63,6 +63,19 @@ describe("talking to the phone", () => {
     await expect(setPhoneAlerts([alert])).resolves.toBeUndefined();
   });
 
+  it("hands reminders to an app that shows them with buttons, and everything else to the plain notifications", async () => {
+    const p = phone("granted");
+    const setReminderAlerts = vi.fn(async () => {});
+    vi.stubGlobal("window", { Capacitor: { isNativePlatform: () => true, Plugins: { LocalNotifications: p, Hub: { setReminderAlerts } } } });
+    const own = { ...alert, id: 8, reminderId: "r" };
+    // The same reminder, set by the version before as a plain notification, goes.
+    p.getPending.mockResolvedValue({ notifications: [{ id: 8, extra: { at: own.at } }] });
+    await setPhoneAlerts([alert, own], [5, 10]);
+    expect(setReminderAlerts).toHaveBeenCalledWith({ alerts: [own], snoozeMinutes: [5, 10] });
+    expect(p.cancel).toHaveBeenCalledWith({ notifications: [{ id: 8 }] });
+    expect(p.schedule).toHaveBeenCalledWith({ notifications: [expect.objectContaining({ id: 7 })] });
+  });
+
   it("asks once, then sets the alarm; respects a refusal; clears on sign-out", async () => {
     const asks = phone("prompt");
     inApp(asks);

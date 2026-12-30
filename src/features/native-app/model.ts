@@ -1,4 +1,4 @@
-import { nextDue, type ReminderRow } from "@/features/reminders/model";
+import { isOwnReminder, nextDue, type ReminderRow } from "@/features/reminders/model";
 import { alertText, nextAlert, type ScheduleEvent } from "@/features/schedule/model";
 
 /**
@@ -13,6 +13,14 @@ export interface PhoneAlert {
   body: string;
   /** Milliseconds since 1970. */
   at: number;
+  /** Set for the Reminders page's own, which the app shows with Completed, Decline and Snooze (from app version 1.6). */
+  reminderId?: string;
+}
+
+/** The app's own reminder alarms and the snooze choices of its pop-up. */
+export interface ReminderAlerts {
+  alerts: PhoneAlert[];
+  snoozeMinutes: number[];
 }
 
 export const DAYS_AHEAD = 30;
@@ -32,19 +40,20 @@ type Reminder = Pick<ReminderRow, "id" | "title" | "description" | "dueAt" | "sn
 export function upcomingAlerts(reminders: readonly Reminder[], events: readonly ScheduleEvent[], now: Date): PhoneAlert[] {
   const end = now.getTime() + DAYS_AHEAD * 86_400_000;
   const alerts: PhoneAlert[] = [];
-  const add = (key: string, title: string, body: string, at: Date) => alerts.push({ id: alertId(`${key}|${at.getTime()}|${title}|${body}`), title, body, at: at.getTime() });
+  const add = (key: string, title: string, body: string, at: Date, reminderId?: string) => alerts.push({ id: alertId(`${key}|${at.getTime()}|${title}|${body}`), title, body, at: at.getTime(), ...(reminderId ? { reminderId } : {}) });
   const comes = (at: Date | null): at is Date => at !== null && at.getTime() > now.getTime() && at.getTime() <= end;
 
   for (const r of reminders) {
     if (r.status !== "ACTIVE" || !r.remindMe) continue;
     const body = r.description ?? "Reminder from My Hub";
     const snoozed = r.snoozedUntil ? new Date(r.snoozedUntil) : null;
-    if (comes(snoozed)) add(r.id, r.title, body, snoozed);
+    const own = isOwnReminder(r) ? r.id : undefined;
+    if (comes(snoozed)) add(r.id, r.title, body, snoozed, own);
     if (r.sourceType === "schedule") continue;
     const due = new Date(r.dueAt);
     // While it is snoozed, its own time has passed or been replaced by the snooze.
-    if (!snoozed && comes(due)) add(r.id, r.title, body, due);
-    for (let at = nextDue(due, r.repeat, due > now ? due : now); comes(at); at = nextDue(due, r.repeat, at)) if (at.getTime() !== snoozed?.getTime()) add(r.id, r.title, body, at);
+    if (!snoozed && comes(due)) add(r.id, r.title, body, due, own);
+    for (let at = nextDue(due, r.repeat, due > now ? due : now); comes(at); at = nextDue(due, r.repeat, at)) if (at.getTime() !== snoozed?.getTime()) add(r.id, r.title, body, at, own);
   }
   for (const e of events) for (let next = nextAlert(e, now); next && comes(next.at); next = nextAlert(e, next.at)) add(e.id, e.title, alertText(e, next.date), next.at);
 

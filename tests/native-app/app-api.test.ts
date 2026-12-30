@@ -73,6 +73,31 @@ describe("what the phone widgets ask for", () => {
     expect(await t.prisma.transaction.findUniqueOrThrow({ where: { id: body.id } })).toMatchObject({ splitKind: "DEBT", categoryId: sub });
   });
 
+  it("answers a reminder from the phone's pop-up, and Completed pressed twice moves a repeating one only once", async () => {
+    const make = (repeat: string) => t.prisma.userReminder.create({ data: { userId: user.id, title: "Water", dueAt: new Date(Date.now() - 60_000), repeat } });
+    const row = (id: string) => t.prisma.userReminder.findUniqueOrThrow({ where: { id } });
+    const once = await make("NONE");
+    const snoozed = await ask({ do: "reminder-snooze", reminderId: once.id, minutes: 10 });
+    const until = (await row(once.id)).snoozedUntil!.getTime();
+    expect(until - Date.now()).toBeGreaterThan(9 * 60_000);
+    expect(snoozed.body.reminders).toMatchObject({ alerts: [{ reminderId: once.id, title: "Water", at: until }], snoozeMinutes: [5, 10, 30, 60] });
+    await t.prisma.userReminder.update({ where: { id: once.id }, data: { snoozedUntil: new Date(Date.now() - 1000) } });
+    expect((await ask({ do: "reminder-decline", reminderId: once.id })).body.reminders.alerts).toEqual([]);
+    expect(await row(once.id)).toMatchObject({ status: "ACTIVE", dismissedAt: expect.any(Date) });
+    await ask({ do: "reminder-done", reminderId: once.id });
+    expect((await row(once.id)).status).toBe("COMPLETED");
+
+    const daily = await make("DAILY");
+    await ask({ do: "reminder-done", reminderId: daily.id });
+    const next = (await row(daily.id)).dueAt;
+    expect(next.getTime()).toBeGreaterThan(Date.now());
+    expect((await ask({ do: "reminder-done", reminderId: daily.id })).body.ok).toBe(true);
+    expect((await row(daily.id)).dueAt).toEqual(next);
+    expect((await ask({ do: "reminder-done", reminderId: randomUUID() })).body.ok).toBe(false);
+    signedIn.access = { plan: "USER", allPages: false, pages: ["/food"], status: "ACTIVE" };
+    expect((await ask({ do: "reminder-done", reminderId: daily.id })).status).toBe(403);
+  });
+
   it("saves a meal, remembers it for next time, and undoes it", async () => {
     const saved = await ask({ do: "save-food", requestId: randomUUID(), meal: "TIFFIN", notes: "Idli" });
     expect(saved.body.ok).toBe(true);

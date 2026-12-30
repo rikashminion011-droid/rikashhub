@@ -1,19 +1,15 @@
 package com.rikashhub.app;
 
-import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import androidx.core.app.NotificationCompat;
-import java.util.HashSet;
-import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -24,96 +20,37 @@ final class Challenges {
     static final String RING = "com.rikashhub.app.CHALLENGE_RING";
     static final String DONE = "com.rikashhub.app.CHALLENGE_DONE";
 
-    /** Around its moment an alarm is left alone: it is just about to ring. */
-    private static final long RINGING_MS = 30_000;
-    /** The phone was off at the time: still worth ringing this much later. */
-    private static final long LATE_MS = 3 * 60 * 60_000;
+    private static final AlarmList LIST = new AlarmList("challenges", (context, id) -> {
+        Intent intent = new Intent(RING, Uri.parse("hub://challenge/" + id), context, ChallengeReceiver.class).putExtra("id", id);
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    });
 
     private Challenges() {}
 
-    private static SharedPreferences store(Context context) {
-        return context.getSharedPreferences("challenges", Context.MODE_PRIVATE);
-    }
-
-    private static JSONArray kept(Context context) {
-        try {
-            return new JSONArray(store(context).getString("alerts", "[]"));
-        } catch (JSONException e) {
-            return new JSONArray();
-        }
-    }
-
     /** Rings exactly these from now on. */
     static void set(Context context, JSONArray alerts, String sound) {
-        store(context).edit().putString("sound", sound).apply();
-        JSONArray before = kept(context);
-        if (before.toString().equals(alerts.toString())) return;
-        Set<Integer> wanted = new HashSet<>();
-        Set<Integer> had = new HashSet<>();
-        for (int i = 0; i < alerts.length(); i++) wanted.add(alerts.optJSONObject(i).optInt("id"));
-        JSONArray next = new JSONArray();
-        AlarmManager alarms = context.getSystemService(AlarmManager.class);
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < before.length(); i++) {
-            JSONObject alert = before.optJSONObject(i);
-            had.add(alert.optInt("id"));
-            if (wanted.contains(alert.optInt("id"))) continue;
-            if (alert.optLong("at") <= now + RINGING_MS) next.put(alert);
-            else alarms.cancel(ring(context, alert.optInt("id")));
-        }
-        for (int i = 0; i < alerts.length(); i++) {
-            JSONObject alert = alerts.optJSONObject(i);
-            next.put(alert);
-            if (!had.contains(alert.optInt("id"))) Alarms.set(context, AlarmManager.RTC_WAKEUP, alert.optLong("at"), ring(context, alert.optInt("id")));
-        }
-        store(context).edit().putString("alerts", next.toString()).apply();
+        LIST.store(context).edit().putString("sound", sound).apply();
+        LIST.set(context, alerts);
     }
 
     /** Signed out: nothing rings and nothing stays on the screen. */
     static void clear(Context context) {
-        JSONArray alerts = kept(context);
-        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        LIST.clear(context);
         NotificationManager shown = context.getSystemService(NotificationManager.class);
-        for (int i = 0; i < alerts.length(); i++) alarms.cancel(ring(context, alerts.optJSONObject(i).optInt("id")));
         for (var one : shown.getActiveNotifications()) if (one.getTag() != null && one.getTag().startsWith("challenge:")) shown.cancel(one.getTag(), one.getId());
-        store(context).edit().clear().apply();
     }
 
-    /** A phone forgets its alarms when it restarts or the app is updated. */
     static void restore(Context context) {
-        JSONArray alerts = kept(context);
-        JSONArray next = new JSONArray();
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < alerts.length(); i++) {
-            JSONObject alert = alerts.optJSONObject(i);
-            if (alert.optLong("at") < now - LATE_MS) continue;
-            next.put(alert);
-            Alarms.set(context, AlarmManager.RTC_WAKEUP, alert.optLong("at"), ring(context, alert.optInt("id")));
-        }
-        store(context).edit().putString("alerts", next.toString()).apply();
-    }
-
-    private static PendingIntent ring(Context context, int id) {
-        Intent intent = new Intent(RING, Uri.parse("hub://challenge/" + id), context, ChallengeReceiver.class).putExtra("id", id);
-        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        LIST.restore(context);
     }
 
     static void rang(Context context, int id) {
-        JSONArray alerts = kept(context);
-        JSONArray next = new JSONArray();
-        JSONObject due = null;
-        for (int i = 0; i < alerts.length(); i++) {
-            JSONObject alert = alerts.optJSONObject(i);
-            if (alert.optInt("id") == id) due = alert;
-            else next.put(alert);
-        }
-        if (due == null) return;
-        store(context).edit().putString("alerts", next.toString()).apply();
-        show(context, due, due.optString("body"), false);
+        JSONObject due = LIST.take(context, id);
+        if (due != null) show(context, due, due.optString("body"), false);
     }
 
     private static void show(Context context, JSONObject alert, String body, boolean quiet) {
-        String sound = store(context).getString("sound", "DEFAULT");
+        String sound = LIST.store(context).getString("sound", "DEFAULT");
         String channel = channel(context, sound);
         String challenge = alert.optString("challengeId");
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
