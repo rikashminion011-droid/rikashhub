@@ -196,7 +196,7 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
               </dl>
             ) : null}
             {col.details ? (
-              <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => setOpenId(row.partyId)}>
+              <Button nativeButton={false} variant="outline" size="sm" className="w-full" render={<Link href={`/debt/${row.partyId}${query}`} />}>
                 <ReceiptText /> Transaction details{row.splitCount ? ` (${row.splitCount})` : ""}
               </Button>
             ) : null}

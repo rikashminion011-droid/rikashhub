@@ -1,5 +1,5 @@
 import type { SplitKind } from "./shares";
-import type { KeywordEntry } from "./keywords";
+import { keywordKey, type KeywordEntry } from "./keywords";
 import type { BankOption, CategoryOption, PersonOption, QuickPayOptions } from "./types";
 import type { EntryType } from "./validation";
 
@@ -66,6 +66,13 @@ export function categoriesFor(options: Pick<QuickPayOptions, "categories" | "cre
   void type;
   // The order chosen in Settings > Categories (sub-categories stay under their main one).
   return inOrder(sharedCategories(options.categories, options.creditCategories), options.settings?.categories?.order);
+}
+
+/** Memory categories: the categories this reason has had, the latest first, that can still be chosen. Empty while it is off. */
+export function rememberedFor(options: Pick<QuickPayOptions, "categories" | "creditCategories" | "reasonMemory">, reason: string, type: EntryType): string[] {
+  const ids = options.reasonMemory && Object.hasOwn(options.reasonMemory, keywordKey(reason)) ? options.reasonMemory[keywordKey(reason)]! : [];
+  const known = new Set(categoriesFor(options, type).map((c) => c.id));
+  return ids.filter((id) => known.has(id));
 }
 
 /** The reason keywords that belong to the categories of a Debit, or of a Credit (a word never picks a category of the other kind). */

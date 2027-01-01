@@ -78,7 +78,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
     // All time (chosen here, or the page's saved default): every line, with no date limit.
     defaultAll = options.settings.dates.creditPortal.general === "all";
     // Custom dates saved as the default replace the month (and HDFC's billing cycle) when nothing is chosen here.
-    customRange = customDefault(options.settings.dates.creditPortal, today.slice(0, 7));
+    customRange = customDefault(options.settings.dates.creditPortal, today);
     if (!isDate(rawFrom) && !isDate(rawTo) && (one(params.all) === "1" || (defaultAll && !isMonth(rawMonth)))) range = { from: null, to: null };
     else if (!explicit && customRange) range = customRange;
     else if (!explicit && active && isHdfcPortal(active.name)) range = hdfcUnbilledCycle(today);

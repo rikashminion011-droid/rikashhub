@@ -263,12 +263,12 @@ describe("balances", () => {
     const a = await addBank(db, ME.id, { name: "Run A", kind: "BANK" });
     const b = await addBank(db, ME.id, { name: "Run B", kind: "BANK" });
     const owed = await addBank(db, ME.id, { name: "Run line", kind: "CREDIT_LINE" });
-    await setOpeningBalance(db, ME.id, { accountId: a, openingPaise: 100000, openingAt: istInstant("2027-01-02", "00:00") });
-    const early = await createEntry(db, ME.id, rid(), entry({ accountId: a, amountPaise: 5000 }), istInstant("2027-01-01", "09:00"));
-    const debit = await createEntry(db, ME.id, rid(), entry({ accountId: a, amountPaise: 30000 }), istInstant("2027-01-03", "09:00"));
-    const credit = await createEntry(db, ME.id, rid(), entry({ accountId: b, type: "CREDIT", amountPaise: 20000 }), istInstant("2027-01-04", "09:00"));
-    const slice = await createEntry(db, ME.id, rid(), entry({ accountId: owed, amountPaise: 7000 }), istInstant("2027-01-05", "09:00"));
-    const move = await createTransfer(db, ME.id, rid(), { fromId: a, toId: b, amountPaise: 10000, reason: "" }, istInstant("2027-01-06", "09:00"));
+    await setOpeningBalance(db, ME.id, { accountId: a, openingPaise: 100000, openingAt: istInstant("2035-01-02", "00:00") });
+    const early = await createEntry(db, ME.id, rid(), entry({ accountId: a, amountPaise: 5000 }), istInstant("2035-01-01", "09:00"));
+    const debit = await createEntry(db, ME.id, rid(), entry({ accountId: a, amountPaise: 30000 }), istInstant("2035-01-03", "09:00"));
+    const credit = await createEntry(db, ME.id, rid(), entry({ accountId: b, type: "CREDIT", amountPaise: 20000 }), istInstant("2035-01-04", "09:00"));
+    const slice = await createEntry(db, ME.id, rid(), entry({ accountId: owed, amountPaise: 7000 }), istInstant("2035-01-05", "09:00"));
+    const move = await createTransfer(db, ME.id, rid(), { fromId: a, toId: b, amountPaise: 10000, reason: "" }, istInstant("2035-01-06", "09:00"));
     const got = await getTxBalances(db, ME.id, [early, debit, credit, slice, move].map((x) => x.id));
     const held = (await db.account.findMany({ where: { userId: ME.id, deletedAt: null, kind: "ASSET" } })).reduce((s, x) => s + Math.round(Number(x.currentBalance.toString()) * 100), 0);
 

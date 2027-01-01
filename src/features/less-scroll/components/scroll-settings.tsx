@@ -28,14 +28,15 @@ export function ScrollSettingsSection({ settings, actions, onSaved }: { settings
   const shownAmount = (parseAmountInput(amount) ?? 0) === rewards.amountPaise ? amount : String(rewards.amountPaise / 100);
 
   return (
-    <SectionCard title="Less Scrolling" description="Your daily scroll limit, check-ins, things to do instead, phone-down time, focus timer, Break page limit and rewards." footer={<SaveBar dirty={dirty} saving={saving} error={error} onSave={save} onReset={reset} />}>
+    <SectionCard title="Break and focus" description="When the Break page speaks up, the focus timer, check-ins, things to do instead, phone-down time and rewards." footer={<SaveBar dirty={dirty} saving={saving} error={error} onSave={save} onReset={reset} />}>
       <div className="flex flex-wrap gap-6">
-        <Field label="Scroll limit (minutes a day)" className="[&>span]:block">
-          <NumberField label="Scroll limit in minutes" value={draft.limitMinutes} onChange={(limitMinutes) => setDraft({ ...draft, limitMinutes })} />
+        <Field label="Break: tell me after (minutes of play)" className="[&>span]:block">
+          <NumberField label="Break: tell me after, in minutes" value={draft.breakMinutes} max={180} onChange={(breakMinutes) => setDraft({ ...draft, breakMinutes })} />
         </Field>
-        <Field label="Break page games (minutes a day)" className="[&>span]:block">
-          <NumberField label="Break page limit in minutes" value={draft.breakMinutes} max={180} onChange={(breakMinutes) => setDraft({ ...draft, breakMinutes })} />
-        </Field>
+        <div className="space-y-1">
+          <span className="block text-xs font-medium text-muted-foreground">Break: how to tell me</span>
+          <ChoiceControl label="How Break tells me" value={draft.breakAlert} onChange={(breakAlert) => setDraft({ ...draft, breakAlert })} choices={[{ value: "POPUP" as const, label: "Pop-up (stop or play on)" }, { value: "NOTIFY" as const, label: "Notification only" }]} />
+        </div>
         <Field label="Focus round (minutes)" className="[&>span]:block">
           <NumberField label="Focus round in minutes" value={focus.minutes} max={120} onChange={(minutes) => setDraft({ ...draft, focus: { ...focus, minutes } })} />
         </Field>

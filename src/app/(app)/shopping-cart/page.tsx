@@ -3,7 +3,8 @@ import { DatabaseUnavailable } from "@/components/shared/database-unavailable";
 import { PageHeader } from "@/components/shared/page-header";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { istDateOf } from "@/features/quick-pay/datetime";
-import { addCartItemAction, deleteCartItemAction, updateCartItemAction } from "@/features/shopping-cart/actions";
+import { getSettings } from "@/features/quick-pay/server/prefs";
+import { addCartItemAction, deleteCartItemAction, saveCartViewAction, updateCartItemAction } from "@/features/shopping-cart/actions";
 import { CartView } from "@/features/shopping-cart/components/cart-view";
 import { listCartCategories, listCartItems, type CartCategory, type CartItem } from "@/features/shopping-cart/server/service";
 import { requireUser } from "@/lib/auth/session";
@@ -18,17 +19,24 @@ export default async function ShoppingCartPage({ searchParams }: PageProps<"/sho
   const user = await requireUser();
   const params = await searchParams;
   const currentMonth = istDateOf(new Date()).slice(0, 7);
-  // The current month to begin with; "all" is every month. The category is its own choice.
-  const rawMonth = one(params.month);
-  const month = rawMonth === "all" ? null : /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : currentMonth;
-  const categoryId = UUID.test(one(params.cat)) ? one(params.cat) : null;
+  let month: string | null = currentMonth;
+  let categoryId: string | null = null;
 
   let items: CartItem[];
   let categories: CartCategory[];
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
-    [items, categories] = await Promise.all([listCartItems(db, user.id, { month, categoryId }), listCartCategories(db, user.id)]);
+    // The address wins; without it, the filters chosen last time (kept in the account), then the current month. "all" is every month or category.
+    const saved = (await getSettings(db, user.id)).cartView;
+    const rawMonth = one(params.month) || saved.month;
+    month = rawMonth === "all" ? null : /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : currentMonth;
+    const rawCategory = one(params.cat) || saved.categoryId;
+    categoryId = UUID.test(rawCategory) ? rawCategory : null;
+    categories = await listCartCategories(db, user.id);
+    // A category deleted since it was chosen must not leave the page empty.
+    if (!categories.some((c) => c.id === categoryId)) categoryId = null;
+    items = await listCartItems(db, user.id, { month, categoryId });
   } catch (error) {
     console.error("[shopping-cart] could not load", error);
     return (
@@ -42,7 +50,7 @@ export default async function ShoppingCartPage({ searchParams }: PageProps<"/sho
   return (
     <>
       <PageHeader title="Shopping Cart" />
-      <CartView items={items} categories={categories} month={month} categoryId={categories.some((c) => c.id === categoryId) ? categoryId : null} currentMonth={currentMonth} actions={{ add: addCartItemAction, update: updateCartItemAction, remove: deleteCartItemAction }} />
+      <CartView items={items} categories={categories} month={month} categoryId={categoryId} currentMonth={currentMonth} actions={{ saveView: saveCartViewAction, add: addCartItemAction, update: updateCartItemAction, remove: deleteCartItemAction }} />
     </>
   );
 }

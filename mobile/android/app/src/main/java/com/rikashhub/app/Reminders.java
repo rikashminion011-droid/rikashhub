@@ -25,8 +25,10 @@ final class Reminders {
     static final String DONE = "reminder-done";
     static final String DECLINE = "reminder-decline";
     static final String SNOOZE = "reminder-snooze";
-    /** The name and settings the plain reminder notifications of earlier versions already have on the phone. */
-    private static final String CHANNEL = "reminders";
+    /** A phone fixes the vibration of a channel when it is made, so the long one needs its own ("reminders" is the schedule's). */
+    static final String CHANNEL = "reminders-vibrate";
+    /** Wait, vibrate, wait… in milliseconds: about five seconds, and it stops when the reminder is answered. */
+    static final long[] VIBRATION = {0, 700, 300, 700, 300, 700, 600, 700, 300, 700, 300, 700};
     private static final String TAG = "reminder:";
 
     private static final AlarmList LIST = new AlarmList("reminders", (context, id) -> {
@@ -80,10 +82,11 @@ final class Reminders {
 
     private static void show(Context context, JSONObject alert, String body, boolean quiet) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        NotificationChannel channel = new NotificationChannel(CHANNEL, context.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription(context.getString(R.string.channel_reminders_about));
+        NotificationChannel channel = new NotificationChannel(CHANNEL, context.getString(R.string.channel_reminder_buttons), NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription(context.getString(R.string.channel_reminder_buttons_about));
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         channel.enableVibration(true);
+        channel.setVibrationPattern(VIBRATION);
         manager.createNotificationChannel(channel);
         PendingIntent box = box(context, alert, false);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL)

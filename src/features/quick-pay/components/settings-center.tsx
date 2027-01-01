@@ -39,7 +39,7 @@ import type { saveProfileAction } from "@/features/general/actions";
 import type { ProfileData } from "@/features/general/server";
 import { PortalCardsSettings, type PortalCardActions } from "@/features/credit-portal/components/portal-cards-settings";
 import type { PortalRow } from "@/features/credit-portal/server/service";
-import { BankVisibilitySection, DebtSection, DefaultChoice, SwitchSection } from "./settings-quick-entry";
+import { BankVisibilitySection, DebtSection, DefaultChoice, MemoryCategories, SwitchSection } from "./settings-quick-entry";
 import { CreditsSection, FieldsSection, SplitSection, type SettingsFormActions } from "./settings-sections";
 import { TreeEditor, type TreeNode, type TreeResult } from "./tree-editor";
 
@@ -308,8 +308,9 @@ export function SettingsCenter({
                   </CardHeader>
                   <CardContent className="space-y-5">
                     {catKind === "DEBIT" ? <DefaultChoice kind="category" settings={settings.fields} options={liveOptions} actions={scoped} onSaved={setSettings} /> : null}
+                    <MemoryCategories settings={settings.categories} actions={scoped} onSaved={setSettings} />
                     <CategoryListEditor
-                      key={`categories-${catKind}-${scope}`}
+                      key={`categories-${catKind}-${scope}-${settings.categories.memory}`}
                       kind={catKind}
                       tree={shownTree}
                       shared={sharedOptions}
@@ -410,10 +411,11 @@ const HDFC_LABEL: Record<HdfcDateDefault, string> = { cycle: "Current billing cy
 
 const rangeText = (r: { from: string; to: string }) => `${formatLongDate(r.from)} to ${formatLongDate(r.to)}`;
 
-/** Dates that move every month, as they are this month and counted from it, so the card always shows what the page shows. */
-function asOfMonth(d: DateDefaults[DatePage], month: string): DateDefaults[DatePage] {
-  const general = d.general === "custom" && d.repeat === "monthly" && d.anchor ? { ...datesInMonth(d.from, d.to, d.repeat, d.anchor, month), anchor: month } : {};
-  const h = d.hdfc === "custom" && d.hrepeat === "monthly" && d.hanchor ? datesInMonth(d.hfrom, d.hto, d.hrepeat, d.hanchor, month) : null;
+/** Dates that move, as they are today and counted from this month, so the card always shows what the page shows. */
+function asOfDay(d: DateDefaults[DatePage], today: string): DateDefaults[DatePage] {
+  const month = today.slice(0, 7);
+  const general = d.general === "custom" && d.repeat !== "always" && d.anchor ? { ...datesInMonth(d.from, d.to, d.repeat, d.anchor, today), anchor: month } : {};
+  const h = d.hdfc === "custom" && d.hrepeat !== "always" && d.hanchor ? datesInMonth(d.hfrom, d.hto, d.hrepeat, d.hanchor, today) : null;
   return { ...d, ...general, ...(h ? { hfrom: h.from, hto: h.to, hanchor: month } : {}) };
 }
 
@@ -426,7 +428,7 @@ function DateDefaultsCard({ page, dates, actions, onSaved }: { page: DatePage; d
   const info = DATE_PAGES.find((p) => p.id === page)!;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const month = today.slice(0, 7);
-  const saved = asOfMonth(dates[page], month);
+  const saved = asOfDay(dates[page], today);
   const [draft, setDraft] = useState(saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -438,8 +440,8 @@ function DateDefaultsCard({ page, dates, actions, onSaved }: { page: DatePage; d
   // Asked about new or changed custom dates; dates that were already saved keep their answer until "Change" is pressed.
   const askGeneral = customGeneral && (saved.general !== "custom" || draft.from !== saved.from || draft.to !== saved.to);
   const askHdfc = customHdfc && (saved.hdfc !== "custom" || draft.hfrom !== saved.hfrom || draft.hto !== saved.hto);
-  // New dates start on "Every month"; saved ones on their own answer.
-  const openQuestion = () => setAsking({ general: askGeneral ? "monthly" : draft.repeat, hdfc: askHdfc ? "monthly" : draft.hrepeat });
+  // New dates start on "Current custom month"; saved ones on their own answer.
+  const openQuestion = () => setAsking({ general: askGeneral ? "current" : draft.repeat, hdfc: askHdfc ? "current" : draft.hrepeat });
 
   function pressSave() {
     if (draft.general === "custom" && (!draft.from || !draft.to)) return setError("Choose the From and To dates.");
@@ -457,14 +459,14 @@ function DateDefaultsCard({ page, dates, actions, onSaved }: { page: DatePage; d
     // Dates are kept only for the choices that use them. The ones that move are counted from this month.
     const value: DateDefaults[DatePage] = {
       ...draft,
-      ...(draft.general === "custom" ? { repeat: repeat.general, anchor: repeat.general === "monthly" ? month : "" } : { from: "", to: "", repeat: "always", anchor: "" }),
-      ...(draft.hdfc === "custom" ? { hrepeat: repeat.hdfc, hanchor: repeat.hdfc === "monthly" ? month : "" } : { hfrom: "", hto: "", hrepeat: "always", hanchor: "" }),
+      ...(draft.general === "custom" ? { repeat: repeat.general, anchor: repeat.general === "always" ? "" : month } : { from: "", to: "", repeat: "always", anchor: "" }),
+      ...(draft.hdfc === "custom" ? { hrepeat: repeat.hdfc, hanchor: repeat.hdfc === "always" ? "" : month } : { hfrom: "", hto: "", hrepeat: "always", hanchor: "" }),
     };
     const result = await actions.save({ section: "dates", value: { ...dates, [page]: value }, scope: "quick-entry" });
     setSaving(false);
     setAsking(null);
     if (!result.ok) return setError(result.error);
-    setDraft(asOfMonth(result.settings.dates[page], month));
+    setDraft(asOfDay(result.settings.dates[page], today));
     onSaved(result.settings);
     toast.success(`${info.label} will now open on ${GENERAL_LABEL[value.general].toLowerCase()}.`);
   }
@@ -544,7 +546,7 @@ function DateDefaultsCard({ page, dates, actions, onSaved }: { page: DatePage; d
 function RepeatNote({ repeat, onChange }: { repeat: DateRepeat; onChange: () => void }) {
   return (
     <p className="text-xs text-muted-foreground sm:text-right">
-      {repeat === "monthly" ? "Changes every month." : "Always these dates."}{" "}
+      {repeat === "monthly" ? "Changes every month." : repeat === "current" ? "Current custom month: moves on when it ends." : "Always these dates."}{" "}
       <button type="button" onClick={onChange} className="font-medium text-foreground underline underline-offset-4">
         Change
       </button>
@@ -557,6 +559,7 @@ function RepeatChoice({ label, from, to, value, onChange }: { label: string; fro
   const nextMonth = moveRangeByMonths(from, to, 1);
   const choices: { value: DateRepeat; title: string; text: string }[] = [
     { value: "always", title: "Always these dates", text: `Every month shows ${rangeText({ from, to })}.` },
+    { value: "current", title: "Current custom month", text: `${rangeText({ from, to })} until ${formatLongDate(to)} is over, then ${rangeText(nextMonth)}, and so on.` },
     { value: "monthly", title: "Every month", text: `This month ${rangeText({ from, to })}, next month ${rangeText(nextMonth)}.` },
   ];
   return (

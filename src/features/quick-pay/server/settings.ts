@@ -4,6 +4,7 @@ import type { MethodKind } from "@/features/expenses/types";
 import { listPlatforms } from "@/features/shopping/server/service";
 import { sharedCategories } from "../availability";
 import type { SettingsScope } from "../settings-model";
+import { keywordKey } from "../keywords";
 import { getKeywordEntries, getSettings } from "./prefs";
 import type { BankOption, BankTreeNode, CategoryOption, CategoryTreeNode, PersonOption, QuickPayOptions } from "../types";
 
@@ -176,6 +177,25 @@ export async function getFrequentReasons(db: PrismaClient, userId: string, limit
   return out;
 }
 
+/** Every reason with the categories it was saved with, the latest first. */
+export async function getReasonMemory(db: PrismaClient, userId: string): Promise<Record<string, string[]>> {
+  const rows = await db.transaction.groupBy({
+    by: ["description", "categoryId"],
+    where: { userId, quickPay: true, deletedAt: null, description: { not: null }, categoryId: { not: null } },
+    _max: { createdAt: true },
+    orderBy: { _max: { createdAt: "desc" } },
+    take: 3000,
+  });
+  const out = new Map<string, string[]>();
+  for (const r of rows) {
+    const key = keywordKey(r.description ?? "");
+    if (!key || !r.categoryId) continue;
+    const ids = out.get(key) ?? [];
+    if (!ids.includes(r.categoryId)) out.set(key, [...ids, r.categoryId]);
+  }
+  return Object.fromEntries(out);
+}
+
 export async function getQuickPayOptions(db: PrismaClient, userId: string, scope: SettingsScope = "quick-entry"): Promise<QuickPayOptions> {
   // All read together: the entry form waits for this, so nothing here waits for something else.
   const [banks, categories, creditCategories, people, shoppingPlatforms, savingsGoals, settings, keywords, frequentReasons] = await Promise.all([
@@ -190,8 +210,9 @@ export async function getQuickPayOptions(db: PrismaClient, userId: string, scope
     getKeywordEntries(db, userId),
     getFrequentReasons(db, userId),
   ]);
+  const reasonMemory = settings.categories.memory ? await getReasonMemory(db, userId) : undefined;
   const persons: PersonOption[] = people.map((p) => ({ id: p.id, name: p.name }));
   // A Debit and a Credit share one list of categories, so both lists hold all of them.
   const shared = sharedCategories(categoryOptionsFrom(categories), categoryOptionsFrom(creditCategories));
-  return { banks: bankOptionsFrom(banks), categories: shared, creditCategories: shared, persons, shoppingPlatforms, savingsGoals, frequentReasons, settings, keywords };
+  return { banks: bankOptionsFrom(banks), categories: shared, creditCategories: shared, persons, shoppingPlatforms, savingsGoals, frequentReasons, reasonMemory, settings, keywords };
 }

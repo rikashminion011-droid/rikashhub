@@ -3,6 +3,7 @@
 import { Download, Loader2, LogOut, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { logout } from "@/features/auth/actions";
-import { askToInstall, useInstallState } from "@/features/install-app/install";
+import { APP_FILE, deviceOf, useInstalled } from "@/features/install-app/install";
 import { InstallHelp } from "@/features/install-app/install-help";
 
 function initialsOf(name: string | null, email: string) {
@@ -28,7 +29,7 @@ function initialsOf(name: string | null, email: string) {
 export function UserMenu({ name, email }: { name: string | null; email: string }) {
   const [pending, startTransition] = useTransition();
   const router = useRouter();
-  const install = useInstallState();
+  const inApp = useInstalled();
   const [helpOpen, setHelpOpen] = useState(false);
 
   return (
@@ -55,10 +56,16 @@ export function UserMenu({ name, email }: { name: string | null; email: string }
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         {/* Gone once My Hub is open as an app. */}
-        {install === "installed" ? null : (
+        {inApp ? null : (
           <DropdownMenuItem
             onClick={async () => {
-              if (!(await askToInstall())) setHelpOpen(true);
+              // An iPhone cannot open an Android app file: it gets the steps for the home screen.
+              if (deviceOf(navigator.userAgent, navigator.maxTouchPoints) === "ios") return setHelpOpen(true);
+              const link = document.createElement("a");
+              link.href = APP_FILE;
+              link.download = "My-Hub.apk";
+              link.click();
+              toast.success("The app file is downloading.", { description: "Open it on an Android phone and press Install." });
             }}
           >
             <Download />

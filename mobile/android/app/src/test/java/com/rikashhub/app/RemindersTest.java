@@ -1,5 +1,6 @@
 package com.rikashhub.app;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertNotNull;
@@ -59,6 +60,9 @@ public class RemindersTest {
         Reminders.rang(app, 5);
         assertEquals("Drink water", shown().extras.getString(Notification.EXTRA_TITLE));
         assertEquals(3, shown().actions.length);
+        var channel = app.getSystemService(NotificationManager.class).getNotificationChannel(shown().getChannelId());
+        assertTrue(channel.shouldVibrate());
+        assertArrayEquals(Reminders.VIBRATION, channel.getVibrationPattern());
         assertNotNull(shown().fullScreenIntent);
         assertEquals(0, kept().length());
         Reminders.hide(app, "r1");

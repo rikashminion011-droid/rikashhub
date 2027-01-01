@@ -26,9 +26,9 @@ export async function loadMonthlyDue(db: PrismaClient, userId: string, params: R
   const today = istDateOf(now);
   const saved = await getSettings(db, userId);
   const dates = saved.dates.monthlyDue;
-  const defaultRange = customDefault(dates, today.slice(0, 7));
+  const defaultRange = customDefault(dates, today);
   const period = periodFromParams(params, today, dates.general === "all", defaultRange);
-  const hdfcDefault = customHdfcDefault(dates, monthShown(period, today));
+  const hdfcDefault = customHdfcDefault(dates, monthShown(period, today), today);
   const hdfc = hdfcFromParams(params, today, dates.hdfc === "all", hdfcDefault);
   const boxes = Object.fromEntries(DUE_BOXES.map((b) => [b, boxPeriod(saved.dueBoxes[b], period, today)])) as Record<DueBox, BoxPeriod>;
   const overview = await getDueOverview(db, userId, { from: period.from, to: period.to }, { from: hdfc.from, to: hdfc.to }, boxes);

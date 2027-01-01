@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { flattenGroups, groupBanks, groupCategories } from "../cascade";
-import { categoriesFor, keywordsFor, switchBanks, visibleBanks } from "../availability";
+import { categoriesFor, keywordsFor, rememberedFor, switchBanks, visibleBanks } from "../availability";
 import { withCategory, withCategoryAction, withKind, withReason, type FormState } from "../entry-state";
 import { nextSwitch } from "../switching";
 import { SuggestionPopup } from "@/components/shared/suggestion-popup";
@@ -170,6 +170,10 @@ export function EntryFields({
     const typed = form.reason.trim().toLowerCase();
     return options.frequentReasons.filter((r) => r.toLowerCase() !== typed && (typed === "" || r.toLowerCase().includes(typed))).slice(0, 6);
   }, [options.frequentReasons, form.reason]);
+  const remembered = useMemo(() => {
+    const ids = rememberedFor(options, form.reason, form.type);
+    return ids.length > 1 ? ids.slice(0, 6) : [];
+  }, [options, form.reason, form.type]);
   const id = (name: string) => `${idPrefix}-${name}`;
 
   /** Changes an option; putting it on opens its pop-up, taking it off closes it. */
@@ -425,7 +429,7 @@ export function EntryFields({
               onChange={(e) => {
                 const value = e.target.value;
                 setReasonFocus(true);
-                setForm((f) => withCategoryAction(withReason(f, value, keywordsFor(options, f.type)), options, f.categoryId));
+                setForm((f) => withCategoryAction(withReason(f, value, keywordsFor(options, f.type), rememberedFor(options, value, f.type)), options, f.categoryId));
               }}
               className={cn(boxClass, "text-base sm:text-sm")}
             />
@@ -436,7 +440,7 @@ export function EntryFields({
                     <button
                       type="button"
                       onClick={() => {
-                        setForm((f) => withCategoryAction(withReason(f, r, keywordsFor(options, f.type)), options, f.categoryId));
+                        setForm((f) => withCategoryAction(withReason(f, r, keywordsFor(options, f.type), rememberedFor(options, r, f.type)), options, f.categoryId));
                         setReasonFocus(false);
                       }}
                       className="flex min-h-10 w-full items-center rounded-md px-2.5 py-1.5 text-left text-base hover:bg-accent hover:text-accent-foreground sm:min-h-8 sm:text-sm"
@@ -483,6 +487,22 @@ export function EntryFields({
           </div>
           {categoryIsOthers ? <OthersInput label={labels.category} value={form.others?.category ?? ""} onChange={(v) => setForm((f) => ({ ...f, others: { ...f.others, category: v } }))} /> : null}
         </div>
+        {remembered.length > 0 ? (
+          <div role="group" aria-label="Categories this reason has had" className="col-span-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted-foreground">Used before</span>
+            {remembered.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={form.categoryId === c}
+                onClick={() => setForm((f) => withCategoryAction(withCategory(f, c), options, f.categoryId))}
+                className={cn("max-w-44 truncate rounded-full border px-2.5 py-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50", form.categoryId === c ? "border-primary bg-primary/10 font-medium" : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground")}
+              >
+                {categoryList.find((x) => x.id === c)?.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="col-span-2 flex items-center gap-2">
           {switches.category.enabled ? (
             <CycleButton

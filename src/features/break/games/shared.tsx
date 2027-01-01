@@ -5,6 +5,9 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { Direction } from "./logic";
 
+/** Sent when the page needs to ask something: a game that moves by itself waits. */
+export const PAUSE = "break:pause";
+
 export interface GameProps {
   /** A finished game's score. */
   onResult: (score: number) => void;

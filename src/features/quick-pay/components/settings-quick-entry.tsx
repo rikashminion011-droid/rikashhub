@@ -30,6 +30,28 @@ type OnSaved = (s: QuickPaySettingsData) => void;
 
 // ───────────────────────── Default bank / default category ─────────────────────────
 
+/** Memory categories on or off. It is saved the moment it is ticked. */
+export function MemoryCategories({ settings, actions, onSaved }: { settings: QuickPaySettingsData["categories"]; actions: SettingsFormActions; onSaved: OnSaved }) {
+  const [saving, setSaving] = useState(false);
+  async function change(memory: boolean) {
+    setSaving(true);
+    const r = await actions.save({ section: "categories", value: { ...settings, memory } });
+    setSaving(false);
+    if (!r.ok) return void toast.error(r.error);
+    onSaved(r.settings);
+    toast.success(memory ? "Memory categories are on." : "Memory categories are off.");
+  }
+  return (
+    <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm">
+      <Checkbox className="mt-0.5" checked={settings.memory} disabled={saving} onCheckedChange={(v) => void change(v === true)} />
+      <span>
+        <span className="block font-semibold">Memory categories</span>
+        <span className="block text-xs text-muted-foreground">Typing a reason you used before fills in the category it had last time. If it has had two or more, all of them are shown below to choose from.</span>
+      </span>
+    </label>
+  );
+}
+
 /** Picks what is selected when Quick Entry opens. It is saved the moment you choose. */
 export function DefaultChoice({
   kind,

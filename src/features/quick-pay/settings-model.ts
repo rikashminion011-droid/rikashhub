@@ -130,6 +130,8 @@ export type CategoryAction = z.infer<typeof categoryActionSchema>;
 export const categoriesSchema = z.object({
   order: z.array(uuid).max(1000).default([]),
   actions: z.array(categoryActionSchema).max(1000).default([]),
+  /** Memory categories: typing a reason used before fills in the category it had then, and offers the others it has had. */
+  memory: z.boolean().default(false),
 });
 export type CategorySettings = z.infer<typeof categoriesSchema>;
 
@@ -213,8 +215,9 @@ export type GeneralDateDefault = (typeof GENERAL_DATE_DEFAULTS)[number];
 export type HdfcDateDefault = (typeof HDFC_DATE_DEFAULTS)[number];
 const isoDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Choose a date.");
 const isoMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose a month.");
-/** What saved custom dates do as months pass: "always" keeps the very same dates; "monthly" moves them on by a month each month. */
-export const DATE_REPEATS = ["always", "monthly"] as const;
+/** What saved custom dates do as months pass: "always" keeps the very same dates; "monthly" moves them on by a month each month;
+ * "current" keeps them until their last day has passed, then moves them on by a month. */
+export const DATE_REPEATS = ["always", "monthly", "current"] as const;
 export type DateRepeat = (typeof DATE_REPEATS)[number];
 /**
  * Custom dates: a From and To chosen in Settings (both empty unless "custom" is chosen), whether they move every month, and the
@@ -238,17 +241,26 @@ const pageDates = (general: GeneralDateDefault, hdfc: HdfcDateDefault) =>
     .refine((d) => d.hdfc !== "custom" || (d.hfrom !== "" && d.hto !== "" && d.hfrom <= d.hto), { message: "Choose an HDFC From date on or before the To date.", path: ["hfrom"] })
     .default({ general, from: "", to: "", repeat: "always", anchor: "", hdfc, hfrom: "", hto: "", hrepeat: "always", hanchor: "" });
 
-/** Saved custom dates as they are for a month ("2026-12"): the same dates, or moved on when they change every month. */
-export function datesInMonth(from: string, to: string, repeat: DateRepeat, anchor: string, month: string): { from: string; to: string } {
-  return repeat === "monthly" && anchor ? moveRangeByMonths(from, to, monthsBetween(anchor, month)) : { from, to };
+/** Saved custom dates as they are at a day ("2026-12-20") or in a month ("2026-12"): the same dates, or moved on. */
+export function datesInMonth(from: string, to: string, repeat: DateRepeat, anchor: string, at: string): { from: string; to: string } {
+  if (repeat === "monthly" && anchor) return moveRangeByMonths(from, to, monthsBetween(anchor, at.slice(0, 7)));
+  if (repeat === "current") {
+    const day = at.length === 7 ? `${at}-01` : at;
+    // The first month's move whose last day has not passed yet; dates still to come stay as they are.
+    for (let months = Math.max(0, monthsBetween(to.slice(0, 7), day.slice(0, 7))); ; months++) {
+      const moved = moveRangeByMonths(from, to, months);
+      if (moved.to >= day) return moved;
+    }
+  }
+  return { from, to };
 }
-/** The custom From and To a page opens on in this month, when its default is Custom dates. */
-export function customDefault(d: { general: GeneralDateDefault; from: string; to: string; repeat: DateRepeat; anchor: string }, month: string): { from: string; to: string } | undefined {
-  return d.general === "custom" && d.from && d.to ? datesInMonth(d.from, d.to, d.repeat, d.anchor, month) : undefined;
+/** The custom From and To a page opens on today (or in a month), when its default is Custom dates. */
+export function customDefault(d: { general: GeneralDateDefault; from: string; to: string; repeat: DateRepeat; anchor: string }, at: string): { from: string; to: string } | undefined {
+  return d.general === "custom" && d.from && d.to ? datesInMonth(d.from, d.to, d.repeat, d.anchor, at) : undefined;
 }
 /** The custom HDFC From and To a page opens on in this month, when its HDFC default is Custom dates. */
-export function customHdfcDefault(d: { hdfc: HdfcDateDefault; hfrom: string; hto: string; hrepeat: DateRepeat; hanchor: string }, month: string): { from: string; to: string } | undefined {
-  return d.hdfc === "custom" && d.hfrom && d.hto ? datesInMonth(d.hfrom, d.hto, d.hrepeat, d.hanchor, month) : undefined;
+export function customHdfcDefault(d: { hdfc: HdfcDateDefault; hfrom: string; hto: string; hrepeat: DateRepeat; hanchor: string }, month: string, today?: string): { from: string; to: string } | undefined {
+  return d.hdfc === "custom" && d.hfrom && d.hto ? datesInMonth(d.hfrom, d.hto, d.hrepeat, d.hanchor, today?.startsWith(month) ? today : month) : undefined;
 }
 export const datesSchema = z.object({
   dashboard: pageDates("month", "cycle"),
@@ -366,7 +378,7 @@ export const DEFAULT_SETTINGS: QuickPaySettingsData = {
   dueBoxes: dueBoxesSchema.parse({}),
   dueWidget: dueWidgetSchema.parse({}),
   sleepWidget: sleepWidgetSchema.parse({}),
-  categories: { order: [], actions: [] },
+  categories: { order: [], actions: [], memory: false },
   grocery: grocerySchema.parse({}),
   general: generalSchema.parse({}),
   dashboard: dashboardSchema.parse({}),

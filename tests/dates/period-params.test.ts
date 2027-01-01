@@ -59,6 +59,13 @@ describe("custom default dates", () => {
     expect(customHdfcDefault(d, "2027-01")).toEqual({ from: "2026-12-15", to: "2027-01-15" });
     expect(customHdfcDefault(d, "2026-11")).toEqual({ from: "2026-10-15", to: "2026-11-15" });
   });
+  it("a current custom month moves on only after its last day", () => {
+    const d = datesSchema.parse({ monthlyDue: { general: "custom", from: "2026-12-04", to: "2027-01-04", repeat: "current", anchor: "2026-12" } }).monthlyDue;
+    expect(customDefault(d, "2026-12-31")).toEqual({ from: "2026-12-04", to: "2027-01-04" });
+    expect(customDefault(d, "2027-01-04")).toEqual({ from: "2026-12-04", to: "2027-01-04" });
+    expect(customDefault(d, "2027-01-05")).toEqual({ from: "2027-01-04", to: "2027-02-04" });
+    expect(customDefault(d, "2027-06-20")).toEqual({ from: "2027-06-04", to: "2027-07-04" });
+  });
   it("keep whole months whole", () => {
     const d = datesSchema.parse({ creditPortal: { general: "custom", from: "2026-11-01", to: "2026-11-30", repeat: "monthly", anchor: "2026-11" } }).creditPortal;
     expect(customDefault(d, "2026-12")).toEqual({ from: "2026-12-01", to: "2026-12-31" });

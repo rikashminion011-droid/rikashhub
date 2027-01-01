@@ -64,7 +64,7 @@ export function EntryModeSwitch({
   transactionActions?: QuickPayActions & QuickAddActions;
   transactions: ReactNode;
   payment: ReactNode;
-  /** The Sleep screen: the last tab, or below Food Entry on a very wide screen. */
+  /** The Sleep screen: the last tab on a phone. A computer shows only payments and food here. */
   sleep: ReactNode;
   foodActions: FoodActions;
   /** The switch beside Notes in Food Entry (Customize, Switch). */
@@ -90,7 +90,9 @@ export function EntryModeSwitch({
   }, [todayListPromise]);
   const desktop = useIsDesktop();
   const wide = useIsWide();
-  const [active, setActive] = useState<Panel>("payment");
+  const [chosen, setActive] = useState<Panel>("payment");
+  const order = desktop ? ORDER.filter((p) => p.id !== "sleep") : ORDER;
+  const active = order.some((p) => p.id === chosen) ? chosen : "payment";
   // These pages are only created the first time they are opened (so Payment Entry's page load does no extra work).
   const [opened, setOpened] = useState<ReadonlySet<Panel>>(new Set(["payment"]));
   const [dragX, setDragX] = useState(0);
@@ -100,7 +102,7 @@ export function EntryModeSwitch({
   // The latest drag distance, kept in a ref as well so a quick flick (events arriving before a re-render) is not missed.
   const drag = useRef(0);
 
-  const index = ORDER.findIndex((p) => p.id === active);
+  const index = order.findIndex((p) => p.id === active);
 
   // On a phone the three tabs can be wider than the screen. The bar scrolls (with some room at both ends so even the first and
   // last tab can reach the middle), and whichever page you are on, by tapping or swiping, is brought to the middle of it.
@@ -146,7 +148,7 @@ export function EntryModeSwitch({
     }
     // Pulling right goes to the page on the left, pulling left to the one on the right; nothing beyond the ends.
     const limit = width();
-    const min = index < ORDER.length - 1 ? -limit : 0;
+    const min = index < order.length - 1 ? -limit : 0;
     const max = index > 0 ? limit : 0;
     drag.current = Math.max(min, Math.min(max, dx));
     setDragX(drag.current);
@@ -157,7 +159,7 @@ export function EntryModeSwitch({
     if (!g || g.id !== event.pointerId) return;
     gesture.current = null;
     if (g.horizontal && Math.abs(drag.current) > width() * 0.2) {
-      const target = ORDER[drag.current > 0 ? index - 1 : index + 1];
+      const target = order[drag.current > 0 ? index - 1 : index + 1];
       if (target) show(target.id);
     }
     drag.current = 0;
@@ -213,10 +215,6 @@ export function EntryModeSwitch({
             </h2>
             <PeriodHeader period={period} onPeriod={setPeriod} today={today} food getTotals={getTotals} getFoodTotal={foodActions.getTotal} />
             <FoodEntryForm actions={foodActions} notesSwitch={foodNotesSwitch} names={foodNames} today={today} transactionActions={transactionActions} />
-            <h2 className="flex items-center gap-2 rounded-lg bg-header/70 px-3 py-2 text-sm font-semibold text-accent-foreground">
-              <Moon className="size-4" aria-hidden /> Sleep
-            </h2>
-            {sleep}
           </aside>
         </div>
       </PeriodContext.Provider>
@@ -233,7 +231,7 @@ export function EntryModeSwitch({
         aria-label="Quick Entry pages"
         className="flex w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1 max-sm:rounded-lg max-sm:p-0.5 [scrollbar-width:none] before:w-[20%] before:shrink-0 after:w-[20%] after:shrink-0 sm:w-fit sm:overflow-visible sm:before:hidden sm:after:hidden [&::-webkit-scrollbar]:hidden"
       >
-        {ORDER.map((p) => (
+        {order.map((p) => (
           <Fragment key={p.id}>{tab(active === p.id, () => show(p.id), p.label, p.icon, p.id)}</Fragment>
         ))}
       </div>

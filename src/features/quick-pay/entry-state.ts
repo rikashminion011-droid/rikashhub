@@ -145,12 +145,13 @@ export function fromEntry(entry: EntryDetails, settings: QuickPaySettingsData): 
 
 /**
  * The form after the Reason changes. `keywords` are the ones for this kind of entry (see keywordsFor). If you have not chosen the category yourself, a keyword in the Reason picks it;
+ * with none, the category the reason had last time (`remembered`, Memory categories) is used;
  * if a keyword picked it earlier and no longer matches, it is cleared again. A category you chose is never touched.
  */
-export function withReason(form: FormState, reason: string, keywords: QuickPayOptions["keywords"]): FormState {
+export function withReason(form: FormState, reason: string, keywords: QuickPayOptions["keywords"], remembered: readonly string[] = []): FormState {
   const next = { ...form, reason };
   if (form.categoryManual) return next;
-  const matched = matchCategory(reason, keywords);
+  const matched = matchCategory(reason, keywords) ?? remembered[0];
   if (matched) return { ...next, categoryId: matched, categoryAuto: true };
   if (form.categoryAuto) return { ...next, categoryId: null, categoryAuto: false };
   return next;

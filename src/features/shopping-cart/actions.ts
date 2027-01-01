@@ -6,6 +6,8 @@ import { ExpenseError, ensureUserSetup } from "@/features/expenses/server/servic
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { RateLimiter } from "@/lib/security/rate-limit";
+import { saveSettingsSection } from "@/features/quick-pay/server/prefs";
+import { cartViewSchema } from "./model";
 import { createCartItem, deleteCartItem, updateCartItem, type CartItem } from "./server/service";
 
 export type CartResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -83,7 +85,21 @@ export async function deleteCartItemAction(raw: unknown): Promise<CartResult> {
   }
 }
 
+/** Remembers the month and category chosen on the page. */
+export async function saveCartViewAction(raw: unknown): Promise<CartResult> {
+  try {
+    const parsed = cartViewSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: "That filter could not be read." };
+    const { user, db } = await context();
+    await saveSettingsSection(db, user.id, "cartView", parsed.data);
+    return { ok: true };
+  } catch (error) {
+    return failure(error, "save filter");
+  }
+}
+
 export interface CartActions {
+  saveView: typeof saveCartViewAction;
   add: typeof addCartItemAction;
   update: typeof updateCartItemAction;
   remove: typeof deleteCartItemAction;

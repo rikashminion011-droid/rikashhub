@@ -14,8 +14,12 @@ import { cn } from "@/lib/utils";
 import type { addAutopayAction, deleteAutopayAction, updateAutopayAction } from "../actions";
 import type { AutopayData, AutopayOwner, AutopayRow } from "../server/autopay";
 
-/** "2026-11-15" as "15, 2026": the day of the month and the year, without the month. The full date is kept underneath. */
-const dayAndYear = (date: string) => `${Number(date.slice(8, 10))}, ${date.slice(0, 4)}`;
+/** "2026-11-15" as "15th of every month": an autopay goes out on the same day each month. */
+const everyMonth = (date: string) => {
+  const day = Number(date.slice(8, 10));
+  const end = day % 100 >= 11 && day % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][day % 10] ?? "th");
+  return `${day}${end} of every month`;
+};
 
 const PAGES: { owner: AutopayOwner; key: "my" | "office"; label: string }[] = [
   { owner: "MY", key: "my", label: "My Autopay" },
@@ -85,7 +89,7 @@ function Row({ row, update, remove }: { row: AutopayRow; update: typeof updateAu
   const [editing, setEditing] = useState(false);
   return (
     <tr>
-      <td className="px-3 py-2.5 whitespace-nowrap">{dayAndYear(row.date)}</td>
+      <td className="px-3 py-2.5 whitespace-nowrap">{everyMonth(row.date)}</td>
       <td className="px-3 py-2.5 break-words" data-label="Reason">{row.reason || <span className="text-muted-foreground">–</span>}</td>
       <td className="px-3 py-2.5 text-right font-medium tabular-nums" data-label="Amount">{formatINR(row.amountPaise)}</td>
       <td className="px-2 py-1.5 text-right whitespace-nowrap" data-actions>
@@ -180,6 +184,7 @@ function AutopayFields({ start, save, onSaved }: { start: AutopayValues; save: (
         <div className="space-y-1">
           <span className="text-xs font-medium text-muted-foreground">Autopay Date</span>
           <DatePicker value={values.date} onChange={(date) => set({ date })} ariaLabel="Autopay date" className="w-full" />
+          <span className="block text-xs text-muted-foreground">Goes out on the {everyMonth(values.date)}.</span>
         </div>
         <label className="block space-y-1">
           <span className="text-xs font-medium text-muted-foreground">Reason</span>

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SNAKE_SIZE, newSnake, stepSnake, type Direction } from "./logic";
-import { ArrowPad, GameOver, useDirections, type GameProps } from "./shared";
+import { PAUSE, ArrowPad, GameOver, useDirections, type GameProps } from "./shared";
 
 export function GameSnake({ onResult, onLive }: GameProps) {
   const [game, setGame] = useState(() => newSnake(Math.random));
@@ -25,11 +25,16 @@ export function GameSnake({ onResult, onLive }: GameProps) {
     return () => clearTimeout(t);
   }, [game, running, speed, onResult, onLive]);
 
-  // Leaving the tab pauses it.
+  // Leaving the tab, or the "Still playing?" pop-up, pauses it.
   useEffect(() => {
     const pause = () => document.visibilityState === "hidden" && setRunning(false);
+    const stop = () => setRunning(false);
     document.addEventListener("visibilitychange", pause);
-    return () => document.removeEventListener("visibilitychange", pause);
+    window.addEventListener(PAUSE, stop);
+    return () => {
+      document.removeEventListener("visibilitychange", pause);
+      window.removeEventListener(PAUSE, stop);
+    };
   }, []);
 
   function turn(d: Direction) {

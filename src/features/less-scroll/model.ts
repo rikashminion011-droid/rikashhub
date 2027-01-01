@@ -37,8 +37,10 @@ export const scrollSchema = z.object({
     })
     .default({ enabled: false, time: "22:30", remindBefore: 30, grace: 15 }),
   focus: z.object({ minutes: z.number().int().min(5, "A round is at least 5 minutes.").max(120, "A round is at most 120 minutes."), rest: z.number().int().min(1, "A break is at least 1 minute.").max(60, "A break is at most 60 minutes.") }).default({ minutes: 25, rest: 5 }),
-  /** Minutes of games allowed on the Break page in a day. */
+  /** Minutes of play on the Break page before it speaks up. Playing is never stopped. */
   breakMinutes: z.number().int().min(1, "Allow at least 1 minute.").max(180, "At most 180 minutes.").default(15),
+  /** A notification you can ignore, or a pop-up that asks whether to stop or play on. */
+  breakAlert: z.enum(["NOTIFY", "POPUP"]).default("POPUP"),
   /** No goal chosen means no rewards. */
   rewards: z.object({ goalId: z.uuid().nullable(), amountPaise: z.number().int().min(1, "Enter a reward amount.").max(100_000_00), rule: z.enum(REWARD_RULES) }).default({ goalId: null, amountPaise: 1000, rule: "DAY" }),
 });

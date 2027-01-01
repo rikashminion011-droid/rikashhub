@@ -10,7 +10,6 @@ import { loadOverview, type MoneyOverview as Overview } from "@/features/dashboa
 import { foodSeries, savingsSeries } from "@/features/dashboard/server";
 import { focusTotals } from "@/features/focus/server/service";
 import { formatDuration } from "@/features/life/dates";
-import { scrolledOn } from "@/features/less-scroll/server/service";
 import { listPortals } from "@/features/credit-portal/server/service";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { getDueOverview, type DueOverview } from "@/features/monthly-due/server/service";
@@ -39,8 +38,8 @@ interface DashboardData {
   shoppingPaise: number;
   shoppingCount: number;
   pendingShopping: number;
-  /** Hours focused and minutes scrolled today; null when they cannot be read. */
-  focus: { today: number; week: number; scrolled: number | null; limit: number } | null;
+  /** Hours focused today and this week; null when they cannot be read. */
+  focus: { today: number; week: number } | null;
   portals: { id: string; name: string; totalPaise: number; usedPaise: number; cardInfoSaved: boolean }[];
 }
 
@@ -84,8 +83,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       getBalances(db, user.id),
       foodSeries(db, user.id, range),
       savingsSeries(db, user.id, saved, today),
-      Promise.all([focusTotals(db, user.id, today), scrolledOn(db, user.id, today)])
-        .then(([f, scrolled]) => ({ ...f, scrolled, limit: saved.scroll.limitMinutes }))
+      focusTotals(db, user.id, today)
         .catch((error) => {
           console.error("[dashboard] could not load focus", error);
           return null;
@@ -203,17 +201,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         {d.focus ? (
           <section className="space-y-3" aria-labelledby="focus">
             <h2 id="focus" className="text-base font-semibold">
-              Focus and screen time
+              Focus
             </h2>
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
               {[
                 { label: "Focused today", value: formatDuration(d.focus.today), note: "Start focus on any task", href: "/todo" },
                 { label: "Focused this week", value: formatDuration(d.focus.week), note: "Since Monday", href: "/planner" },
-                { label: "Scrolled today", value: d.focus.scrolled === null ? "–" : formatDuration(d.focus.scrolled), note: d.focus.scrolled === null ? "Not typed in yet" : `Limit ${formatDuration(d.focus.limit)}`, href: "/habits", tone: d.focus.scrolled === null ? undefined : d.focus.scrolled > d.focus.limit ? "text-destructive" : "text-emerald-700 dark:text-emerald-400" },
               ].map((t) => (
-                <Link key={t.label} href={t.href} className={cn(TILE, "max-lg:last:col-span-2")}>
+                <Link key={t.label} href={t.href} className={TILE}>
                   <p className="text-xs text-muted-foreground">{t.label}</p>
-                  <p className={cn(TILE_VALUE, t.tone)}>{t.value}</p>
+                  <p className={TILE_VALUE}>{t.value}</p>
                   <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{t.note}</p>
                 </Link>
               ))}

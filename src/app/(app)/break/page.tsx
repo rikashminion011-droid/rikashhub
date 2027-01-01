@@ -8,7 +8,6 @@ import { loadBreak } from "@/features/break/server/service";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { getSettings } from "@/features/quick-pay/server/prefs";
-import { listTasks } from "@/features/todo/server/service";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 
@@ -21,9 +20,9 @@ export default async function BreakPage() {
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
-    const [settings, tasks] = await Promise.all([getSettings(db, user.id), listTasks(db, user.id, today, today)]);
+    const settings = await getSettings(db, user.id);
     const data = await loadBreak(db, user.id, settings.scroll.breakMinutes, today);
-    account = { userId: user.id, data, tasks: tasks.filter((t) => !t.done).slice(0, 5).map((t) => t.title), save: saveBreakAction };
+    account = { userId: user.id, data, alert: settings.scroll.breakAlert, save: saveBreakAction };
   } catch (error) {
     console.error("[break] could not load", error);
     return (

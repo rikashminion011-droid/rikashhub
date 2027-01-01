@@ -18,6 +18,7 @@ const settings = (over: Partial<QuickPaySettingsData> = {}): QuickPaySettingsDat
   split: { ...DEFAULT_SETTINGS.split, presets: [preset] },
   categories: {
     order: [],
+    memory: false,
     actions: [
       { categoryId: FOOD, action: "SPLIT", presetId: "flat", partyId: null, platformId: null },
       { categoryId: OFFICE, action: "DEBT", partyId: P1, presetId: null, platformId: null },
@@ -76,7 +77,7 @@ describe("category actions", () => {
     expect(f.shares[0]?.value).toBe("40");
   });
   it("Do nothing (no action) on a non-Office category leaves the form alone; Office still works with nothing set", () => {
-    const o = options(settings({ categories: { order: [], actions: [] } }));
+    const o = options(settings({ categories: { order: [], actions: [], memory: false } }));
     expect(withCategoryAction(withCategory(emptyState(o.settings), FOOD), o).splitKind).toBeNull();
     const office = { ...o, persons: [...o.persons, { id: "office-person", name: "Office" }] };
     expect(withCategoryAction(withCategory(emptyState(o.settings), OFFICE), office)).toMatchObject({ splitKind: "DEBT", shares: [{ partyId: "office-person" }] });
@@ -93,7 +94,7 @@ describe("the Debt to Office stops when the category is no longer Office", () =>
   const OFFICE_P = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   // No action set for any category: the older rule, Office puts the Debt on the person called Office.
   const plain = () => {
-    const o = options(settings({ categories: { order: [], actions: [] } }));
+    const o = options(settings({ categories: { order: [], actions: [], memory: false } }));
     return { ...o, persons: [...o.persons, { id: OFFICE_P, name: "Office" }] };
   };
   const change = (f: ReturnType<typeof emptyState>, to: string | null, o: ReturnType<typeof plain>) => withCategoryAction(withCategory(f, to), o, f.categoryId);
@@ -156,7 +157,7 @@ describe("the Debt to Office stops when the category is no longer Office", () =>
     expect(rowCategorySharing(onOffice, OFFICE, FOOD, o)).toEqual({ splitKind: null, shares: [] });
     expect(rowCategorySharing(onOffice, OFFICE, null, o)).toEqual({ splitKind: null, shares: [] });
     // Moving straight to a category with its own Split puts that on instead.
-    const withPreset = { ...o, settings: settings({ categories: { order: [], actions: [{ categoryId: FOOD, action: "SPLIT", presetId: "flat", partyId: null, platformId: null }] } }) };
+    const withPreset = { ...o, settings: settings({ categories: { order: [], memory: false, actions: [{ categoryId: FOOD, action: "SPLIT", presetId: "flat", partyId: null, platformId: null }] } }) };
     expect(rowCategorySharing(onOffice, OFFICE, FOOD, withPreset)).toMatchObject({ splitKind: "SPLIT", shares: [{ partyId: P1 }, { partyId: P2 }] });
     // A Debt you chose for someone else stays, and a Credit row never gets a Debt.
     expect(rowCategorySharing({ ...row, splitKind: "DEBT", shares: [{ partyId: P2, method: "PERCENT", value: "100" }] }, OFFICE, FOOD, o)).toEqual({});
@@ -200,7 +201,7 @@ describe("order and payment methods", () => {
     expect(inOrder([{ id: "a" }, { id: "b" }, { id: "c" }], ["c", "gone", "a"]).map((x) => x.id)).toEqual(["c", "a", "b"]);
   });
   it("orders categories as chosen", () => {
-    const o = options(settings({ categories: { order: [SHOP, FOOD], actions: [] } }));
+    const o = options(settings({ categories: { order: [SHOP, FOOD], actions: [], memory: false } }));
     expect(categoriesFor(o).map((c) => c.name)).toEqual(["Shopping", "Food", "Office"]);
   });
   it("keeps the dropdown and the Quick Switch apart", () => {

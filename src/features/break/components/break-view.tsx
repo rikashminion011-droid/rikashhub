@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowLeft, Brain, CircleCheck, Grid3x3, Hash, Hourglass, LayoutGrid, SpellCheck, Sprout, Worm, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import { ArrowLeft, Brain, Grid3x3, Hash, Hourglass, LayoutGrid, SpellCheck, Sprout, Worm, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { LifeResult } from "@/features/life/result";
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,7 @@ import { GameSnake } from "../games/game-snake";
 import { GameSprout } from "../games/game-sprout";
 import { GameTicTacToe } from "../games/game-tictactoe";
 import { GameWord } from "../games/game-word";
+import { PAUSE } from "../games/shared";
 import { GAMES, GAME_INFO, applyOutbox, clock, wordOver, wordToday, type BreakData, type GameId, type WordState } from "../model";
 import { adopt, breakText, flushBreak, readLocal, subscribeBreak, updateOutbox } from "../store";
 
@@ -22,10 +24,10 @@ const ICON: Record<GameId, LucideIcon> = { sprout: Sprout, "2048": LayoutGrid, m
 const SAVE_EVERY_MS = 20_000;
 
 /**
- * The Break page. The day's time runs only while a game is open and the page is in view; when it is used up the game closes and
- * your open tasks are shown. With `account` it saves there; without (the copy kept for no internet) it waits in this browser.
+ * The Break page. Play as long as you like: after the minutes set in Settings it says so, with a notification or a pop-up that asks
+ * whether to stop or play on. Time counts only while a game is open and the page is in view. With `account` it saves there; without (the copy kept for no internet) it waits in this browser.
  */
-export function BreakView({ account }: { account: { userId: string; data: BreakData; tasks: string[]; save: (raw: unknown) => Promise<LifeResult<{ data: BreakData }>> } | null }) {
+export function BreakView({ account }: { account: { userId: string; data: BreakData; alert: "NOTIFY" | "POPUP"; save: (raw: unknown) => Promise<LifeResult<{ data: BreakData }>> } | null }) {
   const text = useSyncExternalStore(subscribeBreak, breakText, () => null);
   const [today, setToday] = useState(account?.data.date ?? "");
   const [open, setOpen] = useState<GameId | null>(null);
@@ -36,8 +38,12 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
   // Before this browser's copy is this account's, the figures the page came with are shown.
   const mine = !account || local.userId === account.userId;
   const data = mine ? applyOutbox(local.data, local.outbox, today) : account.data;
-  const left = data.limitMinutes * 60 - data.seconds;
-  const timeUp = left <= 0;
+  const alertBy = account?.alert ?? "POPUP";
+  /** Seconds played since the last time it spoke up, and how many it waits for. */
+  const played = useRef(0);
+  const [wait, setWait] = useState<number | null>(null);
+  const waitSeconds = (wait ?? data.limitMinutes) * 60;
+  const [asking, setAsking] = useState(false);
 
   const userId = account?.userId;
   const save = account?.save;
@@ -79,8 +85,19 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
       const day = istDateOf(new Date());
       setToday(day);
       if (!open || document.visibilityState !== "visible") return;
-      if (timeUp) return close();
+      if (asking) return;
       updateOutbox((o) => ({ ...o, seconds: { ...o.seconds, [day]: (o.seconds[day] ?? 0) + 1 } }));
+      played.current += 1;
+      if (played.current < waitSeconds) return;
+      const minutes = Math.round(played.current / 60);
+      played.current = 0;
+      setWait(null);
+      if (alertBy === "POPUP") {
+        window.dispatchEvent(new Event(PAUSE));
+        return setAsking(true);
+      }
+      toast(`You have played for ${minutes} minutes.`, { description: "A good time to stop." });
+      notify(minutes);
     };
     const first = setTimeout(() => setToday(istDateOf(new Date())), 0);
     const t = setInterval(tick, 1000);
@@ -88,7 +105,7 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
       clearTimeout(first);
       clearInterval(t);
     };
-  }, [open, timeUp, close]);
+  }, [open, asking, alertBy, waitSeconds]);
 
   const onResult = useCallback((score: number) => open && record(open, score), [open, record]);
   const onLive = useCallback((score: number) => {
@@ -100,28 +117,25 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
   }
 
   const word = wordToday(data.word, today);
-  const used = Math.min(100, (data.seconds / (data.limitMinutes * 60)) * 100);
+  const playOn = (minutes: number) => {
+    setWait(minutes);
+    setAsking(false);
+  };
 
   return (
     <>
       {/* On a phone an open game gets the whole screen, so its board and buttons fit together. */}
-      <div className={cn(open && !timeUp && "hidden md:block")}>
-        <PageHeader title="Break" description="A short game instead of scrolling. The clock runs only while a game is open." />
+      <div className={cn(open && "hidden md:block")}>
+        <PageHeader title="Break" description="A short game instead of scrolling. Play as long as you like." />
       </div>
       <div className={cn("flex items-center gap-3 rounded-xl border bg-card px-3 py-2", open ? "mb-2 md:mb-4" : "mb-4")}>
-        <Hourglass className={cn("size-4 shrink-0", timeUp ? "text-red-600" : "text-primary")} aria-hidden />
-        <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
-          <div className={cn("h-full rounded-full", timeUp ? "bg-red-500" : used > 80 ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${used}%` }} />
-        </div>
-        <p role="timer" className="shrink-0 text-sm font-medium tabular-nums">
-          {timeUp ? "Time is up" : `${clock(left)} left`}
-          <span className="hidden text-muted-foreground sm:inline"> of {data.limitMinutes} min today</span>
+        <Hourglass className="size-4 shrink-0 text-primary" aria-hidden />
+        <p role="timer" className="text-sm font-medium tabular-nums">
+          {clock(data.seconds)} <span className="font-normal text-muted-foreground">played today</span>
         </p>
       </div>
 
-      {timeUp ? (
-        <TimeUp tasks={account?.tasks ?? null} online={!!account} />
-      ) : open ? (
+      {open ? (
         <section aria-label={GAME_INFO[open].name} className="rounded-2xl border bg-card p-3 sm:p-5">
           <div className="mb-2 flex items-center gap-2 md:mb-3">
             <Button variant="ghost" size="sm" className="h-10" onClick={close}>
@@ -158,6 +172,31 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
           })}
         </ul>
       )}
+
+      <Dialog open={asking} onOpenChange={(o) => !o && playOn(data.limitMinutes)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Still playing?</DialogTitle>
+            <DialogDescription>You have played for {clock(data.seconds)} today. Stop here, or play on for a while?</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-3 gap-2">
+            {[5, 10, 15].map((m) => (
+              <Button key={m} variant="outline" className="h-11" onClick={() => playOn(m)}>
+                {m} min more
+              </Button>
+            ))}
+            <Button
+              className="col-span-3 h-11"
+              onClick={() => {
+                setAsking(false);
+                close();
+              }}
+            >
+              Stop playing
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -167,31 +206,12 @@ const bestText = (data: BreakData, game: GameId) => {
   return best === null || best === undefined ? "" : `Best: ${GAME_INFO[game].best(best)}`;
 };
 
-function TimeUp({ tasks, online }: { tasks: string[] | null; online: boolean }) {
-  return (
-    <section role="status" className="rounded-2xl border bg-card p-6 text-center">
-      <CircleCheck className="mx-auto size-10 text-emerald-600" aria-hidden />
-      <h2 className="mt-2 text-lg font-semibold">Break is over for today</h2>
-      <p className="text-sm text-muted-foreground">Your scores are saved. Back to your day.</p>
-      {tasks && tasks.length > 0 ? (
-        <ul className="mx-auto mt-4 max-w-sm space-y-1.5 text-left text-sm" aria-label="Tasks still open today">
-          {tasks.map((t, i) => (
-            <li key={i} className="truncate rounded-lg border px-3 py-2">
-              {t}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {online ? (
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          <Button nativeButton={false} render={<Link href="/todo" />}>
-            Go to my tasks
-          </Button>
-          <Button nativeButton={false} variant="outline" render={<Link href="/planner" />}>
-            Open the planner
-          </Button>
-        </div>
-      ) : null}
-    </section>
-  );
+/** The browser's own notification, where it has been allowed (Settings, Reminders). */
+function notify(minutes: number) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  try {
+    new Notification("Break", { body: `You have played for ${minutes} minutes. A good time to stop.`, tag: "break" });
+  } catch {
+    // Some browsers allow notifications only from a service worker; the message on the page still shows.
+  }
 }

@@ -5,7 +5,7 @@ A native Android app (Capacitor) for https://rikashhub.vercel.app. The pages loa
 - reminders and schedule alerts set as phone alarms, so they ring while the app is closed (`src/features/native-app` in the website hands them over)
 - home-screen widgets for payments, food, balances, Monthly Due and sleep (what the last two show is chosen in Settings › Monthly Due and Settings › Sleep Tracker) (`Widgets.java`, `EntryActivity.java`), which save through the website's `/api/app` with the app's own sign-in; the payment box (`PaymentActivity.java`) shows the website's own Quick Entry form at `/quick-pay/box`
 - a bank SMS shared to My Hub opens the payment box with the amount, day and bank filled in; the website reads it on the phone (`src/features/quick-pay/payment-sms.ts`) and it is never sent anywhere. The app must not ask to read SMS or notifications: Play Protect then blocks its file
-- reminders with Completed, Decline and Snooze (`Reminders.java`): a notification with buttons, and a box (`ReminderActivity.java`) when it is tapped or the screen is off or locked
+- reminders with Completed, Decline and Snooze (`Reminders.java`): a notification with buttons, and a box (`ReminderActivity.java`) when it is tapped or the screen is off or locked; it vibrates for about five seconds
 - challenge notifications with a Done button (`Challenges.java`), set in Settings › Challenges on the website
 - the Back button, icon shortcuts, saving files to Downloads, bars in the page's colour, a screen for no internet
 

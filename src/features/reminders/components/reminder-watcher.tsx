@@ -1,6 +1,7 @@
 "use client";
 
 import { AlarmClock, BellRing, Check } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,11 @@ export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss, chec
   /** When each was answered on the phone, so a list asked for before that does not bring it back. */
   const answered = useRef(new Map<string, number>());
 
+  // Quick Entry is kept free of pop-ups: what is due shows as soon as another page is opened.
+  const quiet = usePathname() === "/quick-pay";
+
   const poll = useCallback(async () => {
+    if (quiet) return;
     if (document.visibilityState === "hidden" && typeof Notification !== "undefined" && Notification.permission !== "granted") return;
     if (failures.current >= 3) return;
     const asked = Date.now();
@@ -66,7 +71,7 @@ export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss, chec
         }
       }
     }
-  }, [fetchDue]);
+  }, [fetchDue, quiet]);
 
   useEffect(() => {
     const first = setTimeout(() => void poll(), 3_000);
@@ -127,7 +132,7 @@ export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss, chec
   }
 
   return (
-    <Dialog open={!!current} onOpenChange={(o) => !o && current && void reply(dismiss, { reminderId: current.id }, isOwnReminder(current) ? DECLINED : "Dismissed.")}>
+    <Dialog open={!!current && !quiet} onOpenChange={(o) => !o && current && void reply(dismiss, { reminderId: current.id }, isOwnReminder(current) ? DECLINED : "Dismissed.")}>
       <DialogContent className="sm:max-w-md">
         {current?.sourceType === CHECKIN_SOURCE ? (
           <ScrollCheckin key={current.id} title={current.title} swaps={swaps} busy={answering} onAnswer={(a, swap) => void answer(current.id, a, swap)} />

@@ -34,6 +34,15 @@ export function shiftMonth(month: string, by: number): string {
 export function CartView({ items, categories, month, categoryId, currentMonth, actions }: { items: CartItem[]; categories: CartCategory[]; /** "YYYY-MM", or null for every month. */ month: string | null; categoryId: string | null; currentMonth: string; actions: CartActions }) {
   const router = useRouter();
   const { go } = useTxParams();
+  /** Shows the choice at once and keeps it in the account, so it is still there after a refresh or signing in again. */
+  const choose = (changes: { month?: string; cat?: string }) => {
+    go(changes);
+    const cat = changes.cat ?? categoryId ?? "";
+    void actions
+      .saveView({ month: changes.month ?? month ?? "all", categoryId: cat === "all" ? "" : cat })
+      .then((r) => !r.ok && toast.error(`The filter is not remembered: ${r.error}`))
+      .catch(() => toast.error("The filter is not remembered. Check your connection."));
+  };
   const [editing, setEditing] = useState<CartItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<CartItem | null>(null);
@@ -50,22 +59,22 @@ export function CartView({ items, categories, month, categoryId, currentMonth, a
       {/* Categories: one row that scrolls sideways inside its own box, so the page itself never grows wider */}
       <div className="-mx-1 min-w-0 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
         <div className="flex w-max gap-2" role="group" aria-label="Categories">
-          {chip("All", categoryId === null, () => go({ cat: "" }))}
-          {categories.map((c) => chip(c.name, categoryId === c.id, () => go({ cat: c.id })))}
+          {chip("All", categoryId === null, () => choose({ cat: "all" }))}
+          {categories.map((c) => chip(c.name, categoryId === c.id, () => choose({ cat: c.id })))}
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1.5" role="group" aria-label="Month and year">
-          <button type="button" aria-label="Previous month" disabled={month === null} onClick={() => month && go({ month: shiftMonth(month, -1) })} className={cn(arrow, "disabled:opacity-40")}>
+          <button type="button" aria-label="Previous month" disabled={month === null} onClick={() => month && choose({ month: shiftMonth(month, -1) })} className={cn(arrow, "disabled:opacity-40")}>
             <ChevronLeft className="size-4" />
           </button>
-          <MonthPicker value={month ?? ""} ariaLabel="Month and year" className="w-48" onChange={(m) => m && go({ month: m })} />
-          <button type="button" aria-label="Next month" disabled={month === null} onClick={() => month && go({ month: shiftMonth(month, 1) })} className={cn(arrow, "disabled:opacity-40")}>
+          <MonthPicker value={month ?? ""} ariaLabel="Month and year" className="w-48" onChange={(m) => m && choose({ month: m })} />
+          <button type="button" aria-label="Next month" disabled={month === null} onClick={() => month && choose({ month: shiftMonth(month, 1) })} className={cn(arrow, "disabled:opacity-40")}>
             <ChevronRight className="size-4" />
           </button>
         </div>
-        {chip("All Months", month === null, () => go({ month: month === null ? currentMonth : "all" }))}
+        {chip("All Months", month === null, () => choose({ month: month === null ? currentMonth : "all" }))}
         <Button type="button" className="ml-auto" onClick={() => setAdding(true)}>
           <Plus /> Add item
         </Button>

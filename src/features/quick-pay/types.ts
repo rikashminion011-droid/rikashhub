@@ -51,6 +51,8 @@ export interface QuickPayOptions {
   persons: PersonOption[];
   /** Reasons typed on more than two entries, most used first: offered as suggestions in the Reason box. */
   frequentReasons: string[];
+  /** Memory categories (when on): each reason as keywordKey writes it, with the categories it has had, the latest first. */
+  reasonMemory?: Record<string, string[]>;
   /** Shopping platforms, for the Shopping Portals option. */
   shoppingPlatforms: { id: string; name: string }[];
   /** My Savings goals, for the Save to option of a Credit. */

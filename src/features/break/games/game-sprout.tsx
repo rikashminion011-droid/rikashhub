@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, ArrowUp, Droplet, Leaf, Play, RotateCcw, Volume2
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { GameProps } from "./shared";
+import { PAUSE, type GameProps } from "./shared";
 import { GARDEN_NAMES, LEAVES, ROWS, STEP, enterGarden, step, type Happening, type Keys, type Run } from "./sprout";
 import { cameraFor, draw } from "./sprout-art";
 
@@ -115,6 +115,7 @@ export function GameSprout({ onResult, onLive }: GameProps) {
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", pause);
+    window.addEventListener(PAUSE, pause);
     document.addEventListener("visibilitychange", hidden);
     return () => {
       cancelAnimationFrame(frame);
@@ -123,6 +124,7 @@ export function GameSprout({ onResult, onLive }: GameProps) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
       window.removeEventListener("blur", pause);
+      window.removeEventListener(PAUSE, pause);
       document.removeEventListener("visibilitychange", hidden);
     };
   }, [phase, sound, onResult, onLive]);

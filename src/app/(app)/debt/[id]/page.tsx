@@ -53,8 +53,8 @@ export default async function RecipientDebtPage({ params, searchParams }: PagePr
     await ensureUserSetup(db, user);
     // A person's page follows Debt Management's saved default dates.
     defaults = (await getSettings(db, user.id)).dates.debt;
-    period = periodFromParams(sp, today, defaults.general === "all", customDefault(defaults, today.slice(0, 7)));
-    hdfc = hdfcFromParams(sp, today, defaults.hdfc === "all", customHdfcDefault(defaults, monthShown(period, today)));
+    period = periodFromParams(sp, today, defaults.general === "all", customDefault(defaults, today));
+    hdfc = hdfcFromParams(sp, today, defaults.hdfc === "all", customHdfcDefault(defaults, monthShown(period, today), today));
     [history, columns, options, categories] = await Promise.all([getDebtHistory(db, user.id, id, { from: period.from, to: period.to, hdfc: { from: hdfc.from, to: hdfc.to } }), getRecipientColumns(db, user.id, id), getQuickPayOptions(db, user.id), listDebtCategories(db, user.id)]);
   } catch (error) {
     if (error instanceof Error && error.message === "That person no longer exists.") notFound();
@@ -99,8 +99,8 @@ export default async function RecipientDebtPage({ params, searchParams }: PagePr
         }
       />
       <div className="space-y-6">
-        <PeriodFilter today={today} defaultAll={defaults.general === "all"} defaultRange={customDefault(defaults, today.slice(0, 7))} defaultLabel="Default dates" />
-        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} defaultAll={defaults.hdfc === "all"} customDefault={customHdfcDefault(defaults, monthShown(period, today))} />
+        <PeriodFilter today={today} defaultAll={defaults.general === "all"} defaultRange={customDefault(defaults, today)} defaultLabel="Default dates" />
+        <HdfcPeriodFilter today={today} cycle={hdfcFromParams({}, today)} defaultAll={defaults.hdfc === "all"} customDefault={customHdfcDefault(defaults, monthShown(period, today), today)} />
         <dl className="max-w-md divide-y border-y text-sm">
           {totals.map((t) => (
             <div key={t.label} className="flex items-center justify-between gap-4 py-2">
