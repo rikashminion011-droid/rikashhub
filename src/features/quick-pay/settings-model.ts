@@ -323,7 +323,12 @@ export const sleepWidgetSchema = z
   .refine((s) => s.buttons === "next" || s.actionIds.length > 0, "Tick at least one action for the widget.");
 export type SleepWidgetSettings = z.infer<typeof sleepWidgetSchema>;
 
-export const settingsSchema = z.object({ fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, dueBoxes: dueBoxesSchema, dueWidget: dueWidgetSchema, sleepWidget: sleepWidgetSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS });
+/** The phone's Balances widget: its accounts in order. None chosen: those of Monthly Due. */
+export const balanceWidgetSchema = z.object({ accountIds: z.array(z.string().min(1).max(40)).max(50).default([]) });
+/** The phone's My Savings widget: under the total saved, what is left and a line for each goal. */
+export const savingsWidgetSchema = z.object({ left: tick, goals: tick, show: z.enum(["saved", "left"]).default("saved") });
+
+export const settingsSchema = z.object({ fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, dueBoxes: dueBoxesSchema, dueWidget: dueWidgetSchema, sleepWidget: sleepWidgetSchema, balanceWidget: balanceWidgetSchema, savingsWidget: savingsWidgetSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS });
 
 export type FieldsSettings = z.infer<typeof fieldsSchema>;
 export type SplitSettings = z.infer<typeof splitSchema>;
@@ -334,7 +339,7 @@ export type DebtSettings = z.infer<typeof debtSchema>;
 export type QuickPaySettingsData = z.infer<typeof settingsSchema>;
 export type SettingsSection = keyof QuickPaySettingsData;
 
-export const SECTION_SCHEMAS = { fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, dueBoxes: dueBoxesSchema, dueWidget: dueWidgetSchema, sleepWidget: sleepWidgetSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS } as const;
+export const SECTION_SCHEMAS = { fields: fieldsSchema, split: splitSchema, credits: creditsSchema, banks: banksSchema, switch: switchSchema, debt: debtSchema, dates: datesSchema, dueTicks: dueTicksSchema, dueBoxes: dueBoxesSchema, dueWidget: dueWidgetSchema, sleepWidget: sleepWidgetSchema, balanceWidget: balanceWidgetSchema, savingsWidget: savingsWidgetSchema, categories: categoriesSchema, grocery: grocerySchema, general: generalSchema, dashboard: dashboardSchema, foodTrack: foodTrackSchema, ...LIFE_SCHEMAS } as const;
 export const SETTINGS_SECTIONS = Object.keys(SECTION_SCHEMAS) as [SettingsSection, ...SettingsSection[]];
 
 export const DEFAULT_SETTINGS: QuickPaySettingsData = {
@@ -378,6 +383,8 @@ export const DEFAULT_SETTINGS: QuickPaySettingsData = {
   dueBoxes: dueBoxesSchema.parse({}),
   dueWidget: dueWidgetSchema.parse({}),
   sleepWidget: sleepWidgetSchema.parse({}),
+  balanceWidget: balanceWidgetSchema.parse({}),
+  savingsWidget: savingsWidgetSchema.parse({}),
   categories: { order: [], actions: [], memory: false },
   grocery: grocerySchema.parse({}),
   general: generalSchema.parse({}),

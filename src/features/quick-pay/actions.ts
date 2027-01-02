@@ -2,7 +2,7 @@
 
 import { syncScrollReminders } from "@/features/less-scroll/server/service";
 import { LIFE_SCHEMAS } from "@/features/life/settings-registry";
-import { saveTransactionTo } from "@/features/savings/server/service";
+import { noteReached, saveTransactionTo } from "@/features/savings/server/service";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { readOthers, writeOthers } from "@/lib/others";
@@ -12,7 +12,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 import { toPaise } from "@/lib/finance";
 import { RateLimiter } from "@/lib/security/rate-limit";
-import { istInstant } from "./datetime";
+import { istDateOf, istInstant } from "./datetime";
 import { parseTxFilters } from "./filters";
 import { MAX_IMPORT_ROWS, banksNeeded, planImport, type ImportRow } from "./import/plan";
 import {
@@ -152,7 +152,10 @@ async function syncShopping(
 /** Save to: a Credit (adds) or Debit (takes away) given to a My Savings category counts for it alone. A failure here never loses the entry. */
 async function syncSavings(db: ReturnType<typeof getPrisma>, userId: string, transactionId: string, goalId: string | null) {
   try {
-    if (await saveTransactionTo(db, userId, transactionId, goalId)) revalidatePath("/savings", "layout");
+    if (await saveTransactionTo(db, userId, transactionId, goalId)) {
+      revalidatePath("/savings", "layout");
+      if (goalId) await noteReached(db, userId, (await getSettings(db, userId)).savings.rules, goalId, istDateOf(new Date()));
+    }
   } catch (error) {
     console.error("[savings] could not save the entry to the saving", error);
   }

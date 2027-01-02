@@ -1,24 +1,35 @@
 import { z } from "zod";
 import { dayDiff, plusDays } from "@/features/life/dates";
+import { MORE_GAMES, type GameKind, type MoreId } from "./games/more/catalog";
 import { WORDS } from "./words";
 
 /**
- * The Break page: small games with a daily time limit. Everything happens in the browser first (so it works with no internet)
+ * The Break page: small games, as long as you like. Everything happens in the browser first (so it works with no internet)
  * and waits in an outbox there until it reaches the account.
  */
 
-export const GAMES = ["sprout", "2048", "memory", "snake", "tictactoe", "word", "math"] as const;
-export type GameId = (typeof GAMES)[number];
+const FIRST = ["sprout", "2048", "memory", "snake", "tictactoe", "word", "math"] as const;
+export type FirstId = (typeof FIRST)[number];
+export type GameId = FirstId | MoreId;
+export const GAMES: readonly GameId[] = [...FIRST, ...MORE_GAMES.map((g) => g.id)];
+export const KINDS: readonly GameKind[] = [...new Set(MORE_GAMES.map((g) => g.kind))];
 
-export const GAME_INFO: Record<GameId, { name: string; blurb: string; best: (n: number) => string }> = {
-  sprout: { name: "Garden Run", blurb: "Run and jump through five gardens to the glasshouse.", best: (n) => `${n} points` },
-  "2048": { name: "2048", blurb: "Slide the tiles and join equal numbers.", best: (n) => `${n} points` },
-  memory: { name: "Memory match", blurb: "Find the eight pairs in as few moves as you can.", best: (n) => `${n} moves` },
-  snake: { name: "Snake", blurb: "Eat, grow and do not bump into anything.", best: (n) => `${n} eaten` },
-  tictactoe: { name: "Tic-tac-toe", blurb: "Three in a row against the computer.", best: (n) => `${n} ${n === 1 ? "win" : "wins"}` },
-  word: { name: "Daily word", blurb: "Guess the five-letter word. One round a day.", best: (n) => `${n}-day streak` },
-  math: { name: "Math sprint", blurb: "As many answers as you can in 60 seconds.", best: (n) => `${n} right` },
+interface GameInfo {
+  name: string;
+  blurb: string;
+  kind: GameKind;
+  best: (n: number) => string;
+}
+const FIRST_INFO: Record<FirstId, GameInfo> = {
+  sprout: { name: "Garden Run", kind: "Fast hands", blurb: "Run and jump through five gardens to the glasshouse.", best: (n) => `${n} points` },
+  "2048": { name: "2048", kind: "Puzzles", blurb: "Slide the tiles and join equal numbers.", best: (n) => `${n} points` },
+  memory: { name: "Memory match", kind: "Memory", blurb: "Find the eight pairs in as few moves as you can.", best: (n) => `${n} moves` },
+  snake: { name: "Snake", kind: "Fast hands", blurb: "Eat, grow and do not bump into anything.", best: (n) => `${n} eaten` },
+  tictactoe: { name: "Tic-tac-toe", kind: "Against the computer", blurb: "Three in a row against the computer.", best: (n) => `${n} ${n === 1 ? "win" : "wins"}` },
+  word: { name: "Daily word", kind: "Words", blurb: "Guess the five-letter word. One round a day.", best: (n) => `${n}-day streak` },
+  math: { name: "Math sprint", kind: "Numbers", blurb: "As many answers as you can in 60 seconds.", best: (n) => `${n} right` },
 };
+export const GAME_INFO = { ...FIRST_INFO, ...Object.fromEntries(MORE_GAMES.map((g) => [g.id, { ...g, best: String }])) } as Record<GameId, GameInfo>;
 
 /** The best score after a new one: the fewest moves in Memory, all wins added up in Tic-tac-toe, the highest in the rest. */
 export function bestAfter(game: GameId, best: number | null, score: number): number {
@@ -65,7 +76,7 @@ export const EMPTY_BREAK: BreakData = { date: "2026-01-01", seconds: 0, limitMin
 /** Played but not in the account yet. */
 export const outboxSchema = z.object({
   seconds: z.record(z.iso.date(), z.number().int().min(0).max(86_400)),
-  results: z.array(z.object({ game: z.enum(GAMES), score: z.number().int().min(0).max(10_000_000) })).max(500),
+  results: z.array(z.object({ game: z.custom<GameId>((g) => GAMES.includes(g as GameId)), score: z.number().int().min(0).max(10_000_000) })).max(500),
   word: wordStateSchema.nullable(),
 });
 export type Outbox = z.infer<typeof outboxSchema>;

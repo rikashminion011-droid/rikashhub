@@ -2,7 +2,9 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { dbDate, isoDate } from "@/features/life/dates";
 import { paiseToDecimalString, toPaise } from "@/lib/finance/money";
-import { allocationOf, type CategoryGoalInput, type CategoryGoalSetting, type EntryKind, type GoalEntry, type GoalInput, type GoalRecord, type GoalStatus, type MoneyTx } from "../model";
+import { announce, unannounce } from "@/features/notify/server/sync";
+import { formatINR } from "@/lib/finance";
+import { allocationOf, goalContributions, goalSummary, type CategoryGoalInput, type CategoryGoalSetting, type EntryKind, type GoalEntry, type GoalInput, type GoalRecord, type GoalStatus, type MoneyTx, type SavingsSettings } from "../model";
 
 export interface SavingsData {
   goals: GoalRecord[];
@@ -68,6 +70,16 @@ export async function loadSavings(db: PrismaClient, userId: string): Promise<Sav
     text: [t.description, t.details].filter(Boolean).join(" · "),
   }));
   return { goals, entries, txs, accounts: accountRows.map((a) => ({ id: a.id, name: a.parent ? `${a.parent.name} › ${a.name}` : a.name })) };
+}
+
+/** Says once that this goal is reached; taking money off it again makes the next time news. */
+export async function noteReached(db: PrismaClient, userId: string, rules: SavingsSettings["rules"], goalId: string, today: string): Promise<void> {
+  const data = await loadSavings(db, userId);
+  const goal = data.goals.find((g) => g.id === goalId);
+  if (!goal) return;
+  const s = goalSummary(goal, goalContributions(data.goals, data.entries, data.txs, rules).get(goalId) ?? [], today);
+  if (s.reached) await announce(db, userId, "savings", goalId, `Goal reached: ${goal.name}`, `${formatINR(s.savedPaise)} of ${formatINR(goal.targetPaise)} saved. Well done!`);
+  else await unannounce(db, userId, "savings", goalId);
 }
 
 async function ownGoal(db: PrismaClient, userId: string, id: string) {
@@ -189,11 +201,11 @@ export async function deleteGoalEntry(db: PrismaClient, userId: string, id: stri
 
 /**
  * Save to (Quick Entry): gives a Credit (adds) or a Debit (takes away) wholly to one goal, or (goalId null) takes it off whichever goal it was saved to.
- * Returns true when something changed.
+ * Returns true when a goal's amount may have changed, which it can while the transaction stays with its goal.
  */
 export async function saveTransactionTo(db: PrismaClient, userId: string, transactionId: string, goalId: string | null): Promise<boolean> {
   const current = await db.savingsGoalEntry.findFirst({ where: { userId, transactionId, kind: "ASSIGN", deletedAt: null }, select: { goalId: true } });
-  if ((current?.goalId ?? null) === goalId) return false;
+  if ((current?.goalId ?? null) === goalId) return goalId !== null;
   if (goalId) {
     await markTransaction(db, userId, goalId, transactionId, "ASSIGN");
   } else {

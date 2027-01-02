@@ -52,6 +52,7 @@ public class ReminderActivity extends AppCompatActivity {
             return;
         }
         ((TextView) findViewById(R.id.title)).setText(reminder.optString("title"));
+        ((Button) findViewById(R.id.completed)).setText(Reminders.doneText(this, reminder));
         String time = DateFormat.getTimeFormat(this).format(new Date(reminder.optLong("at")));
         // Over a locked screen anyone can read it, so the description waits for the phone to be unlocked.
         boolean locked = getSystemService(KeyguardManager.class).isDeviceLocked();

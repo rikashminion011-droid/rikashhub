@@ -7,6 +7,8 @@ A native Android app (Capacitor) for https://rikashhub.vercel.app. The pages loa
 - a bank SMS shared to My Hub opens the payment box with the amount, day and bank filled in; the website reads it on the phone (`src/features/quick-pay/payment-sms.ts`) and it is never sent anywhere. The app must not ask to read SMS or notifications: Play Protect then blocks its file
 - reminders with Completed, Decline and Snooze (`Reminders.java`): a notification with buttons, and a box (`ReminderActivity.java`) when it is tapped or the screen is off or locked; it vibrates for about five seconds
 - challenge notifications with a Done button (`Challenges.java`), set in Settings › Challenges on the website
+- App Lock (`AppLock.java`): the whole app or chosen pages are covered until the phone confirms its owner by fingerprint, face, PIN or pattern; chosen in Settings › App Lock and kept on the phone
+- reading aloud with the phone's own voices (`Speaker.java`) and voice typing through the phone's own box, for the AI Reading Lounge
 - the Back button, icon shortcuts, saving files to Downloads, bars in the page's colour, a screen for no internet
 
 `www/hub.js` runs before each page. `android/app/src/main/java` holds the native code. Android 10 or later.

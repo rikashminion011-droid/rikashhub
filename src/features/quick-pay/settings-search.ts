@@ -10,7 +10,10 @@ export interface SettingsHit {
 
 export const SETTINGS_INDEX: readonly SettingsHit[] = [
   { page: "general", label: "General", words: "general start landing page login name birth dob phone profile theme colour color dark night day light mode timer schedule automatic date time format clock seconds assistant footer mobile logo" },
-  { page: "category-names", label: "Category names", words: "category categories names rename reminders todo planner habits savings calories personal work bills" },
+  { page: "notifications", label: "Notifications", words: "notification notifications pop-up popup sound sounds upload ring ringtone vibrate vibration time phone computer planner todo schedule credit emi debt savings milestones reminders" },
+  { page: "widgets", label: "Widgets", words: "widget widgets phone home screen size balance balances bank banks order savings saved left monthly due sleep preview animation" },
+  { page: "lock", label: "App Lock", words: "lock unlock fingerprint finger print face biometric security secure privacy private pin pattern hide page pages app phone" },
+  { page: "dropdowns", label: "Dropdowns", words: "dropdown dropdowns list lists choices options category categories order drag rearrange rename add edit unit units status statuses names reminders todo planner habits savings calories personal work bills" },
   { page: "quick-entry", tab: "categories", label: "Quick Entry › Categories", words: "category categories keyword auto detect action split debit portal order reorder others" },
   { page: "quick-entry", tab: "banks", label: "Quick Entry › Payment methods", words: "bank banks payment method account folder hide show select all quick switch order" },
   { page: "quick-entry", tab: "switch", label: "Quick Entry › Quick Switch", words: "quick switch sequential order toggle cycle" },
@@ -22,7 +25,7 @@ export const SETTINGS_INDEX: readonly SettingsHit[] = [
   { page: "food", label: "Food Tracking", words: "food tracking meal monthly dates" },
   { page: "grocery", label: "Grocery Notes", words: "grocery unit units status purchased pending place shop" },
   { page: "calories", label: "Calories", words: "calories nutrition meal session target protein carbs fat fibre unit library" },
-  { page: "sleep", label: "Sleep Tracker", words: "sleep bed asleep wake actions double tap hold target check-in mood phone widget home screen" },
+  { page: "sleep", label: "Sleep Tracker", words: "sleep alarm alarms nap quick four buttons bed asleep wake actions double tap hold target check-in mood phone widget home screen" },
   { page: "savings", label: "My Savings", words: "savings goal goals category categories account bank linked credits debits transfers target amount date valid until colour order reorder keyword metrics save to" },
   { page: "calendar", label: "My Calendar", words: "calendar month week agenda sources colours colors" },
   { page: "reminders", label: "Reminders", words: "reminder reminders notification snooze chime sound browser category" },

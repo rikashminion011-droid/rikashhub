@@ -1,13 +1,16 @@
 "use server";
 
 import { z } from "zod";
-import { parseOr, runLife, type LifeResult } from "@/features/life/server";
+import { parseOr, runLife, type LifeContext, type LifeResult } from "@/features/life/server";
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { GOAL_STATUSES, categoryGoalSchema, goalInputSchema, type CategoryGoalSetting } from "./model";
-import { addGoalEntry, createGoal, deleteGoal, deleteGoalEntry, loadCategoryGoals, loadSavings, markTransaction, reorderGoals, setGoalStatus, syncCategoryGoals, updateGoal, type SavingsData } from "./server/service";
+import { addGoalEntry, createGoal, deleteGoal, deleteGoalEntry, loadCategoryGoals, loadSavings, markTransaction, noteReached, reorderGoals, setGoalStatus, syncCategoryGoals, updateGoal, type SavingsData } from "./server/service";
 
 const PATHS = ["/savings", "/calendar"];
 const id = z.uuid();
+
+/** The goal may have just been reached. */
+const check = (ctx: LifeContext, goalId: string) => noteReached(ctx.db, ctx.user.id, ctx.settings.savings.rules, goalId, istDateOf(new Date()));
 
 const done = async (ctx: { db: Parameters<typeof loadSavings>[0]; user: { id: string } }) => ({ data: await loadSavings(ctx.db, ctx.user.id) });
 
@@ -16,6 +19,7 @@ export async function saveGoalAction(raw: unknown): Promise<LifeResult<{ data: S
     const { goalId, goal } = parseOr(z.object({ goalId: id.nullable(), goal: goalInputSchema }), raw, "Check the goal.");
     if (goalId) await updateGoal(ctx.db, ctx.user.id, goalId, goal);
     else await createGoal(ctx.db, ctx.user.id, goal);
+    if (goalId) await check(ctx, goalId);
     return done(ctx);
   });
 }
@@ -48,6 +52,7 @@ export async function goalEntryAction(raw: unknown): Promise<LifeResult<{ data: 
   return runLife("savings entry", PATHS, async (ctx) => {
     const v = parseOr(z.object({ goalId: id, kind: z.enum(["CONTRIBUTION", "WITHDRAWAL"]), amount: z.number().int().positive("Enter an amount."), date: z.iso.date(), note: z.string().max(500).nullable() }), raw, "Check the amount and date.");
     await addGoalEntry(ctx.db, ctx.user.id, v.goalId, v.kind, v.amount, v.date, v.note);
+    await check(ctx, v.goalId);
     return done(ctx);
   });
 }
@@ -64,6 +69,7 @@ export async function markGoalTxAction(raw: unknown): Promise<LifeResult<{ data:
   return runLife("savings mark", PATHS, async (ctx) => {
     const v = parseOr(z.object({ goalId: id, transactionId: id, mark: z.enum(["ASSIGN", "EXCLUDE", "RESET"]) }), raw);
     await markTransaction(ctx.db, ctx.user.id, v.goalId, v.transactionId, v.mark);
+    await check(ctx, v.goalId);
     return done(ctx);
   });
 }

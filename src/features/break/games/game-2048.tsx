@@ -41,9 +41,9 @@ export function Game2048({ onResult, onLive }: GameProps) {
       <p className="text-center text-sm text-muted-foreground">
         Score <span className="text-lg font-semibold text-foreground tabular-nums">{game.score}</span>
       </p>
-      <div {...touch} role="img" aria-label={`Board: ${[0, 1, 2, 3].map((r) => game.board.slice(r * 4, r * 4 + 4).map((v) => v || "empty").join(", ")).join("; ")}`} className="mx-auto grid aspect-square w-full max-w-[min(20rem,75dvh)] touch-none grid-cols-4 grid-rows-4 gap-2 rounded-2xl bg-stone-300 p-2 select-none dark:bg-stone-700">
+      <div {...touch} role="img" aria-label={`Board: ${[0, 1, 2, 3].map((r) => game.board.slice(r * 4, r * 4 + 4).map((v) => v || "empty").join(", ")).join("; ")}`} className="mx-auto grid aspect-square w-full max-w-[min(var(--board,20rem),75dvh)] touch-none grid-cols-4 grid-rows-4 gap-2 rounded-2xl bg-stone-300 p-2 select-none dark:bg-stone-700">
         {game.board.map((v, i) => (
-          <div key={i} className={cn("flex items-center justify-center rounded-lg font-bold tabular-nums", v === 0 ? "bg-stone-200/60 dark:bg-stone-600/50" : (TILE[v] ?? "bg-violet-900 text-white"), v >= 1024 ? "text-xl" : "text-2xl")}>
+          <div key={i} className={cn("flex items-center justify-center rounded-lg font-bold tabular-nums", v === 0 ? "bg-stone-200/60 dark:bg-stone-600/50" : (TILE[v] ?? "bg-violet-900 text-white"), v >= 1024 ? "text-xl md:group-data-full/game:text-4xl" : "text-2xl md:group-data-full/game:text-5xl")}>
             {v || ""}
           </div>
         ))}

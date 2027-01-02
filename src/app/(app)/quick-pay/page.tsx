@@ -19,8 +19,10 @@ import { getFoodPricingAction, getFoodTotalAction,
   getRecentFoodAction, saveFoodEntryAction } from "@/features/food/actions";
 import { EntryModeSwitch } from "@/features/food/components/entry-mode-switch";
 import { SleepShortcuts } from "@/features/sleep/components/sleep-shortcuts";
+import { loadAlarms } from "@/features/sleep/server/alarms";
 import { RECENT_DAYS, loadTracking } from "@/features/sleep/server/tracking";
 import { deleteSleepEventAction, sleepCheckinAction, sleepEventAction, sleepReloadAction, updateSleepEventAction } from "@/features/sleep/tracking-actions";
+import { withFour } from "@/features/sleep/tracking";
 import { QuickEntryForm } from "@/features/quick-pay/components/quick-entry-form";
 import { TransactionsPanel } from "@/features/quick-pay/components/transactions-panel";
 import { istDateOf } from "@/features/quick-pay/datetime";
@@ -38,8 +40,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The Sleep tab. Read on their own, so the entry form does not wait for them. */
 async function SleepTab({ userId, settings }: { userId: string; settings: QuickPayOptions["settings"]["sleepTrack"] }) {
-  const data = await loadTracking(getPrisma(), userId, RECENT_DAYS).catch(() => ({ events: [], checkins: [] }));
-  return <SleepShortcuts settings={settings} initial={data} nowIso={new Date().toISOString()} actions={{ event: sleepEventAction, update: updateSleepEventAction, remove: deleteSleepEventAction, checkin: sleepCheckinAction, reload: sleepReloadAction }} />;
+  const [data, alarms] = await Promise.all([
+    loadTracking(getPrisma(), userId, RECENT_DAYS).catch(() => ({ events: [], checkins: [] })),
+    loadAlarms(getPrisma(), userId).catch(() => ({ alarms: [], nap: null, wakes: [], sounds: [] })),
+  ]);
+  return <SleepShortcuts settings={settings} initial={data} alarms={alarms} nowIso={new Date().toISOString()} actions={{ event: sleepEventAction, update: updateSleepEventAction, remove: deleteSleepEventAction, checkin: sleepCheckinAction, reload: sleepReloadAction }} />;
 }
 
 /** Today's transactions and totals. If they cannot be read here, the page asks for them itself. */
@@ -81,7 +86,7 @@ export default async function QuickPayPage({ searchParams }: PageProps<"/quick-p
       todayList={todayList}
       sleep={
         <Suspense fallback={null}>
-          <SleepTab userId={user.id} settings={options.settings.sleepTrack} />
+          <SleepTab userId={user.id} settings={withFour(options.settings.sleepTrack)} />
         </Suspense>
       }
       getTotals={getPeriodTotalsAction}

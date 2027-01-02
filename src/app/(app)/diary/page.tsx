@@ -5,6 +5,8 @@ import { changeLockAction, createDiaryAction, deleteDiaryAction, openDiaryAction
 import { DiaryView } from "@/features/diary/components/diary-view";
 import type { DiaryBook } from "@/features/diary/model";
 import { listDiaries } from "@/features/diary/server/service";
+import type { HubRow } from "@/features/hub/model";
+import { listItems } from "@/features/hub/server/service";
 import { ensureUserSetup } from "@/features/expenses/server/service";
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { requireUser } from "@/lib/auth/session";
@@ -16,10 +18,11 @@ export default async function DiaryPage() {
   const user = await requireUser();
   const today = istDateOf(new Date());
   let diaries: DiaryBook[];
+  let looks: HubRow[];
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
-    diaries = await listDiaries(db, user.id);
+    [diaries, looks] = await Promise.all([listDiaries(db, user.id), listItems(db, user.id, "diary")]);
   } catch (error) {
     console.error("[diary] could not load", error);
     return (
@@ -29,5 +32,5 @@ export default async function DiaryPage() {
       </>
     );
   }
-  return <DiaryView today={today} initial={diaries} actions={{ create: createDiaryAction, update: updateDiaryAction, lock: changeLockAction, remove: deleteDiaryAction, open: openDiaryAction, savePage: savePageAction }} />;
+  return <DiaryView today={today} initial={diaries} looks={looks} actions={{ create: createDiaryAction, update: updateDiaryAction, lock: changeLockAction, remove: deleteDiaryAction, open: openDiaryAction, savePage: savePageAction }} />;
 }

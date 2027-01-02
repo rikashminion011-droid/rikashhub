@@ -137,7 +137,7 @@ describe("what the phone widgets ask for", () => {
   it("records a sleep action once, offers what comes next, and undoes it", async () => {
     const start = (await ask({ do: "sleep" })).body;
     expect(start).toMatchObject({ ok: true, last: null, since: null, confirm: true });
-    expect(start.buttons.map((b: { id: string }) => b.id)).toEqual(["bed", "asleep"]);
+    expect(start.buttons.map((b: { id: string }) => b.id)).toEqual(["bed", "four-cant", "back", "wake"]);
 
     const press = { do: "save-sleep", requestId: randomUUID(), actionId: "bed" };
     expect((await ask(press)).body).toEqual({ ok: true, id: press.requestId });
@@ -145,8 +145,8 @@ describe("what the phone widgets ask for", () => {
     expect((await ask({ ...press, at: new Date(Date.now() - 60_000).toISOString() })).body).toEqual({ ok: true, id: press.requestId });
     expect(await t.prisma.sleepEvent.count({ where: { userId: user.id, deletedAt: null } })).toBe(1);
     const inBed = (await ask({ do: "sleep" })).body;
-    expect(inBed).toMatchObject({ last: { name: "Going to Bed" }, sinceLabel: "In bed for" });
-    expect(inBed.buttons[0]).toEqual({ id: "asleep", name: "Fell Asleep" });
+    expect(inBed).toMatchObject({ last: { name: "Need to Sleep" }, sinceLabel: "In bed for" });
+    expect(inBed.buttons).toHaveLength(4);
 
     expect((await ask({ do: "undo-sleep", id: press.requestId })).body).toEqual({ ok: true });
     expect((await ask({ do: "undo-sleep", id: press.requestId })).body).toEqual({ ok: true });
@@ -162,6 +162,8 @@ describe("what the phone widgets ask for", () => {
   });
 
   it("shows the sleep actions chosen in Settings, in their order, only with the Sleep page in the plan", async () => {
+    const { sleepTrack } = await getSettings(t.prisma, user.id);
+    await saveSettingsSection(t.prisma, user.id, "sleepTrack", { ...sleepTrack, four: { ...sleepTrack.four, on: false } });
     await saveSettingsSection(t.prisma, user.id, "sleepWidget", { buttons: "chosen", actionIds: ["up", "bed"], confirm: false });
     expect((await ask({ do: "sleep" })).body).toMatchObject({ confirm: false, buttons: [{ id: "bed" }, { id: "up" }] });
     await expect(saveSettingsSection(t.prisma, user.id, "sleepWidget", { buttons: "chosen", actionIds: [], confirm: true })).rejects.toThrow();

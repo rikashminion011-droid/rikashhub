@@ -4,6 +4,8 @@ import { z } from "zod";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { parseOr, runLife, type LifeResult } from "@/features/life/server";
 import { entryInputSchema, foodInputSchema, type CalorieEntry, type NutritionFood } from "./model";
+import { readFoodPhoto, type PhotoFood } from "./server/photo";
+import { RateLimiter } from "@/lib/security/rate-limit";
 import { copyEntries, deleteEntry, deleteFood, listEntries, listFoods, saveEntry, saveFood } from "./server/service";
 
 const PATHS = ["/calories", "/calendar"];
@@ -41,6 +43,26 @@ export async function saveEntryAction(raw: unknown): Res {
     const v = parseOr(z.object({ entryId: id.nullable(), entry: entryInputSchema, range }), raw, "Check the entry.");
     if (!ctx.settings.calories.sessions.some((s) => s.id === v.entry.sessionId)) throw new ExpenseError("That meal session is not in Settings.");
     await saveEntry(ctx.db, ctx.user.id, v.entryId, v.entry);
+    return load(ctx, v.range);
+  });
+}
+
+const photos = new RateLimiter(10, 60_000);
+/** What is on the plate in a photo. Nothing is saved, and the photo is not kept. */
+export async function readPhotoAction(form: FormData): Promise<LifeResult<{ foods: PhotoFood[] }>> {
+  return runLife("calories photo", [], async (ctx) => {
+    if (!photos.check(ctx.user.id).allowed) throw new ExpenseError("Too many photos at once. Wait a minute.");
+    const photo = parseOr(z.instanceof(File), form.get("photo"), "Choose a photo.");
+    if (photo.size > 3_500_000) throw new ExpenseError("That photo is too large.");
+    return { foods: await readFoodPhoto({ mime: photo.type, bytes: new Uint8Array(await photo.arrayBuffer()) }) };
+  });
+}
+
+export async function savePhotoFoodsAction(raw: unknown): Res {
+  return runLife("calories photo save", PATHS, async (ctx) => {
+    const v = parseOr(z.object({ entries: z.array(entryInputSchema).min(1).max(20), range }), raw, "Check the foods.");
+    if (v.entries.some((e) => !ctx.settings.calories.sessions.some((s) => s.id === e.sessionId))) throw new ExpenseError("That meal session is not in Settings.");
+    for (const entry of v.entries) await saveEntry(ctx.db, ctx.user.id, null, entry);
     return load(ctx, v.range);
   });
 }

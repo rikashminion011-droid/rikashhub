@@ -1,7 +1,5 @@
 package com.rikashhub.app;
 
-import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -25,10 +23,6 @@ final class Reminders {
     static final String DONE = "reminder-done";
     static final String DECLINE = "reminder-decline";
     static final String SNOOZE = "reminder-snooze";
-    /** A phone fixes the vibration of a channel when it is made, so the long one needs its own ("reminders" is the schedule's). */
-    static final String CHANNEL = "reminders-vibrate";
-    /** Wait, vibrate, wait… in milliseconds: about five seconds, and it stops when the reminder is answered. */
-    static final long[] VIBRATION = {0, 700, 300, 700, 300, 700, 600, 700, 300, 700, 300, 700};
     private static final String TAG = "reminder:";
 
     private static final AlarmList LIST = new AlarmList("reminders", (context, id) -> {
@@ -82,14 +76,12 @@ final class Reminders {
 
     private static void show(Context context, JSONObject alert, String body, boolean quiet) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        NotificationChannel channel = new NotificationChannel(CHANNEL, context.getString(R.string.channel_reminder_buttons), NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription(context.getString(R.string.channel_reminder_buttons_about));
-        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        channel.enableVibration(true);
-        channel.setVibrationPattern(VIBRATION);
-        manager.createNotificationChannel(channel);
+        if (alert.optString("reminderId").isEmpty()) {
+            plain(context, alert, body, manager);
+            return;
+        }
         PendingIntent box = box(context, alert, false);
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, Channels.of(context, alert, false))
             .setSmallIcon(R.drawable.ic_stat_hub)
             .setColor(0xFFFFC400)
             .setContentTitle(alert.optString("title"))
@@ -100,11 +92,38 @@ final class Reminders {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOnlyAlertOnce(quiet)
             .setContentIntent(box)
-            .addAction(0, context.getString(R.string.completed), button(context, alert, DONE))
+            .addAction(0, doneText(context, alert), button(context, alert, DONE))
             .addAction(0, context.getString(R.string.decline), button(context, alert, DECLINE))
             .addAction(0, context.getString(R.string.snooze), box(context, alert, true));
-        if (!quiet) builder.setFullScreenIntent(box, true);
+        if (!quiet && alert.optBoolean("popup", true)) builder.setFullScreenIntent(box, true);
         manager.notify(TAG + alert.optString("reminderId"), 1, builder.build());
+    }
+
+    /** "Completed", or what suits this one ("Paid"). */
+    static String doneText(Context context, JSONObject alert) {
+        return alert.optString("doneText", context.getString(R.string.completed));
+    }
+
+    /** An entry of My Schedule has nothing to answer: it opens the page. */
+    private static void plain(Context context, JSONObject alert, String body, NotificationManager manager) {
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, Channels.of(context, alert, false))
+            .setSmallIcon(R.drawable.ic_stat_hub)
+            .setColor(0xFFFFC400)
+            .setContentTitle(alert.optString("title"))
+            .setContentText(body)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setContentIntent(Widgets.page(context, "/schedule"));
+        manager.notify(TAG + "schedule:" + alert.optInt("id"), 1, builder.build());
+    }
+
+    /** The website's answer has only the reminders with buttons; the others stay as they are. */
+    private static JSONArray withOthers(Context context, JSONArray reminders) {
+        JSONArray kept = LIST.kept(context);
+        for (int i = 0; i < kept.length(); i++) if (kept.optJSONObject(i).optString("reminderId").isEmpty()) reminders.put(kept.optJSONObject(i));
+        return reminders;
     }
 
     private static PendingIntent box(Context context, JSONObject alert, boolean snooze) {
@@ -153,7 +172,7 @@ final class Reminders {
                 public void ok(JSONObject reply) {
                     hide(context, reminderId);
                     JSONObject next = reply.optJSONObject("reminders");
-                    if (next != null && next.optJSONArray("alerts") != null) set(context, next.optJSONArray("alerts"), next.optJSONArray("snoozeMinutes"));
+                    if (next != null && next.optJSONArray("alerts") != null) set(context, withOthers(context, next.optJSONArray("alerts")), next.optJSONArray("snoozeMinutes"));
                     if (!snooze) toast(context, context.getString(DONE.equals(answer) ? R.string.completed_saved : R.string.declined));
                     Widgets.changed = true;
                     MainActivity.reminderAnswered(reminderId);

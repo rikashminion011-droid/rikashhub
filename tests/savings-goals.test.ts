@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { goalContributions, goalSummary, type GoalEntry, type GoalRecord, type MoneyTx } from "@/features/savings/model";
 
-const rules = { credits: true, transfers: true, debits: true, keywords: [] };
+const rules = { auto: true, credits: true, transfers: true, debits: true, keywords: [] };
 const goal = (id: string, accountId: string | null, over: Partial<GoalRecord> = {}): GoalRecord => ({ id, name: id, categoryId: id, targetPaise: 100_000, openingPaise: 0, startDate: "2026-01-01", targetDate: null, accountId, allocationPercent: 100, status: "ACTIVE", notes: null, ...over });
 const tx = (id: string, kind: MoneyTx["kind"], amountPaise: number, from: string | null, to: string | null): MoneyTx => ({ id, date: "2026-02-01", amountPaise, fromAccountId: from, toAccountId: to, kind, text: "" });
 const saved = (m: Map<string, { amountPaise: number }[]>, id: string) => (m.get(id) ?? []).reduce((s, c) => s + c.amountPaise, 0);

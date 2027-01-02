@@ -8,10 +8,12 @@ import { SleepView } from "@/features/sleep/components/sleep-view";
 import { addDaysTo, weekStartOf } from "@/features/sleep/model";
 import { byDay, sleepHistory, summarize, weekOf, type HistoryNight } from "@/features/sleep/server/history";
 import { getSleepNow, type SleepNow } from "@/features/sleep/server/service";
+import { NextAlarm } from "@/features/sleep/components/alarms-card";
+import { loadAlarms, type AlarmData } from "@/features/sleep/server/alarms";
 import { SleepTracking } from "@/features/sleep/components/sleep-tracking";
 import { loadTracking, type SleepTrackData } from "@/features/sleep/server/tracking";
 import { deleteSleepEventAction, deleteSleepNightAction, sleepCheckinAction, sleepEventAction, updateSleepEventAction } from "@/features/sleep/tracking-actions";
-import type { SleepTrackSettings } from "@/features/sleep/tracking";
+import { withFour, type SleepTrackSettings } from "@/features/sleep/tracking";
 import { getSettings } from "@/features/quick-pay/server/prefs";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
@@ -35,6 +37,7 @@ export default async function SleepPage({ searchParams }: PageProps<"/sleep">) {
 
   let settings: SleepTrackSettings;
   let tracking: SleepTrackData | null = null;
+  let alarms: AlarmData;
   let now: SleepNow;
   let monthNights: HistoryNight[];
   let weekNights: HistoryNight[];
@@ -42,8 +45,8 @@ export default async function SleepPage({ searchParams }: PageProps<"/sleep">) {
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
-    settings = (await getSettings(db, user.id)).sleepTrack;
-    now = await getSleepNow(db, user.id);
+    settings = withFour((await getSettings(db, user.id)).sleepTrack);
+    [now, alarms] = await Promise.all([getSleepNow(db, user.id), loadAlarms(db, user.id)]);
     [monthNights, weekNights, recent] = await Promise.all([
       sleepHistory(db, user.id, settings, `${month}-01`, lastDayOf(month)),
       sleepHistory(db, user.id, settings, monday, addDaysTo(monday, 6)),
@@ -67,8 +70,11 @@ export default async function SleepPage({ searchParams }: PageProps<"/sleep">) {
   return (
     <>
       <PageHeader title="Sleep Tracker" />
-      {now.active ? <p className="mb-3 rounded-xl border border-amber-300 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-500/15 px-3 py-2 text-sm font-medium">A night is going on. Press Out of Bed (or I Woke Up in Quick Entry) when you get up.</p> : null}
+      {now.active ? <p className="mb-3 rounded-xl border border-amber-300 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-500/15 px-3 py-2 text-sm font-medium">A night is going on. Press the wake-up button when you get up.</p> : null}
       {tracking ? <SleepTracking today={today} settings={settings} initial={tracking} actions={{ event: sleepEventAction, update: updateSleepEventAction, remove: deleteSleepEventAction, checkin: sleepCheckinAction }} /> : null}
+      <div className="my-4">
+        <NextAlarm initial={alarms} />
+      </div>
       <SleepView
         today={today}
         month={month}

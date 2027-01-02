@@ -13,8 +13,10 @@ import { scrollCheckinAction } from "@/features/less-scroll/actions";
 import { scrollSchema } from "@/features/less-scroll/model";
 import { DEFAULT_LAYOUT, type NavLayout } from "@/features/navigation/model";
 import { getNavLayout } from "@/features/navigation/server/service";
-import { completeReminderAction, dismissReminderAction, dueRemindersAction, snoozeReminderAction } from "@/features/reminders/actions";
+import { completeReminderAction, dismissReminderAction, dueRemindersAction, moveUnfinishedAction, snoozeReminderAction } from "@/features/reminders/actions";
 import { ReminderWatcher } from "@/features/reminders/components/reminder-watcher";
+import { AlarmRinger } from "@/features/sleep/components/alarm-ringer";
+import { ringsAction, stopRingAction } from "@/features/sleep/tracking-actions";
 import { phoneAlertsAction } from "@/features/native-app/actions";
 import { PhoneAlerts } from "@/features/native-app/components/phone-alerts";
 import { blockedPages } from "@/features/users/plans";
@@ -71,7 +73,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     {css ? <style data-dark-surface={hasDarkSurface(general.theme) ? "" : undefined}>{css}</style> : null}
     <AppShell general={general} user={{ name: user.name, email: user.email }} navLayout={navLayout} navOpen={navOpen} blocked={blocked} navActions={{ save: saveNavLayoutAction, reset: resetNavLayoutAction }} headerExtra={<Suspense fallback={null}><UpdateBalanceButton userId={user.id} /></Suspense>}>
       <ReturnToQuickEntry />
-      <ReminderWatcher due={dueRemindersAction} complete={completeReminderAction} snooze={snoozeReminderAction} dismiss={dismissReminderAction} checkin={scrollCheckinAction} />
+      <ReminderWatcher due={dueRemindersAction} complete={completeReminderAction} snooze={snoozeReminderAction} dismiss={dismissReminderAction} checkin={scrollCheckinAction} moveTasks={moveUnfinishedAction} />
+      <AlarmRinger load={ringsAction} stop={stopRingAction} />
       <PhoneAlerts load={phoneAlertsAction} />
       <FocusWidget userId={user.id} focus={focus} save={saveFocusAction} />
       {children}

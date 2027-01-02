@@ -6,18 +6,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { formatTime } from "@/features/life/dates";
+import { formatDay, formatTime } from "@/features/life/dates";
 import type { Label } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
 import { ScrollCheckin } from "@/features/less-scroll/components/scroll-checkin";
 import { CHECKIN_SOURCE, MORE_MINUTES, type CheckinAnswer } from "@/features/less-scroll/model";
 import { istTimeOf } from "@/features/quick-pay/datetime";
-import { chime } from "@/lib/chime";
-import { CHANGED, REMINDER_ANSWERED, REMINDER_RANG, clearPhoneReminder } from "@/features/native-app/phone";
-import { isOwnReminder, snoozeLabel, type ReminderRow, type RemindersSettings } from "../model";
+import { alertId } from "@/features/native-app/model";
+import { NO_SOUND, type Delivery } from "@/features/notify/model";
+import { playSound } from "@/features/notify/sound";
+import { CHANGED, REMINDER_ANSWERED, REMINDER_RANG, clearPhoneReminder, notifyPhone, phoneRings } from "@/features/native-app/phone";
+import { NEWS_SOURCES, isOwnReminder, snoozeLabel, type ReminderRow, type RemindersSettings } from "../model";
 import { ReminderPopup } from "./reminder-popup";
 
 type Act = (raw: unknown) => Promise<LifeResult<{ reminders: ReminderRow[] }>>;
+type DueReminder = ReminderRow & { delivery: Delivery };
 const POLL_MS = 30_000;
 const DECLINED = "Declined. It stays on your Reminders list.";
 
@@ -26,7 +29,7 @@ const DECLINED = "Declined. It stays on your Reminders list.";
  * time in a pop-up (Completed, Decline, Snooze), with a browser notification and a chime when Settings allow. While My Hub is
  * closed only the phone app can show them; an answer given there closes the pop-up here, and the other way round. A scroll check-in has its own answers. If the reminders table cannot be read (not set up yet), it stops asking.
  */
-export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss, checkin }: { due: () => Promise<LifeResult<{ due: ReminderRow[]; prefs: RemindersSettings; swaps: Label[] }>>; complete: Act; snooze: Act; dismiss: Act; checkin: (raw: unknown) => Promise<LifeResult> }) {
+export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss, checkin, moveTasks }: { due: () => Promise<LifeResult<{ due: DueReminder[]; prefs: RemindersSettings; swaps: Label[] }>>; complete: Act; snooze: Act; dismiss: Act; checkin: (raw: unknown) => Promise<LifeResult>; moveTasks: Act }) {
   const [queue, setQueue] = useState<ReminderRow[]>([]);
   const [prefs, setPrefs] = useState<RemindersSettings | null>(null);
   const [swaps, setSwaps] = useState<Label[]>([]);
@@ -59,8 +62,16 @@ export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss, chec
     setSwaps(result.swaps);
     const due = result.due.filter((r) => (answered.current.get(r.id) ?? 0) < asked);
     if (due.length === 0) return;
-    setQueue((q) => [...q, ...due.filter((r) => !q.some((x) => x.id === r.id))]);
-    if (result.prefs.sound) chime();
+    const popUps = due.filter((r) => r.delivery.popup);
+    setQueue((q) => [...q, ...popUps.filter((r) => !q.some((x) => x.id === r.id))]);
+    for (const r of due) {
+      const news = NEWS_SOURCES.includes(r.sourceType ?? "");
+      if (!r.delivery.popup) toast(r.title, { description: r.description ?? undefined, duration: 12_000 });
+      if (news) void notifyPhone(alertId(`news|${r.id}`), r.title, r.description ?? "").catch(() => undefined);
+    }
+    // In the phone app the phone has already played it.
+    const heard = due.find((r) => r.delivery.sound !== NO_SOUND);
+    if (result.prefs.sound && heard && !phoneRings()) playSound(heard.delivery.sound);
     if (result.prefs.browserNotifications && typeof Notification !== "undefined" && Notification.permission === "granted") {
       for (const r of due) {
         try {
@@ -145,6 +156,7 @@ export function ReminderWatcher({ due: fetchDue, complete, snooze, dismiss, chec
             busy={answering}
             onComplete={() => void reply(complete, { reminderId: current.id, done: true }, "Completed.")}
             onDecline={() => void reply(dismiss, { reminderId: current.id }, DECLINED)}
+            onMove={(date) => void reply(moveTasks, { reminderId: current.id, date }, `Moved to ${formatDay(date, false)}.`)}
             onSnooze={(minutes) => void reply(snooze, { reminderId: current.id, minutes }, `I will remind you again in ${snoozeLabel(minutes)}.`)}
           />
         ) : current ? (

@@ -1,10 +1,22 @@
 "use server";
 
 import { z } from "zod";
-import { parseOr, runLife, type LifeResult } from "@/features/life/server";
+import { afterChange } from "@/features/hub/server/after";
+import { listItems, ofKind, saveItem } from "@/features/hub/server/service";
+import { parseOr, runLife, type LifeContext, type LifeResult } from "@/features/life/server";
 import { CHALLENGE_STATUSES, challengeInputSchema } from "./challenge";
 import { HABIT_STATUSES, habitInputSchema } from "./model";
 import { createHabit, deleteChallenge, deleteHabit, loadHabits, reorderHabits, saveChallenge, setChallengeStatus, setHabitCount, setHabitStatus, updateHabit, type HabitsData } from "./server/service";
+
+/** The goal it became in Milestones is completed with it, and opened again with it. */
+async function followGoal(ctx: LifeContext, challengeId: string, done: boolean) {
+  const rows = await listItems(ctx.db, ctx.user.id, "challenge", "goal");
+  const goalId = ofKind(rows, "challenge").find((c) => c.refId === challengeId)?.data.goalId;
+  const goal = goalId ? ofKind(rows, "goal").find((g) => g.id === goalId) : undefined;
+  if (!goal || !!goal.data.completedAt === done) return;
+  await saveItem(ctx.db, ctx.user.id, { kind: "goal", id: goal.id, data: { ...goal.data, completedAt: done ? new Date().toISOString() : null } });
+  await afterChange(ctx, "goal", goal.id);
+}
 
 const PATHS = ["/habits", "/calendar", "/reminders", "/dashboard"];
 const id = z.uuid();
@@ -62,6 +74,7 @@ export async function challengeStatusAction(raw: unknown): Res {
   return runLife("challenges status", PATHS, async (ctx) => {
     const v = parseOr(z.object({ challengeId: id, status: z.enum(CHALLENGE_STATUSES) }), raw);
     await setChallengeStatus(ctx.db, ctx.user.id, v.challengeId, v.status);
+    await followGoal(ctx, v.challengeId, v.status === "COMPLETED");
     return done(ctx);
   });
 }

@@ -50,7 +50,7 @@ export function GameSnake({ onResult, onLive }: GameProps) {
       <p className="text-center text-sm text-muted-foreground">
         Eaten <span className="text-lg font-semibold text-foreground tabular-nums">{game.eaten}</span>
       </p>
-      <div className="relative mx-auto w-full max-w-[min(20rem,75dvh)]">
+      <div className="relative mx-auto w-full max-w-[min(var(--board,20rem),75dvh)]">
         <div {...touch} role="img" aria-label={`Snake board, ${game.eaten} eaten`} className="grid aspect-square w-full touch-none overflow-hidden rounded-2xl border-2 bg-emerald-50 p-1 select-none dark:bg-emerald-950/40" style={{ gridTemplateColumns: `repeat(${SNAKE_SIZE}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${SNAKE_SIZE}, minmax(0, 1fr))` }}>
           {Array.from({ length: SNAKE_SIZE * SNAKE_SIZE }, (_, c) => (
             <div key={c} className={cn("m-px", c === game.body[0] ? "rounded-sm bg-emerald-800 dark:bg-emerald-300" : body.has(c) ? "rounded-sm bg-emerald-600 dark:bg-emerald-500" : c === game.food && "rounded-full bg-red-500")} />

@@ -1,5 +1,8 @@
 import {
+  AlarmClock,
+  BarChart3,
   Bell,
+  BookOpen,
   BookHeart,
   NotebookPen,
   CalendarCheck2,
@@ -11,6 +14,7 @@ import {
   Sprout,
   CalendarClock,
   CreditCard,
+  FileLock2,
   Flag,
   HandCoins,
   Settings2,
@@ -21,6 +25,11 @@ import {
   ShoppingCart,
   History,
   Landmark,
+  Languages,
+  LibraryBig,
+  MessagesSquare,
+  NotebookText,
+  SlidersHorizontal,
   Moon,
   ReceiptText,
   UserRound,
@@ -94,12 +103,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     title: "Milestones",
     href: "/milestones",
     icon: Flag,
-    description: "Savings goals with progress you can see.",
-    planned: [
-      "Goals such as a vehicle, house, emergency fund or trip",
-      "Percentage complete, amount remaining and monthly target",
-      "Completed goals archive",
-    ],
+    description: "Folders of goals: trips, purchases, appointments, bucket lists and challenges, with steps, a finish-by date and when each was completed.",
+    planned: [],
   },
   {
     title: "My Savings",
@@ -174,13 +179,20 @@ export const FOOD_ITEMS: readonly NavItem[] = [
   },
 ];
 
-/** Sleep Tracker and Break, in their own group beside Monthly Food Tracking. */
+/** Sleep Tracker, Alarm and Break, in their own group beside Monthly Food Tracking. */
 export const SLEEP_ITEMS: readonly NavItem[] = [
   {
     title: "Sleep Tracker",
     href: "/sleep",
     icon: Moon,
     description: "When you slept and woke, how long you slept, and the week at a glance.",
+    planned: [],
+  },
+  {
+    title: "Alarm",
+    href: "/alarms",
+    icon: AlarmClock,
+    description: "Every alarm with its own days and sound, Quick Naps, and whether you woke up on time.",
     planned: [],
   },
   {
@@ -200,8 +212,20 @@ export const PLANNER_ITEMS: readonly NavItem[] = [
   { title: "To-Do List", href: "/todo", icon: ListTodo, description: "Tasks as sticky notes, by date, priority and category.", planned: [] },
   { title: "Reminders", href: "/reminders", icon: Bell, description: "Reminders that pop up on time, with snooze and repeats.", planned: [] },
   { title: "My Personal Diary", href: "/diary", icon: BookHeart, description: "Your diaries on a shelf: ruled pages that turn, each diary with its own password if you like.", planned: [] },
+  { title: "Document Saver", href: "/documents", icon: FileLock2, description: "Your cards, IDs and papers in categories of your own, with pictures, files and details hidden behind a PIN.", planned: [] },
   { title: "Quick Notes", href: "/notes", icon: NotebookPen, description: "Notes with fonts, colours, lists and tick boxes; notes with the same title are kept together.", planned: [] },
   { title: "Challenges", href: "/habits", icon: Sprout, description: "Challenges (21 days, 30 days…) with their tasks day by day, and a streak score out of 100.", planned: [] },
+];
+
+/** AI Reading Lounge, under its own heading. */
+export const READING_ITEMS: readonly NavItem[] = [
+  { title: "My Library", href: "/reading", icon: LibraryBig, description: "Your PDF, EPUB and TXT books on a shelf, with how far you have read each.", planned: [] },
+  { title: "Continue Reading", href: "/reading/continue", icon: BookOpen, description: "The book you are in, your bookmarks and highlights, and what you read each day.", planned: [] },
+  { title: "AI Companion", href: "/reading/companion", icon: MessagesSquare, description: "Talk about your book by voice or text. It knows only the pages you have reached.", planned: [] },
+  { title: "Vocabulary", href: "/reading/vocabulary", icon: Languages, description: "The words you saved, with meaning, Tamil, synonyms and examples.", planned: [] },
+  { title: "Reading Journal", href: "/reading/journal", icon: NotebookText, description: "Favourite quotes, thoughts and chapter reflections.", planned: [] },
+  { title: "Reading Analytics", href: "/reading/analytics", icon: BarChart3, description: "Reading time, streaks, pages, books and words, month by month.", planned: [] },
+  { title: "Reading Settings", href: "/reading/settings", icon: SlidersHorizontal, description: "How pages unlock, the reading voice, the companion and how the page looks.", planned: [] },
 ];
 
 /** Shown below the modules, under "Account". */
@@ -214,7 +238,7 @@ export const ACCOUNT_ITEM: NavItem = {
 };
 
 /** Every page that can appear in the side navigator, in its built-in order. The page address is its identity. */
-export const ALL_NAV_ITEMS: readonly NavItem[] = [...NAV_ITEMS, ...QUICK_PAY_ITEMS, ...FOOD_ITEMS, ...SLEEP_ITEMS, ...PLANNER_ITEMS, ACCOUNT_ITEM];
+export const ALL_NAV_ITEMS: readonly NavItem[] = [...NAV_ITEMS, ...QUICK_PAY_ITEMS, ...FOOD_ITEMS, ...SLEEP_ITEMS, ...PLANNER_ITEMS, ...READING_ITEMS, ACCOUNT_ITEM];
 const ALL_ITEMS = ALL_NAV_ITEMS;
 
 /** The item for a path. When several match (/quick-pay and /quick-pay/transactions) the most specific one wins. */

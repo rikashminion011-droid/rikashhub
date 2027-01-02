@@ -30,6 +30,8 @@ export const savingsSchema = z.object({
   /** Which money into a linked account counts for its goals. */
   rules: z
     .object({
+      /** Money of the linked account counts by itself. Off: only what was given to the goal (Save to, or added here). */
+      auto: z.boolean().default(false),
       credits: z.boolean().default(true),
       transfers: z.boolean().default(true),
       /** Debits (and transfers out) of the account take money off its goal. */
@@ -37,7 +39,7 @@ export const savingsSchema = z.object({
       /** When not empty, only transactions whose reason or details contain one of these words count. */
       keywords: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
     })
-    .default({ credits: true, transfers: true, debits: true, keywords: [] }),
+    .default({ auto: false, credits: true, transfers: true, debits: true, keywords: [] }),
   metrics: z.record(z.enum(SAVINGS_METRICS), z.boolean()).default({ saved: true, remaining: true, percent: true, monthlyNeeded: true, daysLeft: true, targetDate: true }),
   showArchived: z.boolean().default(false),
 });
@@ -132,7 +134,7 @@ export function goalContributions(goals: readonly GoalRecord[], entries: readonl
   // Accounts whose goals' shares add up to more than 100% would count a rupee twice: those count only through Save to.
   const shared = new Map<string, number>();
   for (const g of goals) if (g.accountId && counting(g)) shared.set(g.accountId, (shared.get(g.accountId) ?? 0) + g.allocationPercent);
-  const automatic = (accountId: string) => (shared.get(accountId) ?? 0) <= 100;
+  const automatic = (accountId: string) => rules.auto && (shared.get(accountId) ?? 0) <= 100;
 
   for (const tx of txs) {
     const owner = assigned.get(tx.id);

@@ -20,6 +20,10 @@ import {
 } from "@/features/credit-portal/actions";
 import { AutopayTab } from "@/features/credit-portal/components/autopay-tab";
 import { listAutopay, type AutopayData } from "@/features/credit-portal/server/autopay";
+import { EmiTab } from "@/features/credit-portal/components/emi-tab";
+import { listItems } from "@/features/hub/server/service";
+import { SourceReminders } from "@/features/reminders/components/source-reminders";
+import { listReminders } from "@/features/reminders/server/service";
 import { PortalHeader } from "@/features/credit-portal/components/portal-header";
 import { StatementTab } from "@/features/credit-portal/components/statement-tab";
 import { UnbilledTab } from "@/features/credit-portal/components/unbilled-tab";
@@ -92,7 +96,8 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
       ? await Promise.all([tab === "unbilled" ? listUnbilled(db, user.id, active.id, range) : Promise.resolve([]), tab === "statement" ? listStatement(db, user.id, active.id, range, stmt === "all" ? null : stmt) : Promise.resolve(null)])
       : [[], null];
     const autopay: AutopayData | null = active && tab === "autopay" ? await listAutopay(db, user.id, active.id) : null;
-    data = { portals, options, active, unbilled, statement, autopay, months, stmt };
+    const [emis, reminders] = await Promise.all([tab === "emi" ? listItems(db, user.id, "emi") : Promise.resolve([]), active ? listReminders(db, user.id) : Promise.resolve([])]);
+    data = { emis, reminders, portals, options, active, unbilled, statement, autopay, months, stmt };
   } catch (error) {
     console.error("[credit-portal] could not load", error);
     return (
@@ -103,7 +108,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
     );
   }
 
-  const { portals, options, active, unbilled, statement, autopay, months, stmt } = data;
+  const { emis, reminders, portals, options, active, unbilled, statement, autopay, months, stmt } = data;
   const defaultRange = customRange ?? (active && isHdfcPortal(active.name) ? hdfcUnbilledCycle(today) : undefined);
   const q = new URLSearchParams();
   if (active) q.set("portal", active.id);
@@ -130,6 +135,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
 
         {active ? (
           <>
+            <SourceReminders key={active.id} initial={reminders.filter((r) => r.sourceType === "credit" && r.sourceId === active.id)} source={{ type: "credit", id: active.id }} preset={{ title: `Pay ${active.name} bill`, repeat: "MONTHLY" }} settings={options.settings.reminders} today={today} title={`${active.name} reminders`} />
             <nav aria-label="Credit portal sections" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {TABS.map((t) => (
                 <Link
@@ -180,7 +186,7 @@ export default async function CreditPortalPage({ searchParams }: PageProps<"/cre
             ) : null}
             {tab === "autopay" && autopay ? <AutopayTab portalId={active.id} data={autopay} owner={one(params.owner) === "OFFICE" ? "OFFICE" : "MY"} baseHref={tabHref("autopay")} today={today} actions={{ add: addAutopayAction, update: updateAutopayAction, remove: deleteAutopayAction }} /> : null}
             {tab === "emi" ? (
-              <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">EMI will be added once its details are decided.</p>
+              <EmiTab key={active.id} initial={emis} portalId={active.id} today={today} />
             ) : null}
           </>
         ) : null}

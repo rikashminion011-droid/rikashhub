@@ -1,11 +1,12 @@
 "use server";
 
+import { withFour } from "@/features/sleep/tracking";
 import { parseOr, runLife, type LifeContext, type LifeResult } from "@/features/life/server";
 import { istDateOf } from "@/features/quick-pay/datetime";
 import { checkinInput, scrollDayInput, type ScrollData } from "./model";
 import { loadScroll, logCheckin, rewardGoals, saveScrollDay } from "./server/service";
 
-const load = (ctx: LifeContext) => loadScroll(ctx.db, ctx.user.id, ctx.settings.scroll, ctx.settings.sleepTrack, istDateOf(new Date()));
+const load = (ctx: LifeContext) => loadScroll(ctx.db, ctx.user.id, ctx.settings.scroll, withFour(ctx.settings.sleepTrack), istDateOf(new Date()));
 
 /** Saves the scroll minutes of a day (null clears it). `rewardPaise` is what that added to, or took from, the savings goal. */
 export async function saveScrollDayAction(raw: unknown): Promise<LifeResult<{ data: ScrollData; rewardPaise: number }>> {

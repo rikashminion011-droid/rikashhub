@@ -19,6 +19,8 @@ import org.json.JSONArray;
 
 public class MainActivity extends BridgeActivity {
 
+    final AppLock lock = new AppLock(this, this::goBack);
+
     private static final String OFFLINE_PAGE = "file:///android_asset/public/index.html";
     /** Pages that send a signed-in person straight back, so Back must never land on them. */
     private static final Set<String> SIGN_IN_PAGES = Set.of("/login", "/signup");
@@ -38,6 +40,7 @@ public class MainActivity extends BridgeActivity {
                     super.doUpdateVisitedHistory(view, url, isReload);
                     // Saved passwords are offered where you sign in; on every other page nothing sits above the keyboard.
                     String path = Uri.parse(url).getPath();
+                    lock.page(path);
                     boolean signingIn = path != null && SIGN_IN_PAGES.contains(path);
                     view.setImportantForAutofill(signingIn ? View.IMPORTANT_FOR_AUTOFILL_AUTO : View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
                 }
@@ -56,6 +59,10 @@ public class MainActivity extends BridgeActivity {
             new OnBackPressedCallback(true) {
                 @Override
                 public void handleOnBackPressed() {
+                    if (lock.isCovered()) {
+                        goBack();
+                        return;
+                    }
                     // An open pop-up or menu closes first.
                     bridge.getWebView().evaluateJavascript("window.__hubBack ? window.__hubBack() : false", (closed) -> {
                         if (!"true".equals(closed)) goBack();
@@ -72,7 +79,8 @@ public class MainActivity extends BridgeActivity {
         WebBackForwardList history = view.copyBackForwardList();
         int previous = history.getCurrentIndex() - 1;
         boolean offline = url != null && url.startsWith(OFFLINE_PAGE);
-        if (offline || previous < 0 || !view.canGoBack()) {
+        // Under the cover of the whole app every page is locked, so Back leaves the app.
+        if (lock.isWholeCovered() || offline || previous < 0 || !view.canGoBack()) {
             moveTaskToBack(true);
             return;
         }
@@ -90,12 +98,14 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         shown = this;
+        lock.resume();
         tellPage();
     }
 
     @Override
     public void onPause() {
         if (shown == this) shown = null;
+        lock.pause();
         super.onPause();
     }
 
@@ -121,10 +131,17 @@ public class MainActivity extends BridgeActivity {
         if (shown != null && shown.bridge != null) shown.bridge.getWebView().evaluateJavascript("window.dispatchEvent(new Event('my-hub-reminder-rang'))", null);
     }
 
+    @Override
+    public void onStart() {
+        super.onStart();
+        lock.start();
+    }
+
     /** Sleep may have been recorded in the app, so its widget reads again as the app is left. */
     @Override
     public void onStop() {
         super.onStop();
+        lock.stop();
         Widgets.refreshSleep(getApplicationContext());
     }
 

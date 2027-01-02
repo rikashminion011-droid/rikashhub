@@ -1,7 +1,7 @@
 "use client";
 
 import { SearchSelect } from "@/components/shared/search-select";
-import { Copy, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Camera, Copy, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChoiceControl } from "@/components/shared/choice-control";
@@ -21,6 +21,7 @@ import { offered } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
 import { cn } from "@/lib/utils";
 import type { CaloriesData } from "../actions";
+import { PhotoDialog } from "./photo-dialog";
 import { FOOD_SOURCES, FOOD_SOURCE_LABEL, NUTRIENTS, NUTRIENT_LABEL, NUTRIENT_UNIT, ZERO, addUp, nutritionFor, recipeNutrition, unitsOf, type CalorieEntry, type CaloriesSettings, type Ingredient, type Nutrition, type NutritionFood } from "../model";
 
 type Act = (raw: unknown) => Promise<LifeResult<{ data: CaloriesData }>>;
@@ -31,16 +32,18 @@ export interface CaloriesActions {
   saveEntry: Act;
   deleteEntry: Act;
   copy: Act;
+  savePhoto: Act;
 }
 
 const fmt = (v: number, nutrient: (typeof NUTRIENTS)[number] = "calories") => `${nutrient === "calories" ? Math.round(v) : Math.round(v * 10) / 10}${nutrient === "calories" ? "" : " g"}`;
 const rangeFor = (date: string, days: number) => ({ from: plusDays(date, -(days - 1)), to: date });
 
-export function CaloriesView({ today, settings, initialDate, initial, actions }: { today: string; settings: CaloriesSettings; initialDate: string; initial: CaloriesData; actions: CaloriesActions }) {
+export function CaloriesView({ today, settings, initialDate, initial, actions, photos }: { /** Whether photos can be read (a paid service, set up by the owner). */ photos: boolean; today: string; settings: CaloriesSettings; initialDate: string; initial: CaloriesData; actions: CaloriesActions }) {
   const [tab, setTab] = useState<"diary" | "library">("diary");
   const [date, setDate] = useState(initialDate);
   const [data, setData] = useState(initial);
   const [entry, setEntry] = useState<{ sessionId: string; entry: CalorieEntry | null } | null>(null);
+  const [photo, setPhoto] = useState(false);
   const [copying, setCopying] = useState(false);
   const range = useMemo(() => rangeFor(date, settings.stripDays), [date, settings.stripDays]);
   const loaded = useRef(JSON.stringify(rangeFor(initialDate, settings.stripDays)));
@@ -76,6 +79,11 @@ export function CaloriesView({ today, settings, initialDate, initial, actions }:
         {tab === "diary" ? (
           <Button variant="outline" size="sm" onClick={() => setCopying(true)}>
             <Copy /> Copy from a day
+          </Button>
+        ) : null}
+        {tab === "diary" ? (
+          <Button size="sm" onClick={() => setPhoto(true)}>
+            <Camera /> Photo
           </Button>
         ) : null}
       </div>
@@ -146,6 +154,20 @@ export function CaloriesView({ today, settings, initialDate, initial, actions }:
           if (!err) setEntry(null);
           return err;
         }} />
+      ) : null}
+      {photo ? (
+        <PhotoDialog
+          ready={photos}
+          settings={settings}
+          sessionId={offered(settings.sessions, null)[0]?.id ?? ""}
+          onClose={() => setPhoto(false)}
+          onSave={async (sessionId, foods) => {
+            const entries = foods.map((f) => ({ date, sessionId, foodId: null, name: f.name, quantity: f.quantity, unit: f.unit, servingSize: null, valueSource: "ESTIMATED", notes: null, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat, fibre: f.fibre }));
+            const err = await run(actions.savePhoto, { entries }, "Added.");
+            if (!err) setPhoto(false);
+            return err;
+          }}
+        />
       ) : null}
       {copying ? <CopyDialog date={date} today={today} sessions={settings.sessions} onClose={() => setCopying(false)} onCopy={async (from, sessionId) => {
         const err = await run(actions.copy, { from, to: date, sessionId }, "Copied.");

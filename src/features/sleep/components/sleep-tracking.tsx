@@ -14,8 +14,9 @@ import type { LifeResult } from "@/features/life/result";
 import { istDateOf, istInstant, istTimeOf } from "@/features/quick-pay/datetime";
 import { cn } from "@/lib/utils";
 import type { SleepTrackData } from "../server/tracking";
+import { BedtimeAlarm } from "./bedtime-alarm";
 import { SwipeAction } from "./sleep-swipe";
-import { INTERACTION_LABEL, MOODS, nightState, nightsFrom, suggestedKinds, type Night, type SleepAction, type SleepTrackSettings } from "../tracking";
+import { INTERACTION_LABEL, MOODS, nightState, nightsFrom, roleOf, suggestedKinds, type Night, type SleepAction, type SleepTrackSettings } from "../tracking";
 
 type Act = (raw: unknown) => Promise<LifeResult<{ data: SleepTrackData }>>;
 export interface SleepTrackActions {
@@ -30,6 +31,7 @@ const clock = (iso: string) => formatTime(istTimeOf(new Date(iso)));
 export function SleepTracking({ today, settings, initial, actions }: { today: string; settings: SleepTrackSettings; initial: SleepTrackData; actions: SleepTrackActions }) {
   const [data, setData] = useState(initial);
   const [now, setNow] = useState(() => new Date());
+  const [bedtime, setBedtime] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<{ id: string; at: string; note: string | null } | null>(null);
   useEffect(() => {
@@ -56,6 +58,12 @@ export function SleepTracking({ today, settings, initial, actions }: { today: st
     return null;
   }
 
+  async function record(a: SleepAction): Promise<string | null> {
+    const error = await run(actions.event, { actionId: a.id, at: null, note: null }, `${a.name} · ${formatTime(istTimeOf(new Date()))}`);
+    if (!error && roleOf(a) === "bed") setBedtime(true);
+    return error;
+  }
+
   const enabled = settings.actions.filter((a) => a.enabled);
   return (
     <section className="mb-6 space-y-4">
@@ -70,13 +78,13 @@ export function SleepTracking({ today, settings, initial, actions }: { today: st
         {settings.interaction === "drag" ? (
           <div className="grid gap-2 lg:grid-cols-2">
             {enabled.map((a) => (
-              <SwipeAction key={a.id} action={a} prominent={suggested.includes(a.kind)} onFire={async () => (await run(actions.event, { actionId: a.id, at: null, note: null }, `${a.name} · ${formatTime(istTimeOf(new Date()))}`)) === null} />
+              <SwipeAction key={a.id} action={a} prominent={suggested.includes(a.kind)} onFire={async () => (await record(a)) === null} />
             ))}
           </div>
         ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {enabled.map((a) => (
-            <ActionButton key={a.id} action={a} interaction={settings.interaction} prominent={suggested.includes(a.kind)} onFire={() => run(actions.event, { actionId: a.id, at: null, note: null }, `${a.name} · ${formatTime(istTimeOf(new Date()))}`)} />
+            <ActionButton key={a.id} action={a} interaction={settings.interaction} prominent={suggested.includes(a.kind)} onFire={() => record(a)} />
           ))}
         </div>
         )}
@@ -131,6 +139,7 @@ export function SleepTracking({ today, settings, initial, actions }: { today: st
 
       {showCheckin ? <CheckinCard date={today} onSave={(c) => run(actions.checkin, c, "Thanks. Check-in saved.")} /> : null}
 
+      {bedtime ? <BedtimeAlarm onClose={() => setBedtime(false)} /> : null}
       {adding ? <EventDialog title="Add a missed action" actions={enabled} today={today} onClose={() => setAdding(false)} onSave={async (actionId, at, note) => {
         const err = await run(actions.event, { actionId, at, note }, "Added.");
         if (!err) setAdding(false);

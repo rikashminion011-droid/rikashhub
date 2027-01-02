@@ -2,7 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { dbDate, isoDate } from "@/features/life/dates";
 import { minutesBetween } from "../model";
-import { sleepNow, type ActionKind, type Checkin, type SleepEventRow, type SleepNowState, type SleepTrackSettings } from "../tracking";
+import { roleOf, sleepNow, type ActionKind, type Checkin, type SleepEventRow, type SleepNowState, type SleepTrackSettings } from "../tracking";
 import { FORGOTTEN_AFTER_HOURS, startSleep, wakeUp } from "./service";
 
 export interface SleepTrackData {
@@ -65,8 +65,31 @@ export async function recordSleepAction(db: PrismaClient, userId: string, settin
   }
   if (!row || row.userId !== userId) throw new ExpenseError("That could not be saved. Please try again.");
   // Run on a repeat too, so a press whose first try was cut off half way is completed. It changes nothing when already done.
-  if (!row.deletedAt) await startOrEndSleep(db, userId, settings, row.actionId, row.at);
+  if (!row.deletedAt && roleOf(action) === "restless") await wipeStart(db, userId, settings, row.id, row.at, now);
+  else if (!row.deletedAt) await startOrEndSleep(db, userId, settings, row.actionId, row.at);
   return { eventId: row.id, at: row.at.toISOString(), created };
+}
+
+/** A start older than this was real sleep, so "I Can't Sleep" ends it instead of wiping it. */
+const WIPE_MS = 3 * 3_600_000;
+
+/** "I Can't Sleep": the start that is running is wiped. Its actions are marked with this press's moment, so taking the press back brings them back. */
+async function wipeStart(db: PrismaClient, userId: string, settings: SleepTrackSettings, pressId: string, at: Date, now: Date) {
+  const ids = (is: (kind: ActionKind | undefined) => boolean) => settings.actions.filter((a) => is(a.kind) && roleOf(a) !== "restless").map((a) => a.id);
+  const before = (actionIds: string[], gt?: Date) => db.sleepEvent.findMany({ where: { userId, deletedAt: null, id: { not: pressId }, actionId: { in: actionIds }, at: { lte: at, gt: gt ?? new Date(at.getTime() - NIGHT_MS) } }, orderBy: { at: "desc" } });
+  const ended = (await before(ids((k) => ends(k) || k === "awake")))[0];
+  const running = await before(ids(starts), ended?.at);
+  const first = running.at(-1);
+  if (!first) return;
+  if (at.getTime() - first.at.getTime() > WIPE_MS) {
+    const active = await db.sleepSession.findFirst({ where: { userId, deletedAt: null, endedAt: null, startedAt: { lte: at } }, select: { id: true } });
+    if (active) await wakeUp(db, userId, at);
+    return;
+  }
+  for (const e of running) {
+    await db.sleepEvent.update({ where: { id: e.id }, data: { deletedAt: at } });
+    await realignSleep(db, userId, settings, e.actionId, e.at, now);
+  }
 }
 
 /** The first starting or ending action after a moment, within the length of a night. */
@@ -139,7 +162,14 @@ export async function undoSleepAction(db: PrismaClient, userId: string, settings
   const e = await db.sleepEvent.findFirst({ where: { id: eventId, userId, deletedAt: null } });
   if (!e) return false;
   await db.sleepEvent.update({ where: { id: eventId }, data: { deletedAt: now } });
-  await realignSleep(db, userId, settings, e.actionId, e.at, now);
+  const action = settings.actions.find((a) => a.id === e.actionId);
+  if (action && roleOf(action) === "restless") {
+    const wiped = await db.sleepEvent.findMany({ where: { userId, deletedAt: e.at, at: { lte: e.at } }, orderBy: { at: "asc" } });
+    for (const w of wiped) {
+      await db.sleepEvent.update({ where: { id: w.id }, data: { deletedAt: null } });
+      await startOrEndSleep(db, userId, settings, w.actionId, w.at);
+    }
+  } else await realignSleep(db, userId, settings, e.actionId, e.at, now);
   return true;
 }
 

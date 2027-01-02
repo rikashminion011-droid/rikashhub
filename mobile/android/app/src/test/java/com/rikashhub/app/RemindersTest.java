@@ -62,7 +62,7 @@ public class RemindersTest {
         assertEquals(3, shown().actions.length);
         var channel = app.getSystemService(NotificationManager.class).getNotificationChannel(shown().getChannelId());
         assertTrue(channel.shouldVibrate());
-        assertArrayEquals(Reminders.VIBRATION, channel.getVibrationPattern());
+        assertArrayEquals(Channels.VIBRATION, channel.getVibrationPattern());
         assertNotNull(shown().fullScreenIntent);
         assertEquals(0, kept().length());
         Reminders.hide(app, "r1");

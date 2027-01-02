@@ -9,8 +9,11 @@ import { formatDay, formatDuration, formatTime } from "@/features/life/dates";
 import type { LifeResult } from "@/features/life/result";
 import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
 import { cn } from "@/lib/utils";
+import type { AlarmData } from "../server/alarms";
 import type { SleepTrackData } from "../server/tracking";
 import { INTERACTION_LABEL, nightsFrom, roleOf, sleepNow, type Night, type SleepAction, type SleepEventRow, type SleepTrackSettings } from "../tracking";
+import { AlarmStrip } from "./alarms-card";
+import { BedtimeAlarm } from "./bedtime-alarm";
 import { SleepMorningSheet } from "./sleep-morning-sheet";
 import { SleepSky } from "./sleep-sky";
 import { ROLE_ICON, SleepSlider } from "./sleep-slider";
@@ -76,7 +79,7 @@ const nightToShow = (nights: readonly Night[]) => nights.findLast((n) => !n.open
  * actions that make sense next. The rest are under All Sleep Actions. Pressed the way Settings > Sleep Tracker says (slide,
  * tap, double tap or hold).
  */
-export function SleepShortcuts({ settings, initial, nowIso, actions }: { settings: SleepTrackSettings; initial: SleepTrackData; /** The server's time, so the first drawing matches. */ nowIso: string; actions: SleepScreenActions }) {
+export function SleepShortcuts({ settings, initial, alarms, nowIso, actions }: { settings: SleepTrackSettings; initial: SleepTrackData; alarms: AlarmData; /** The server's time, so the first drawing matches. */ nowIso: string; actions: SleepScreenActions }) {
   const [data, setData] = useState(initial);
   const [now, setNow] = useState(() => new Date(nowIso));
   const { ref: stage, seen } = useSeen<HTMLElement>();
@@ -85,6 +88,7 @@ export function SleepShortcuts({ settings, initial, nowIso, actions }: { setting
   const [saving, setSaving] = useState(false);
   const [undo, setUndo] = useState<{ id: string; until: number } | null>(null);
   const [morning, setMorning] = useState<string | null>(null);
+  const [bedtime, setBedtime] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<SleepEventRow | null>(null);
   const [deleting, setDeleting] = useState<SleepEventRow | null>(null);
@@ -177,6 +181,7 @@ export function SleepShortcuts({ settings, initial, nowIso, actions }: { setting
       setUndo({ id: r.eventId, until: Date.now() + UNDO_MS });
       release();
       const date = istDateOf(new Date());
+      if (roleOf(action) === "bed") setBedtime(true);
       if (action.kind === "wake" && settings.checkin && !r.data.checkins.some((c) => c.date === date)) setMorning(date);
     }, SETTLE_MS);
     return true;
@@ -257,7 +262,7 @@ export function SleepShortcuts({ settings, initial, nowIso, actions }: { setting
         <div className="mx-auto mt-auto w-full max-w-xl space-y-2.5 pt-3">
           {state.next.map((a, i) => (
             <div key={`${state.last?.eventId ?? ""}-${a.id}`} className="ss-rise" style={{ animationDelay: `${0.08 + i * 0.07}s` }}>
-              {control(a, i === 0)}
+              {control(a, a.id === state.primaryId)}
             </div>
           ))}
           {others.length > 0 ? (
@@ -271,6 +276,10 @@ export function SleepShortcuts({ settings, initial, nowIso, actions }: { setting
           ) : null}
           <p className="text-center text-[11px] text-white/65">{INTERACTION_LABEL[settings.interaction]} to record</p>
         </div>
+      </div>
+
+      <div className="relative px-4 pb-3 @2xl:px-6">
+        <AlarmStrip initial={alarms} minutes={settings.nap.minutes} />
       </div>
 
       <div className="relative grid gap-3 p-4 pt-0 @2xl:grid-cols-2 @2xl:p-6 @2xl:pt-0">
@@ -343,6 +352,7 @@ export function SleepShortcuts({ settings, initial, nowIso, actions }: { setting
         </div>
       </div>
 
+      {bedtime ? <BedtimeAlarm onClose={() => setBedtime(false)} /> : null}
       {morning ? <SleepMorningSheet date={morning} onClose={() => setMorning(null)} onSave={async (c) => (await run(actions.checkin, c, "Thanks. Saved.")) === null} /> : null}
       {adding ? (
         <EventDialog

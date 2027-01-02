@@ -4,6 +4,7 @@ import { Delete } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { MAX_GUESSES, addGuess, wordOf, wordOver, type WordState } from "../model";
+import { playSound } from "../sound";
 import { gradeGuess, type LetterMark } from "./logic";
 
 const COLOR: Record<LetterMark, string> = { right: "border-emerald-600 bg-emerald-600 text-white", elsewhere: "border-amber-500 bg-amber-500 text-stone-900", no: "border-stone-500 bg-stone-500 text-white" };
@@ -19,11 +20,14 @@ export function GameWord({ round, onGuess }: { round: WordState; onGuess: (next:
   const press = useCallback(
     (key: string) => {
       if (over) return;
+      playSound("tap");
       if (key === "back") return setText(text.slice(0, -1));
       if (key !== "enter") return setText((text + key).slice(0, 5));
       if (text.length < 5) return;
       setText("");
-      onGuess(addGuess(round, text));
+      const next = addGuess(round, text);
+      playSound(next.solved ? "win" : wordOver(next) ? "lose" : "good");
+      onGuess(next);
     },
     [over, text, round, onGuess],
   );

@@ -8,7 +8,7 @@ import { ALL_NAV_ITEMS } from "@/config/navigation";
  */
 
 export const MAX_TITLE_LENGTH = 30;
-export const MAX_SECTIONS = 12;
+export const MAX_SECTIONS = 16;
 
 export interface NavSection {
   id: string;
@@ -43,8 +43,9 @@ export const DEFAULT_LAYOUT: NavLayout = {
     { id: "shopping", title: "Shopping", itemIds: ["/shopping", "/shopping-cart", "/grocery"] },
     { id: "savings", title: "Savings & Goals", itemIds: ["/savings", "/milestones"] },
     { id: "food", title: "Food", itemIds: ["/food", "/calories"] },
-    { id: "health", title: "Health", itemIds: ["/sleep", "/habits", "/break"] },
-    { id: "planner", title: "Planner", itemIds: ["/schedule", "/planner", "/todo", "/reminders", "/notes", "/diary"] },
+    { id: "health", title: "Health", itemIds: ["/sleep", "/alarms", "/habits", "/break"] },
+    { id: "planner", title: "Planner", itemIds: ["/schedule", "/planner", "/todo", "/reminders", "/notes", "/diary", "/documents"] },
+    { id: "reading", title: "AI Reading Lounge", itemIds: ["/reading", "/reading/continue", "/reading/companion", "/reading/vocabulary", "/reading/journal", "/reading/analytics", "/reading/settings"] },
     { id: "account", title: "Account", itemIds: ["/user", "/quick-pay/settings"] },
   ],
   titles: {},
@@ -58,7 +59,7 @@ const FIRST_SECTION_IDS = new Set(["main", "quick-pay", "food", "planner", "acco
 /** Which built-in section a page belongs to, for putting a page that is missing from a saved layout back. */
 const HOME_SECTION = new Map(DEFAULT_LAYOUT.sections.flatMap((s) => s.itemIds.map((id) => [id, s.id] as const)));
 /** Headings added after layouts were first saved: a saved layout without one gets it (with its pages), above Account. */
-const ADDED_LATER = new Set(["planner", "savings"]);
+const ADDED_LATER = new Set(["planner", "savings", "reading"]);
 
 export const layoutSchema = z.object({
   sections: z
@@ -101,6 +102,9 @@ export function normalizeLayout(input: unknown): NavLayout {
     if (placed.has(item.href)) continue;
     const homeId = HOME_SECTION.get(item.href);
     let home = sections.find((s) => s.id === homeId);
+    // That heading was deleted and its pages moved together: a new page joins them instead of bringing it back.
+    const siblings = DEFAULT_LAYOUT.sections.find((s) => s.id === homeId)?.itemIds ?? [];
+    if (!home) home = sections.find((s) => siblings.filter((id) => s.itemIds.includes(id)).length >= 2);
     // A page added later whose built-in heading this layout does not have yet: the heading is added, above Account.
     const builtIn = DEFAULT_LAYOUT.sections.find((s) => s.id === homeId);
     if (!home && builtIn && ADDED_LATER.has(builtIn.id) && !seenSections.has(builtIn.id)) {

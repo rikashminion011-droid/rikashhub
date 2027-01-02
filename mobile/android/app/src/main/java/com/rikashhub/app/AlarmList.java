@@ -35,7 +35,7 @@ final class AlarmList {
         return context.getSharedPreferences(name, Context.MODE_PRIVATE);
     }
 
-    private JSONArray kept(Context context) {
+    JSONArray kept(Context context) {
         try {
             return new JSONArray(store(context).getString("alerts", "[]"));
         } catch (JSONException e) {
@@ -65,6 +65,11 @@ final class AlarmList {
             JSONObject alert = before.optJSONObject(i);
             had.add(alert.optInt("id"));
             if (wanted.contains(alert.optInt("id"))) continue;
+            // Set by this phone alone (an alarm's snooze).
+            if (alert.optBoolean("local")) {
+                next.put(alert);
+                continue;
+            }
             if (alert.optLong("at") <= now + RINGING_MS) next.put(alert);
             else alarms.cancel(ring.of(context, alert.optInt("id")));
         }
@@ -82,6 +87,18 @@ final class AlarmList {
         alerts.put(alert);
         keep(context, alerts);
         start(context, alert);
+    }
+
+    /** Takes some off the list. */
+    void remove(Context context, java.util.function.Predicate<JSONObject> which) {
+        JSONArray alerts = kept(context);
+        JSONArray next = new JSONArray();
+        for (int i = 0; i < alerts.length(); i++) {
+            JSONObject alert = alerts.optJSONObject(i);
+            if (which.test(alert)) context.getSystemService(AlarmManager.class).cancel(ring.of(context, alert.optInt("id")));
+            else next.put(alert);
+        }
+        if (next.length() < alerts.length()) keep(context, next);
     }
 
     /** Signed out: nothing rings. */

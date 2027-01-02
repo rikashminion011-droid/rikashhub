@@ -11,7 +11,7 @@ import { listReminders, rollMissedRepeats } from "@/features/reminders/server/se
 import { KIND_LABEL, eventsOn } from "@/features/schedule/model";
 import { listSchedule } from "@/features/schedule/server/service";
 import { loadTracking } from "@/features/sleep/server/tracking";
-import { nightsFrom } from "@/features/sleep/tracking";
+import { nightsFrom, withFour } from "@/features/sleep/tracking";
 import { listTasks } from "@/features/todo/server/service";
 import { formatINR } from "@/lib/finance/money";
 import { toPaise } from "@/lib/finance/money";
@@ -102,7 +102,7 @@ export async function loadCalendar(db: PrismaClient, userId: string, from: strin
     sleep: async () => {
       const days = Math.min(400, Math.max(2, Math.ceil((Date.now() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000) + 2));
       const { events } = await loadTracking(db, userId, days);
-      for (const n of nightsFrom(events, settings.sleepTrack)) {
+      for (const n of nightsFrom(events, withFour(settings.sleepTrack))) {
         if (!inRange(n.date) || n.open) continue;
         const h = Math.floor(n.asleepMinutes / 60);
         items.push({ id: `sleep-${n.date}`, source: "sleep", date: n.date, time: n.wakeAt ? istTimeOf(new Date(n.wakeAt)) : null, title: `Slept ${h}h ${n.asleepMinutes % 60}m`, detail: n.awakenings ? `${n.awakenings} wake-ups` : null, done: true, href: SOURCE_HREF.sleep });

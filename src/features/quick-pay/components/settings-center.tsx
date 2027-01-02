@@ -1,5 +1,6 @@
 "use client";
 
+import { withFour } from "@/features/sleep/tracking";
 import { SearchSelect } from "@/components/shared/search-select";
 import { DashboardSettingsSection } from "@/features/dashboard/components/dashboard-settings";
 import { Banknote, ArrowLeftRight, HandCoins, Settings2, Soup, Tags, UsersRound, type LucideIcon } from "lucide-react";
@@ -34,7 +35,9 @@ import { LifeSettings, isLifeSettingsPage } from "@/features/life/components/lif
 import { searchSettings } from "../settings-search";
 import { CategoryListEditor } from "./settings-category-list";
 import { GeneralSettingsSection, type GeneralPage } from "@/features/general/components/general-settings";
-import { CategoryNamesSection } from "@/features/general/components/category-names";
+import { DropdownsSection } from "@/features/general/components/dropdowns";
+import { LockSettingsSection } from "@/features/native-app/components/lock-settings";
+import { WidgetsSettingsSection } from "@/features/native-app/components/widgets-settings";
 import type { saveProfileAction } from "@/features/general/actions";
 import type { ProfileData } from "@/features/general/server";
 import { PortalCardsSettings, type PortalCardActions } from "@/features/credit-portal/components/portal-cards-settings";
@@ -229,14 +232,26 @@ export function SettingsCenter({
         <GeneralSettingsSection key="general" settings={quickSettings.general} profile={profile} pages={pages} actions={formActions} saveProfile={actions.saveProfile} onSaved={setQuickSettings} />
       ) : page === "dashboard" ? (
         <DashboardSettingsSection settings={quickSettings.dashboard} actions={formActions} onSaved={setQuickSettings} />
-      ) : page === "category-names" ? (
-        <CategoryNamesSection settings={quickSettings} actions={formActions} onSaved={setQuickSettings} />
+      ) : page === "widgets" ? (
+        <WidgetsSettingsSection settings={quickSettings} accounts={bankOptions.filter((b) => bankTree.find((n) => n.id === b.mainId)?.kind !== "CREDIT_LINE")} actions={formActions} onSaved={setQuickSettings} />
+      ) : page === "lock" ? (
+        <LockSettingsSection pages={pages} />
+      ) : page === "dropdowns" ? (
+        <DropdownsSection
+          settings={quickSettings}
+          actions={formActions}
+          onSaved={setQuickSettings}
+          onOpen={(to, sub) => {
+            setPage(to);
+            if (sub) choose(sub);
+          }}
+        />
       ) : page === "grocery" ? (
         <GrocerySettingsSection settings={quickSettings.grocery} actions={{ save: (raw) => actions.save({ ...(raw as object), scope: "quick-entry" }), reset: (raw) => actions.reset({ ...(raw as object), scope: "quick-entry" }) }} onSaved={setQuickSettings} />
       ) : isLifeSettingsPage(page) ? (
         <>
           <LifeSettings page={page} settings={quickSettings} actions={{ save: (raw) => actions.save({ ...(raw as object), scope: "quick-entry" }), reset: (raw) => actions.reset({ ...(raw as object), scope: "quick-entry" }) }} onSaved={setQuickSettings} />
-          {page === "sleep" ? <SleepWidgetSettingsSection settings={quickSettings.sleepWidget} sleepActions={quickSettings.sleepTrack.actions} actions={formActions} onSaved={setQuickSettings} /> : null}
+          {page === "sleep" ? <SleepWidgetSettingsSection settings={quickSettings.sleepWidget} sleepActions={withFour(quickSettings.sleepTrack).actions} actions={formActions} onSaved={setQuickSettings} /> : null}
         </>
       ) : page !== "quick-entry" && page !== "gpay" ? (
         <PageSettingsCard

@@ -16,7 +16,7 @@ import { labelOf } from "@/features/life/labels";
 import type { LifeResult } from "@/features/life/result";
 import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
 import { cn } from "@/lib/utils";
-import { REMINDER_VIEWS, REMINDER_VIEW_LABEL, REPEAT_LABEL, alertAt, inView, reminderState, snoozeLabel, type ReminderRow, type ReminderView, type RemindersSettings } from "../model";
+import { REMINDER_VIEWS, REMINDER_VIEW_LABEL, repeatLabel, alertAt, inView, reminderState, snoozeLabel, type ReminderRow, type ReminderView, type RemindersSettings } from "../model";
 import { ReminderDialog } from "./reminder-dialog";
 
 type Act = (raw: unknown) => Promise<LifeResult<{ reminders: ReminderRow[] }>>;
@@ -142,7 +142,7 @@ function ReminderItem({ r, now, settings, run, actions, onEdit }: { r: ReminderR
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <span className={cn(state === "overdue" && "font-semibold text-destructive")}>{formatTime(istTimeOf(at))}</span>
           {r.snoozedUntil && r.status === "ACTIVE" ? <span className="flex items-center gap-1"><AlarmClock className="size-3" /> snoozed</span> : null}
-          {r.repeat !== "NONE" ? <span className="flex items-center gap-1"><Repeat2 className="size-3" /> {REPEAT_LABEL[r.repeat]}</span> : null}
+          {r.repeat !== "NONE" ? <span className="flex items-center gap-1"><Repeat2 className="size-3" /> {repeatLabel(r.repeat)}</span> : null}
           {!r.remindMe ? <span className="flex items-center gap-1"><BellOff className="size-3" /> no pop-up</span> : null}
           {cat ? <span className="flex items-center gap-1"><LabelDot color={cat.color} /> {cat.name}</span> : null}
         </p>

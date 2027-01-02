@@ -1,36 +1,46 @@
 package com.rikashhub.app;
 
 import android.app.DownloadManager;
+import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.speech.RecognizerIntent;
+import android.speech.tts.Voice;
 import android.util.Base64;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.URLUtil;
 import android.webkit.WebView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResult;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Set;
 
 /** What a phone app does that a web page cannot: saving files to Downloads and matching the phone's bars to the page. */
@@ -56,8 +66,11 @@ public class HubPlugin extends Plugin {
         }
     }
 
+    private Speaker speaker;
+
     @Override
     public void load() {
+        speaker = new Speaker(getContext().getApplicationContext());
         addScript(bridge.getWebView());
         bridge.getWebView().setDownloadListener((url, userAgent, disposition, mime, length) -> download(url, userAgent, disposition, mime));
     }
@@ -142,6 +155,22 @@ public class HubPlugin extends Plugin {
         });
     }
 
+    /** From version 2.1: a game without the phone's bars, turned sideways when it is a wide one. */
+    @PluginMethod
+    public void fullScreen(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        boolean wide = call.getBoolean("wide", false);
+        getActivity().runOnUiThread(() -> {
+            Window window = getActivity().getWindow();
+            WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+            bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (on) bars.hide(WindowInsetsCompat.Type.systemBars());
+            else bars.show(WindowInsetsCompat.Type.systemBars());
+            getActivity().setRequestedOrientation(on && wide ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            call.resolve();
+        });
+    }
+
     /** The coming challenge notifications; also the moment to fill widgets that have nothing to show yet. */
     @PluginMethod
     public void setChallengeAlerts(PluginCall call) {
@@ -173,6 +202,45 @@ public class HubPlugin extends Plugin {
         });
     }
 
+    /** From version 1.8: the coming reminders, and the alarms and naps, each with its own sound. */
+    @PluginMethod
+    public void setAlerts(PluginCall call) {
+        JSArray alerts = call.getArray("alerts");
+        JSArray rings = call.getArray("rings");
+        if (alerts == null || rings == null) {
+            call.reject("No alerts were given.");
+            return;
+        }
+        Context app = getContext().getApplicationContext();
+        getActivity().runOnUiThread(() -> {
+            Sounds.prepare(app, alerts);
+            Sounds.prepare(app, rings);
+            Reminders.set(app, alerts, call.getArray("snoozeMinutes"));
+            Rings.set(app, rings);
+            call.resolve();
+        });
+    }
+
+    /** Stopped on the page. */
+    @PluginMethod
+    public void ringStopped(PluginCall call) {
+        String id = call.getString("itemId");
+        Context app = getContext().getApplicationContext();
+        getActivity().runOnUiThread(() -> {
+            if (id != null) Rings.stopped(app, id);
+            call.resolve();
+        });
+    }
+
+    /** Asks the phone to put a widget on the home screen; the phone asks the person. */
+    @PluginMethod
+    public void addWidget(PluginCall call) {
+        Class<?> widget = Widgets.provider(call.getString("kind", ""));
+        AppWidgetManager manager = AppWidgetManager.getInstance(getContext());
+        boolean asked = widget != null && manager.isRequestPinAppWidgetSupported() && manager.requestPinAppWidget(new ComponentName(getContext(), widget), null, null);
+        call.resolve(new JSObject().put("asked", asked));
+    }
+
     /** Answered on the page, so its notification goes too. */
     @PluginMethod
     public void reminderAnswered(PluginCall call) {
@@ -181,12 +249,104 @@ public class HubPlugin extends Plugin {
         call.resolve();
     }
 
+    /** From version 1.9: what App Lock covers on this phone. `secure` is false on a phone without a screen lock. */
+    @PluginMethod
+    public void getLock(PluginCall call) {
+        Context app = getContext();
+        call.resolve(
+            new JSObject()
+                .put("secure", AppLock.isSecure(app))
+                .put("whole", AppLock.store(app).getBoolean("whole", false))
+                .put("pages", AppLock.list(app, "pages"))
+                .put("after", AppLock.store(app).getInt("after", 0))
+        );
+    }
+
+    /** From version 1.9: changes App Lock after the phone's owner agrees. */
+    @PluginMethod
+    public void setLock(PluginCall call) {
+        JSArray pages = call.getArray("pages");
+        JSArray free = call.getArray("free");
+        Boolean whole = call.getBoolean("whole");
+        int after = call.getInt("after", 0);
+        if (pages == null || free == null || whole == null || after < 0 || after > 3600) {
+            call.reject("The lock's choices are not complete.");
+            return;
+        }
+        if ((whole || pages.length() > 0) && !AppLock.isSecure(getContext())) {
+            call.reject("This phone has no screen lock.");
+            return;
+        }
+        getActivity().runOnUiThread(() -> ((MainActivity) getActivity()).lock.change(whole, pages, free, after, (yes) -> call.resolve(new JSObject().put("saved", yes))));
+    }
+
+    /** From version 2.0: the phone's voices, for reading books aloud. */
+    @PluginMethod
+    public void voices(PluginCall call) {
+        getActivity().runOnUiThread(() ->
+            speaker.voices((found) -> {
+                JSArray voices = new JSArray();
+                for (Voice v : found) voices.put(new JSObject().put("id", v.getName()).put("lang", v.getLocale().toLanguageTag()));
+                call.resolve(new JSObject().put("voices", voices));
+            })
+        );
+    }
+
+    /** From version 2.0: says one sentence, and answers when it ended. */
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String text = call.getString("text");
+        if (text == null || text.trim().isEmpty()) {
+            call.reject("No words were given.");
+            return;
+        }
+        float rate = call.getFloat("rate", 1f);
+        float pitch = call.getFloat("pitch", 1f);
+        float volume = call.getFloat("volume", 1f);
+        getActivity().runOnUiThread(() -> speaker.speak(text, call.getString("voice", ""), rate, pitch, volume, (whole) -> call.resolve(new JSObject().put("done", whole))));
+    }
+
+    @PluginMethod
+    public void hush(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            speaker.hush();
+            call.resolve();
+        });
+    }
+
+    /** From version 2.0: the phone's own listening box. It has the microphone, so this app never asks for it. */
+    @PluginMethod
+    public void listen(PluginCall call) {
+        Intent ask = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN");
+        try {
+            startActivityForResult(call, ask, "heard");
+        } catch (ActivityNotFoundException e) {
+            call.reject("This phone has no voice typing. Type instead.");
+        }
+    }
+
+    @ActivityCallback
+    private void heard(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        ArrayList<String> words = result.getData() == null ? null : result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        call.resolve(new JSObject().put("text", words == null || words.isEmpty() ? "" : words.get(0)));
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        speaker.close();
+    }
+
     @PluginMethod
     public void signedOut(PluginCall call) {
         Context app = getContext().getApplicationContext();
         getActivity().runOnUiThread(() -> {
             Challenges.clear(app);
             Reminders.clear(app);
+            Rings.clear(app);
+            Sounds.clear(app);
             Widgets.signedOut(app);
             call.resolve();
         });

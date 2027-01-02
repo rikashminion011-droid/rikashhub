@@ -1,0 +1,126 @@
+/** The names of the games in this folder, with no rules in them, so the server can read the list too. */
+
+export type GameKind = "Numbers" | "Words" | "General knowledge" | "Sharp eyes" | "Memory" | "Puzzles" | "Against the computer" | "Fast hands";
+type Row = readonly [id: string, name: string, blurb: string];
+const numbers = [
+  ["add", "Adding up", "Add two numbers."],
+  ["subtract", "Taking away", "Subtract in your head."],
+  ["times", "Times tables", "Multiply, harder as you go."],
+  ["divide", "Sharing out", "Divide without a calculator."],
+  ["missing", "Missing number", "Fill the gap in the sum."],
+  ["truesum", "True or false", "Is the sum right?"],
+  ["bigger", "Bigger side", "Which multiplication is more?"],
+  ["sequence", "What comes next", "Find the rule in the numbers."],
+  ["oddeven", "Odd or even", "Sort numbers fast."],
+  ["percent", "Percentages", "10% of this, 25% of that."],
+  ["square", "Square numbers", "A number times itself."],
+  ["change", "Right change", "Count back the rupees."],
+  ["clock", "Clock sums", "Add minutes to a time."],
+  ["roman", "Roman numbers", "Read XIV and friends."],
+  ["binary", "Computer numbers", "Read ones and zeros."],
+  ["prime", "Prime or not", "Can it be divided?"],
+  ["fraction", "Fractions", "Which part is bigger?"],
+  ["estimate", "Good guess", "Find the rough answer."],
+  ["doubles", "Double and half", "Twice as much, or half."],
+  ["sign", "Which sign", "Plus, minus or times?"],
+  ["units", "Measures", "Kilometres, grams and hours."],
+  ["numberwords", "Numbers in words", "Turn words into digits."],
+  ["tens", "Make ten", "Pair numbers that make 10."],
+] as const satisfies readonly Row[];
+const words = [
+  ["antonyms", "Opposites", "Find the opposite word."],
+  ["synonyms", "Same meaning", "Find the word that means the same."],
+  ["unscramble", "Mixed letters", "Which word is hiding?"],
+  ["letter", "Missing letter", "Complete the word."],
+  ["spelling", "Spelling bee", "Pick the right spelling."],
+  ["rhyme", "Rhymes", "Which word sounds alike?"],
+  ["alphabet", "Dictionary order", "Which word comes first?"],
+  ["analogy", "Word pairs", "Bird is to nest as bee is to…"],
+  ["tamil", "Tamil to English", "What does the Tamil word mean?"],
+  ["english", "English to Tamil", "Find the Tamil word."],
+  ["builder", "Word builder", "Tap the letters in order."],
+  ["hangman", "Save the word", "Guess it letter by letter."],
+] as const satisfies readonly Row[];
+const knowledge = [
+  ["capitals", "World capitals", "Countries and their capitals."],
+  ["states", "Indian states", "States and their capitals."],
+  ["continent", "Continents", "Where in the world?"],
+  ["babies", "Animal babies", "A cow has a calf, a horse a…"],
+  ["elements", "Elements", "Gold is Au. And iron?"],
+  ["planets", "Planets in order", "Going away from the Sun."],
+  ["sides", "Shapes", "How many sides?"],
+  ["mixing", "Mixing paint", "Red and yellow make…"],
+  ["heavier", "Which is heavier", "From an ant to a whale."],
+  ["weekday", "Days ahead", "Which day will it be?"],
+  ["months", "Months around", "Two months before or after."],
+  ["sorting", "Sort it", "Animal, fruit, tool or vehicle?"],
+] as const satisfies readonly Row[];
+const eyes = [
+  ["stroop", "Colour words", "Say the colour, not the word."],
+  ["oddout", "Odd one out", "One of nine is different."],
+  ["count", "Quick count", "How many are there?"],
+  ["opposite", "Opposite way", "Tap the other direction."],
+  ["shade", "Different shade", "Spot the lighter square."],
+  ["inorder", "1 to 25", "Tap the numbers in order, fast."],
+] as const satisfies readonly Row[];
+const memory = [
+  ["squares", "Blue squares", "Remember where they were."],
+  ["echo", "Repeat after me", "Follow the lights."],
+  ["digits", "Long number", "Keep more and more digits."],
+  ["chimp", "Hidden numbers", "Look once, then tap in order."],
+  ["newest", "Which is new", "Spot what was not there before."],
+] as const satisfies readonly Row[];
+const puzzles = [
+  ["lights", "Lights out", "Turn every light off."],
+  ["sliding", "Sliding numbers", "Slide them into order."],
+  ["flood", "Colour flood", "One colour in few moves."],
+  ["sudoku4", "Mini sudoku", "A 4 × 4 sudoku."],
+  ["sudoku6", "Sudoku 6 × 6", "A bit harder."],
+  ["boxes", "Box pusher", "Push the boxes into place."],
+  ["ice", "Ice slide", "Slide the penguin to the fish."],
+  ["maze", "Maze", "Find the way out."],
+  ["nonogram", "Picture clues", "Fill squares from the numbers."],
+  ["pegs", "Peg jump", "Leave just one ball."],
+  ["tower", "Tower", "Move the rings across."],
+  ["tubes", "Tube sort", "One colour in each tube."],
+  ["knight", "Knight hop", "Visit every square like a knight."],
+  ["oneline", "One line", "Cover every square without lifting."],
+  ["queens", "Crowns", "None may see another."],
+  ["pipes", "Pipes", "Turn them until all join."],
+  ["mines", "Minefield", "Use the numbers to stay safe."],
+  ["code", "Code breaker", "Find four hidden colours."],
+  ["treasure", "Treasure map", "Dig closer and closer."],
+  ["clear", "Clear the colours", "Tap away groups."],
+  ["fruits", "Three fruits", "Swap to line up three."],
+] as const satisfies readonly Row[];
+const computer = [
+  ["four", "Four in a row", "Drop discs, join four."],
+  ["five", "Five in a row", "On a 9 × 9 board."],
+  ["reversi", "Flip the discs", "Trap and turn them over."],
+  ["sticks", "Last stick", "Take 1, 2 or 3."],
+  ["dice", "Risky dice", "Roll again, or keep it?"],
+  ["higher", "Higher or lower", "Guess the next card."],
+] as const satisfies readonly Row[];
+const hands = [
+  ["moles", "Tap the hamster", "But never the cactus."],
+  ["reaction", "Wait for green", "How fast are you?"],
+  ["flap", "Flappy chick", "Tap through the gaps."],
+  ["copter", "Helicopter", "Hold to rise."],
+  ["catch", "Fruit basket", "Catch fruit, leave bombs."],
+  ["dodge", "Falling rocks", "Stay out of the way."],
+  ["bricks", "Brick breaker", "Break the whole wall."],
+  ["pong", "Table tennis", "Get the ball past the computer."],
+  ["stack", "Stack up", "Drop blocks on the pile."],
+  ["invaders", "Space guard", "Stop them landing."],
+  ["hop", "Cloud hop", "Climb as high as you can."],
+  ["runner", "Desert run", "Jump the cactus."],
+  ["balloons", "Balloons", "Pop them before they fly away."],
+  ["racer", "Three lanes", "Overtake without a bump."],
+  ["flip", "Upside down", "Fall to the floor or the ceiling."],
+  ["target", "Bullseye", "Stop the line in the green."],
+  ["colours", "Colour match", "Change colour in time."],
+] as const satisfies readonly Row[];
+
+const ALL = { Numbers: numbers, Words: words, "General knowledge": knowledge, "Sharp eyes": eyes, Memory: memory, Puzzles: puzzles, "Against the computer": computer, "Fast hands": hands } as const;
+export type MoreId = (typeof ALL)[GameKind][number][0];
+export const MORE_GAMES = (Object.keys(ALL) as GameKind[]).flatMap((kind) => ALL[kind].map(([id, name, blurb]) => ({ id: id as MoreId, name, blurb, kind })));

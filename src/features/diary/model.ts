@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** My Personal Diary: diaries are books on a shelf; each has numbered, dated pages. A diary can be locked with its own password. */
 
-export const DIARY_COLORS = ["#7c3aed", "#b91c1c", "#0f766e", "#1d4ed8", "#a16207", "#be185d", "#334155", "#15803d"] as const;
+export const DIARY_COLORS = ["#7a4b2f", "#6b2f3a", "#2f5d50", "#34506b", "#8a6d3b", "#6a5a7b", "#3f4650", "#a0695a"] as const;
 export const MAX_PAGE_LENGTH = 20_000;
 
 export interface DiaryBook {

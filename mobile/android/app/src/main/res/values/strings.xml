@@ -20,10 +20,17 @@
     <string name="widget_food_about">Add what you ate for Tiffin, Lunch or Dinner.</string>
     <string name="widget_balance">Balance</string>
     <string name="widget_balance_about">See the balance of each bank account and the total with a tap. They hide again after 30 seconds.</string>
+    <string name="widget_savings">My Savings</string>
+    <string name="widget_savings_about">See how much is saved and how much is left with a tap. They hide again after 30 seconds.</string>
+    <string name="savings_left">Left to save</string>
+    <string name="tiny_payment">₹ +</string>
+    <string name="tiny_food">🍽️</string>
+    <string name="tiny_sleep">🌙</string>
+    <string name="tiny_hidden">₹ •••</string>
     <string name="widget_due">Monthly Due</string>
-    <string name="widget_due_about">See your Monthly Due amounts with a tap. They hide again after 30 seconds. Choose which ones show in Settings › Monthly Due.</string>
+    <string name="widget_due_about">See your Monthly Due amounts with a tap. They hide again after 30 seconds. Choose which ones show in Settings › Widgets.</string>
     <string name="widget_sleep">Sleep</string>
-    <string name="widget_sleep_about">Record your sleep actions and see the time since the last one. Choose its buttons in Settings › Sleep Tracker.</string>
+    <string name="widget_sleep_about">Record your sleep actions and see the time since the last one. Choose its buttons in Settings › Widgets.</string>
     <string name="sleep_empty">Open My Hub once to get the buttons</string>
     <string name="sleep_hint">Tap an action to record it</string>
     <string name="sleep_last">%1$s, %2$s</string>
@@ -67,6 +74,15 @@
     <string name="box_failed">My Hub could not open this. Please try again in a moment.</string>
     <string name="need_food">Write what you ate.</string>
 
+    <!-- App Lock -->
+    <string name="lock_app_title">My Hub is locked</string>
+    <string name="lock_page_title">This page is locked</string>
+    <string name="lock_hint">Use your fingerprint or your phone’s PIN or pattern</string>
+    <string name="lock_app">Unlock My Hub</string>
+    <string name="lock_page">Unlock this page</string>
+    <string name="lock_change">Confirm it is you to change App Lock</string>
+    <string name="unlock">Unlock</string>
+
     <!-- Challenge notifications -->
     <string name="channel_default">Challenges</string>
     <string name="channel_alarm">Challenges (alarm sound)</string>
@@ -74,8 +90,15 @@
     <string name="challenge_failed">Not ticked: no answer from My Hub. Check the internet and press the button again.</string>
 
     <!-- Reminders -->
-    <string name="channel_reminder_buttons">Reminders (long vibration)</string>
-    <string name="channel_reminder_buttons_about">Your reminders, with Completed, Decline and Snooze</string>
+    <string name="channel_popup">Pop-up: %1$s</string>
+    <string name="channel_plain">Notification: %1$s</string>
+    <string name="channel_ring">Alarm: %1$s</string>
+    <string name="with_vibration">vibration</string>
+    <string name="sound_none">no sound</string>
+    <string name="sound_own">your own sound</string>
+    <string name="stop">Stop</string>
+    <string name="snooze_for">Snooze %1$d min</string>
+    <string name="ring_snoozed">It rings again in %1$d min</string>
     <string name="completed">Completed</string>
     <string name="decline">Decline</string>
     <string name="snooze">Snooze</string>

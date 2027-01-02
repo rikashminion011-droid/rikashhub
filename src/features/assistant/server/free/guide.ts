@@ -12,6 +12,21 @@ interface HowTo {
 
 const HOWTOS: HowTo[] = [
   {
+    keys: /\balarms?\b|\bwake me\b/,
+    answer:
+      "**Setting an alarm**\n- Open [Alarm](/alarms), press **Add alarm**, and choose the time, the days and its sound.\n- When you slide **Need to Sleep** in the app, a small box tells you when the next alarm rings, or offers to set one.",
+  },
+  {
+    keys: /\b(read|reading|add|import|upload|open|unlock|listen)\b.*\b(books?|pdfs?|epubs?|novels?)\b|\breading lounge\b|\bread aloud\b|\bbook (pages?|library)\b/,
+    answer:
+      "**Reading a book**\n- Open [My Library](/reading) and press **Add books** for a PDF, EPUB or TXT file.\n- Open the book and choose which pages are open: one page at a time, chapter by chapter, only some pages, or the whole book. Choose also if Read Aloud and the AI companion are on.\n- Select a word for its meaning and Tamil. Saved words are in [Vocabulary](/reading/vocabulary).\n- When you close the book, you can set a reminder for the next time.\n- Speed, voices and colours are in [Reading Settings](/reading/settings).",
+  },
+  {
+    keys: /\bfinger ?prints?\b|\bbiometrics?\b|\bapp lock\b|\block\b.*\b(app|pages?)\b/,
+    answer:
+      "**Locking with your fingerprint**\n- In the Android app, open [Settings › App Lock](/quick-pay/settings?page=lock).\n- Tick **Lock the whole app**, or only the pages you want, and choose when it asks again.\n- Press **Save changes** and confirm with your fingerprint. Your phone's PIN or pattern also works.",
+  },
+  {
     keys: /\bbulk\b|\bmany (payments|transactions|entries) at once\b|\bseveral (payments|transactions)\b/,
     answer:
       "**Adding many payments at once**\n- Open [Transaction History](/quick-pay/transactions) and tap the **Add Bulk Transaction** button in the toolbar, or go straight to [Add Bulk](/quick-pay/transactions/bulk).\n- Fill one row per payment (date, amount, bank, category, reason) and press **Save**. Unsaved rows stay in **Draft**.\n- For meals, use [Add Bulk Meals](/food/bulk).",
@@ -72,7 +87,15 @@ const HOWTOS: HowTo[] = [
   },
   {
     keys: /\b(scroll(ing)?|screen ?time|focus|pomodoro|break games?|wind ?down)\b/,
-    answer: "**Scrolling less**\n- Type in your scroll minutes at the top of [Challenges](/habits).\n- Press the timer button on any task in [To-Do List](/todo) or [Daily Planner](/planner) to start a focus round.\n- [Break](/break) has small games with a daily time limit.\n- Limits, check-ins, phone-down time and rewards are in [Settings › Less Scrolling](/quick-pay/settings?page=scroll).",
+    answer: "**Scrolling less**\n- Press the timer button on any task in [To-Do List](/todo) or [Daily Planner](/planner) to start a focus round.\n- [Break](/break) has over 100 small games.\n- Limits, check-ins, phone-down time and rewards are in [Settings › Less Scrolling](/quick-pay/settings?page=scroll).",
+  },
+  {
+    keys: /\b(documents?|aadhaa?r|pan card|cards? number)\b/,
+    answer: "**Document Saver**\n- Open [Document Saver](/documents), make a category (Cards, Insurance, Aadhaar…) with the details it should hold, then add documents with pictures or PDFs.\n- A detail marked Hidden is locked with your PIN on your own device; nobody can read it without the PIN, and a forgotten PIN cannot be recovered.",
+  },
+  {
+    keys: /\b(milestones?|bucket ?list)\b/,
+    answer: "**Milestones**\n- Open [Milestones](/milestones), make a folder (folders can hold folders), then add goals with a type, a finish-by date and steps.\n- A challenge can be added too: completing it completes its goal.",
   },
   {
     keys: /\bhabits?\b/,

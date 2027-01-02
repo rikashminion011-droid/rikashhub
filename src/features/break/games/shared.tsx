@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { playSound } from "../sound";
 import type { Direction } from "./logic";
 
 /** Sent when the page needs to ask something: a game that moves by itself waits. */
@@ -28,6 +29,7 @@ export function useDirections(onMove: (d: Direction) => void) {
       const d = KEYS[e.key];
       if (!d || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [role=dialog]"))) return;
       e.preventDefault();
+      playSound("move");
       move.current(d);
     };
     window.addEventListener("keydown", onKey);
@@ -44,6 +46,7 @@ export function useDirections(onMove: (d: Direction) => void) {
       const dy = e.clientY - start.current.y;
       start.current = null;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+      playSound("move");
       onMove(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up");
     },
   };

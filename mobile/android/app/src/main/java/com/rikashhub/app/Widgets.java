@@ -36,6 +36,7 @@ final class Widgets {
     static final String FOOD = "food";
     static final String BALANCE = "balance";
     static final String DUE = "due";
+    static final String SAVINGS = "savings";
     static final String SLEEP = "sleep";
 
     static final String QUICK = "com.rikashhub.app.QUICK";
@@ -290,7 +291,7 @@ final class Widgets {
     private static void showAmounts(Context context, String kind, Runnable then) {
         drawAmounts(context, kind, null, context.getString(R.string.loading));
         HubApi.ask(
-            question(DUE.equals(kind) ? "monthly-due" : "balances"),
+            question(DUE.equals(kind) ? "monthly-due" : SAVINGS.equals(kind) ? "savings" : "balances"),
             new HubApi.Answer() {
                 @Override
                 public void ok(JSONObject answer) {
@@ -353,7 +354,39 @@ final class Widgets {
         draw(context, SLEEP);
         drawAmounts(context, BALANCE, null, context.getString(R.string.balance_hidden));
         drawAmounts(context, DUE, null, context.getString(R.string.balance_hidden));
+        drawAmounts(context, SAVINGS, null, context.getString(R.string.balance_hidden));
     }
+
+    /** The widget of this kind, or null. */
+    static Class<? extends AppWidgetProvider> provider(String kind) {
+        switch (kind) {
+            case PAYMENT:
+                return PaymentWidget.class;
+            case FOOD:
+                return FoodWidget.class;
+            case BALANCE:
+                return BalanceWidget.class;
+            case SAVINGS:
+                return SavingsWidget.class;
+            case DUE:
+                return DueWidget.class;
+            case SLEEP:
+                return SleepWidget.class;
+            default:
+                return null;
+        }
+    }
+
+    /** From Android 12: a name and one thing below it, where the widget is a single row or column of the home screen. */
+    private static RemoteViews tiny(Context context, int title, String value, PendingIntent tap) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_tiny);
+        view.setTextViewText(R.id.title, context.getString(title));
+        view.setTextViewText(R.id.value, value);
+        view.setOnClickPendingIntent(R.id.widget, tap);
+        return view;
+    }
+
+    private static final SizeF TINY = new SizeF(40, 40);
 
     static void draw(Context context, String kind) {
         if (PAYMENT.equals(kind)) show(context, PaymentWidget.class, payment(context));
@@ -364,7 +397,7 @@ final class Widgets {
     /** From Android 12 the phone picks the drawing that fits: a low widget has only Debit and Credit, a taller one the usual payments too. */
     private static RemoteViews payment(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return payment(context, FAVOURITES.length);
-        return new RemoteViews(Map.of(new SizeF(110, 100), payment(context, 0), new SizeF(110, 175), payment(context, 2), new SizeF(110, 230), payment(context, FAVOURITES.length)));
+        return new RemoteViews(Map.of(TINY, tiny(context, R.string.widget_payment, context.getString(R.string.tiny_payment), box(context, PAYMENT, "DEBIT")), new SizeF(110, 100), payment(context, 0), new SizeF(110, 175), payment(context, 2), new SizeF(110, 230), payment(context, FAVOURITES.length)));
     }
 
     private static RemoteViews payment(Context context, int most) {
@@ -395,6 +428,11 @@ final class Widgets {
     }
 
     private static RemoteViews food(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return foodFull(context);
+        return new RemoteViews(Map.of(TINY, tiny(context, R.string.widget_food, context.getString(R.string.tiny_food), box(context, FOOD, "LUNCH")), new SizeF(110, 100), foodFull(context)));
+    }
+
+    private static RemoteViews foodFull(Context context) {
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_food);
         view.setOnClickPendingIntent(R.id.title, page(context, "/food"));
         view.setOnClickPendingIntent(R.id.tiffin, box(context, FOOD, "TIFFIN"));
@@ -407,7 +445,7 @@ final class Widgets {
     /** From Android 12 a low widget has one row of buttons and a taller one two; before that, all of them always show. */
     private static RemoteViews sleep(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return sleep(context, SLEEP_BUTTONS.length);
-        return new RemoteViews(Map.of(new SizeF(150, 100), sleep(context, 3), new SizeF(150, 170), sleep(context, SLEEP_BUTTONS.length)));
+        return new RemoteViews(Map.of(TINY, tiny(context, R.string.widget_sleep, context.getString(R.string.tiny_sleep), page(context, "/sleep")), new SizeF(110, 100), sleep(context, 2), new SizeF(150, 100), sleep(context, 3), new SizeF(150, 170), sleep(context, SLEEP_BUTTONS.length)));
     }
 
     private static RemoteViews sleep(Context context, int most) {
@@ -484,18 +522,25 @@ final class Widgets {
     /** The balance and Monthly Due widgets: the amounts, or hidden with a message when there is no answer to show. They are only ever in this drawing, never in the phone's storage. */
     private static void drawAmounts(Context context, String kind, JSONObject answer, String message) {
         boolean due = DUE.equals(kind);
-        Class<? extends AppWidgetProvider> widget = due ? DueWidget.class : BalanceWidget.class;
+        Class<? extends AppWidgetProvider> widget = provider(kind);
         if (!present(context, widget)) return;
         boolean signedOut = store(context).getBoolean("signedOut", false);
         JSONObject shown = signedOut ? null : answer;
         String text = signedOut ? context.getString(R.string.sign_in) : message;
         Intent toggle = new Intent(shown != null ? HIDE : SHOW).putExtra("kind", kind).setData(Uri.parse("hub://amounts/" + kind));
         PendingIntent tap = signedOut ? page(context, "/") : tap(context, toggle);
-        show(context, widget, due ? due(context, shown, text, tap) : balance(context, shown, text, tap));
+        show(context, widget, due ? due(context, shown, text, tap) : balance(context, kind, shown, text, tap));
     }
 
-    private static RemoteViews balance(Context context, JSONObject shown, String message, PendingIntent tap) {
-        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_balance);
+    /** Balances or My Savings: the total, and a line for each account or goal. */
+    private static RemoteViews balance(Context context, String kind, JSONObject shown, String message, PendingIntent tap) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return balanceFull(context, kind, shown, message, tap);
+        String total = shown != null ? rupees(shown.optLong("totalPaise")) : context.getString(R.string.tiny_hidden);
+        return new RemoteViews(Map.of(TINY, tiny(context, SAVINGS.equals(kind) ? R.string.widget_savings : R.string.widget_balance, total, tap), new SizeF(100, 100), balanceFull(context, kind, shown, message, tap)));
+    }
+
+    private static RemoteViews balanceFull(Context context, String kind, JSONObject shown, String message, PendingIntent tap) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), SAVINGS.equals(kind) ? R.layout.widget_savings : R.layout.widget_balance);
         boolean scrolls = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
         view.setViewVisibility(scrolls ? R.id.list : R.id.rows, shown != null ? View.VISIBLE : View.GONE);
         view.setViewVisibility(R.id.note, shown != null ? View.GONE : View.VISIBLE);
@@ -504,12 +549,10 @@ final class Widgets {
         view.removeAllViews(R.id.rows);
         JSONArray rows = shown != null ? shown.optJSONArray("rows") : null;
         List<RemoteViews> lines = new ArrayList<>();
+        if (shown != null && !shown.isNull("leftPaise")) lines.add(line(context, context.getString(R.string.savings_left), shown.optLong("leftPaise")));
         for (int i = 0; rows != null && i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
-            RemoteViews line = new RemoteViews(context.getPackageName(), R.layout.widget_balance_row);
-            line.setTextViewText(R.id.name, row.optString("name"));
-            line.setTextViewText(R.id.amount, rupees(row.optLong("amountPaise")));
-            lines.add(line);
+            lines.add(line(context, row.optString("name"), row.optLong("amountPaise")));
         }
         if (scrolls) {
             RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1);
@@ -522,10 +565,26 @@ final class Widgets {
         return view;
     }
 
+    private static RemoteViews line(Context context, String name, long paise) {
+        RemoteViews line = new RemoteViews(context.getPackageName(), R.layout.widget_balance_row);
+        line.setTextViewText(R.id.name, name);
+        line.setTextViewText(R.id.amount, rupees(paise));
+        return line;
+    }
+
     /** From Android 12 a wide widget has the full names and a heading; a narrow one (and before that, every one) has short names, so nothing is cut off. */
     private static RemoteViews due(Context context, JSONObject shown, String message, PendingIntent tap) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return due(context, shown, message, tap, false);
-        return new RemoteViews(Map.of(new SizeF(100, 100), due(context, shown, message, tap, false), new SizeF(210, 150), due(context, shown, message, tap, true)));
+        return new RemoteViews(Map.of(TINY, tiny(context, R.string.widget_due, mainAmount(context, shown), tap), new SizeF(100, 100), due(context, shown, message, tap, false), new SizeF(210, 150), due(context, shown, message, tap, true)));
+    }
+
+    /** What will be left after the dues, or the first amount when that one is not shown. */
+    private static String mainAmount(Context context, JSONObject shown) {
+        JSONArray rows = shown == null ? null : shown.optJSONArray("rows");
+        if (rows == null || rows.length() == 0) return context.getString(R.string.tiny_hidden);
+        JSONObject main = rows.optJSONObject(0);
+        for (int i = 0; i < rows.length(); i++) if (rows.optJSONObject(i).optString("name").startsWith("Balance ") && !rows.optJSONObject(i).optString("name").equals("Balance Amount")) main = rows.optJSONObject(i);
+        return rupees(main.optLong("amountPaise"));
     }
 
     /** "Balance on <date>" is large at the top, with the other amounts below it; all of them share the height, so all are always in view. */

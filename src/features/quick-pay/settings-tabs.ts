@@ -11,7 +11,10 @@ export type SettingsModule = (typeof SETTINGS_MODULES)[number]["id"];
 /** The pages Settings can configure, and the sections of Quick Entry's settings. Kept out of the client component so server code (the page) can read them. */
 export const SETTINGS_PAGES = [
   { id: "general", label: "General", module: "app" },
-  { id: "category-names", label: "Category names", module: "app" },
+  { id: "notifications", label: "Notifications", module: "app" },
+  { id: "widgets", label: "Widgets", module: "app" },
+  { id: "lock", label: "App Lock", module: "app" },
+  { id: "dropdowns", label: "Dropdowns", module: "app" },
   { id: "quick-entry", label: "Quick Entry", module: "money" },
   { id: "gpay", label: "Transaction History", module: "money" },
   { id: "dashboard", label: "Dashboard", module: "money" },

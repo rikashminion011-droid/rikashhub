@@ -10,11 +10,20 @@ import { OthersInput } from "@/components/shared/others-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { FilesField } from "@/features/hub/components/files-field";
+import type { HubData, HubRow } from "@/features/hub/model";
 import { isOthersName } from "@/lib/others";
 import type { CartActions } from "../actions";
 import type { CartCategory, CartItem } from "../server/service";
 
 const NEW = "__new";
+
+export interface CartExtra {
+  data: HubData<"cart">;
+  subs: HubRow<"cartSub">[];
+  /** Saves the pictures and sub category of the item; a new sub category is given by name. Returns what went wrong. */
+  save: (itemId: string, categoryId: string | null, data: HubData<"cart">, newSub: string) => Promise<string | null>;
+}
 
 /**
  * Add or edit a Shopping Cart item: its name, the month and year it is planned for, a category (choose one or make a new one
@@ -27,6 +36,7 @@ export function CartItemDialog({
   categories,
   defaultMonth,
   actions,
+  extra,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -35,15 +45,17 @@ export function CartItemDialog({
   categories: CartCategory[];
   defaultMonth: string;
   actions: Pick<CartActions, "add" | "update">;
+  /** On the Shopping Cart page: its pictures and sub category too. */
+  extra?: CartExtra;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">{open ? <Body key={item?.id ?? "new"} item={item} categories={categories} defaultMonth={defaultMonth} actions={actions} onClose={() => onOpenChange(false)} /> : null}</DialogContent>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">{open ? <Body key={item?.id ?? "new"} item={item} categories={categories} defaultMonth={defaultMonth} actions={actions} extra={extra} onClose={() => onOpenChange(false)} /> : null}</DialogContent>
     </Dialog>
   );
 }
 
-function Body({ item, categories, defaultMonth, actions, onClose }: { item: CartItem | null; categories: CartCategory[]; defaultMonth: string; actions: Pick<CartActions, "add" | "update">; onClose: () => void }) {
+function Body({ item, categories, defaultMonth, actions, extra, onClose }: { extra?: CartExtra; item: CartItem | null; categories: CartCategory[]; defaultMonth: string; actions: Pick<CartActions, "add" | "update">; onClose: () => void }) {
   const router = useRouter();
   const [name, setName] = useState(item?.name ?? "");
   const [month, setMonth] = useState(item?.plannedMonth ?? defaultMonth);
@@ -52,6 +64,10 @@ function Body({ item, categories, defaultMonth, actions, onClose }: { item: Cart
   const [categoryDetail, setCategoryDetail] = useState(item?.categoryDetail ?? "");
   const categoryIsOthers = isOthersName(category === NEW ? newCategory : categories.find((c) => c.id === category)?.name);
   const [link, setLink] = useState(item?.productLink ?? "");
+  const [pictures, setPictures] = useState(extra?.data.pictures ?? []);
+  const [subId, setSubId] = useState(extra?.data.subId ?? "");
+  const [newSub, setNewSub] = useState("");
+  const subs = (extra?.subs ?? []).filter((x) => x.refId === category);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,8 +76,16 @@ function Body({ item, categories, defaultMonth, actions, onClose }: { item: Cart
     setError(null);
     const body = { name, plannedMonth: month, categoryId: category && category !== NEW ? category : null, newCategory: category === NEW ? newCategory : undefined, categoryDetail: categoryIsOthers ? categoryDetail : undefined, productLink: link };
     const r = item ? await actions.update({ id: item.id, ...body }) : await actions.add(body);
+    if (!r.ok) {
+      setSaving(false);
+      return setError(r.error);
+    }
+    if (extra) {
+      const subStays = subId === NEW || subs.some((x) => x.id === subId);
+      const failed = await extra.save(r.item.id, r.item.categoryId, { ...extra.data, pictures, subId: subStays && subId !== NEW ? subId || null : null }, subId === NEW ? newSub : "");
+      if (failed) toast.error(`The item is saved, but not its pictures and sub category: ${failed}`);
+    }
     setSaving(false);
-    if (!r.ok) return setError(r.error);
     toast.success(item ? "Item updated." : `${r.item.cartLabel} added.`);
     router.refresh();
     onClose();
@@ -114,6 +138,31 @@ function Body({ item, categories, defaultMonth, actions, onClose }: { item: Cart
         </label>
         <Input id="cart-link" inputMode="url" value={link} maxLength={2000} onChange={(e) => setLink(e.target.value)} placeholder="https://…" className="h-10 text-base sm:text-sm" />
       </div>
+      {extra ? (
+        <>
+          {category ? (
+            <div className="space-y-1">
+              <label htmlFor="cart-sub" className="text-xs font-medium text-muted-foreground">
+                Sub category (optional)
+              </label>
+              <SearchSelect id="cart-sub" value={subId} onChange={(e) => setSubId(e.target.value)} className={field}>
+                <option value="">No sub category</option>
+                {subs.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.data.name}
+                  </option>
+                ))}
+                <option value={NEW}>+ New sub category…</option>
+              </SearchSelect>
+              {subId === NEW ? <Input aria-label="New sub category name" value={newSub} maxLength={60} onChange={(e) => setNewSub(e.target.value)} placeholder="New sub category name" className="h-10 text-base sm:text-sm" /> : null}
+            </div>
+          ) : null}
+          <div className="space-y-1">
+            <span className="text-xs font-medium text-muted-foreground">Pictures (optional)</span>
+            <FilesField value={pictures} onChange={setPictures} />
+          </div>
+        </>
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}

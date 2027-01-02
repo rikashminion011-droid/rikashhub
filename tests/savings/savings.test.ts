@@ -4,7 +4,7 @@ import { goalContributions, goalSummary, savingsSchema, type GoalEntry, type Goa
 import { addGoalEntry, createGoal, deleteGoal, loadSavings, markTransaction, saveTransactionTo, syncCategoryGoals, updateGoal } from "@/features/savings/server/service";
 import { startTestDatabase, type TestDatabase } from "../db/test-database";
 
-const rules = savingsSchema.parse({}).rules;
+const rules = { ...savingsSchema.parse({}).rules, auto: true };
 const goal = (over: Partial<GoalRecord> = {}): GoalRecord => ({ id: "g1", name: "Bike", categoryId: "bike", targetPaise: 100_000_00, openingPaise: 0, startDate: "2026-01-01", targetDate: null, accountId: "acc", allocationPercent: 100, status: "ACTIVE", notes: null, ...over });
 const tx = (over: Partial<MoneyTx> = {}): MoneyTx => ({ id: "t1", date: "2026-02-01", amountPaise: 10_000_00, fromAccountId: null, toAccountId: "acc", kind: "credit", text: "Salary", ...over });
 const entry = (over: Partial<GoalEntry>): GoalEntry => ({ id: "e1", goalId: "g1", kind: "CONTRIBUTION", amountPaise: 0, date: "2026-02-02", transactionId: null, note: null, ...over });
@@ -95,7 +95,8 @@ describe("savings service", () => {
     };
     expect(await saveTransactionTo(db, A.id, t.id, house)).toBe(true);
     expect(await saved()).toEqual([500_00, 0]);
-    expect(await saveTransactionTo(db, A.id, t.id, house)).toBe(false);
+    // Saved again unchanged: still a goal to look at, as its amount may have changed.
+    expect(await saveTransactionTo(db, A.id, t.id, house)).toBe(true);
     await saveTransactionTo(db, A.id, t.id, trip);
     expect(await saved()).toEqual([0, 500_00]);
     await saveTransactionTo(db, A.id, t.id, null);

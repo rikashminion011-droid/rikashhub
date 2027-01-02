@@ -10,13 +10,15 @@ export interface PaymentSms {
   date?: string;
 }
 
-const PAID = /\b(debited|debit|paid|sent|spent|withdrawn|transferred|deducted)\b/i;
+const PAID = /\b(debited|debit|paid|sent|spent|withdrawn|transferred|deducted|dr)\b/i;
+/** Warnings at the end of a message; their words must not be taken for its subject. */
+const WARNING = /\b(?:do not|don'?t|never) share\b[^.\n]*|\bnot requested\b/gi;
 const NOT_PAID = /\b(otp|one[ -]time password|requested|failed|declined|unsuccessful)\b|\b(paid|sent) you\b|\bwill be (auto[ -]?)?(debited|deducted|paid)\b/i;
 const NUMBER = "([0-9][0-9,]*(?:\\.[0-9]{1,2})?)";
 const MONEY = new RegExp(`(?:₹|\\brs\\.?|\\binr\\.?)\\s*${NUMBER}`, "i");
 const BARE = new RegExp(`\\bdebited\\s+(?:by|for|with)\\s+${NUMBER}`, "i");
 const CREDITED = /[;,]\s*([^;,.]{2,40}?)\s+credited/i;
-const TO = /\b(?:to|at|towards)\s+(?!your\b|a\/c|ac\b|rs\b|inr\b)([a-z][a-z0-9 &'@._-]{1,40}?)(?=\s+(?:on|via|ref|refno|upi|using|from|for)\b|\.(?:\s|$)|[,;(\n]|$)/i;
+const TO = /\b(?:to|at|towards)\s+(?:vpa\s+)?(?!your\b|vpa\b|upi\b|a\/c|ac\b|rs\b|inr\b)([a-z][a-z0-9 &'@._-]{1,40}?)(?=\s+(?:on|via|ref|refno|upi|using|from|for)\b|\.(?:\s|$)|[,;(\n]|$)/i;
 const DAY = /\b(\d{1,2})[-/ ]?(\d{1,2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-/ ]?(20\d\d|\d\d)\b/gi;
 const SEPARATED = /\d[-/ ]|[a-z]/i;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -35,7 +37,8 @@ function dayIn(text: string, today: string): string | undefined {
 }
 
 /** Null when the message is not about money that went out. */
-export function readPaymentSms(text: string, today: string): PaymentSms | null {
+export function readPaymentSms(message: string, today: string): PaymentSms | null {
+  const text = message.replace(WARNING, " ");
   if (!PAID.test(text) || NOT_PAID.test(text)) return null;
   const amount = (MONEY.exec(text) ?? BARE.exec(text))?.[1];
   const amountPaise = amount ? Math.round(Number(amount.replaceAll(",", "")) * 100) : 0;

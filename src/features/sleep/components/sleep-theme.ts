@@ -36,11 +36,11 @@ export function wordsFor(state: SleepNowState, hour: number): { greeting: string
       return { greeting: "Breathe slowly", line: "In as the circle grows, out as it fades.", status: "Can't sleep yet" };
     case "asleep":
     case "back":
-      return { greeting: "Sleep well", line: "Slide when you wake up.", status: "Asleep" };
+      return { greeting: "Sleep well", line: "Press when you wake up, or if you cannot sleep.", status: "Asleep" };
     case "awake":
       return hour < 5 || hour >= 20 ? { greeting: "It's still night", line: "Rest your eyes. Slide when you lie back down.", status: "Awake in the night" } : { greeting: "You're awake", line: "Going back to sleep, or starting the day?", status: "Awake" };
     case "wake":
-      return { greeting: "Good morning", line: "Slide when you are out of bed.", status: "Woken up" };
+      return { greeting: "Good morning", line: "Up only for a moment? Go back to sleep when you lie down again.", status: "Woken up" };
     default:
       break;
   }

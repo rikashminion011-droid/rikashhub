@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowLeft, Brain, Grid3x3, Hash, Hourglass, LayoutGrid, SpellCheck, Sprout, Worm, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BookA, Brain, Calculator, Eye, Gamepad2, Globe, Hourglass, Maximize, Minimize, Puzzle, RotateCw, Search, Shuffle, Swords, Volume2, VolumeX, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { LifeResult } from "@/features/life/result";
 import { istDateOf } from "@/features/quick-pay/datetime";
@@ -16,11 +17,17 @@ import { GameSnake } from "../games/game-snake";
 import { GameSprout } from "../games/game-sprout";
 import { GameTicTacToe } from "../games/game-tictactoe";
 import { GameWord } from "../games/game-word";
+import { MoreGame, isWide } from "../games/more/more-game";
 import { PAUSE } from "../games/shared";
-import { GAMES, GAME_INFO, applyOutbox, clock, wordOver, wordToday, type BreakData, type GameId, type WordState } from "../model";
+import type { GameKind } from "../games/more/catalog";
+import { GAMES, GAME_INFO, KINDS, applyOutbox, clock, wordOver, wordToday, type BreakData, type GameId, type WordState } from "../model";
+import { fillScreen, leaveFullScreen } from "../full-screen";
+import { playSound, setSoundOn, soundOn, subscribeSound } from "../sound";
 import { adopt, breakText, flushBreak, readLocal, subscribeBreak, updateOutbox } from "../store";
 
-const ICON: Record<GameId, LucideIcon> = { sprout: Sprout, "2048": LayoutGrid, memory: Brain, snake: Worm, tictactoe: Grid3x3, word: SpellCheck, math: Hash };
+const ICON: Record<GameKind, LucideIcon> = { Numbers: Calculator, Words: BookA, "General knowledge": Globe, "Sharp eyes": Eye, Memory: Brain, Puzzles: Puzzle, "Against the computer": Swords, "Fast hands": Gamepad2 };
+/** Their points go up by themselves, so only every tenth is heard. */
+const BY_TIME: readonly GameId[] = ["dodge", "hop", "runner", "flip"];
 const SAVE_EVERY_MS = 20_000;
 
 /**
@@ -31,6 +38,11 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
   const text = useSyncExternalStore(subscribeBreak, breakText, () => null);
   const [today, setToday] = useState(account?.data.date ?? "");
   const [open, setOpen] = useState<GameId | null>(null);
+  /** An open game fills the screen until it is made small. */
+  const [full, setFull] = useState(true);
+  const sound = useSyncExternalStore(subscribeSound, soundOn, () => true);
+  const [find, setFind] = useState("");
+  const [kind, setKind] = useState<GameKind | "">("");
   /** The score of a game not finished yet. */
   const live = useRef(0);
 
@@ -71,13 +83,46 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
     live.current = 0;
     updateOutbox((o) => ({ ...o, results: [...o.results, { game, score }].slice(-500) }));
   }, []);
-  /** Closes the game; points already made in an unfinished one still count. */
-  const close = useCallback(() => {
+  const play = (game: GameId) => {
+    playSound("good");
+    // The phone's Back button then closes the game instead of leaving the page.
+    window.history.pushState(null, "", window.location.href);
+    setOpen(game);
+    setFull(true);
+    void fillScreen(isWide(game));
+  };
+  const close = () => window.history.back();
+  const resize = () => {
+    setFull(!full);
+    void (full ? leaveFullScreen() : fillScreen(!!open && isWide(open)));
+  };
+  /** Points already made in an unfinished game still count. */
+  const closed = useCallback(() => {
     if (open && live.current > 0) record(open, live.current);
     live.current = 0;
     setOpen(null);
+    void leaveFullScreen();
     if (userId && save) void flushBreak(userId, save);
   }, [open, record, save, userId]);
+  useEffect(() => {
+    if (!open) return;
+    // Left with Esc or the browser's own way: the game goes back into the page.
+    const change = () => !document.fullscreenElement && setFull(false);
+    window.addEventListener("popstate", closed);
+    document.addEventListener("fullscreenchange", change);
+    return () => {
+      window.removeEventListener("popstate", closed);
+      document.removeEventListener("fullscreenchange", change);
+    };
+  }, [open, closed]);
+  useEffect(() => {
+    const leave = () => void leaveFullScreen();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, []);
 
   // The clock: one second at a time while a game is open. It also notices midnight, when the time starts again.
   useEffect(() => {
@@ -107,16 +152,29 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
     };
   }, [open, asking, alertBy, waitSeconds]);
 
-  const onResult = useCallback((score: number) => open && record(open, score), [open, record]);
-  const onLive = useCallback((score: number) => {
-    live.current = score;
-  }, []);
+  const onResult = useCallback(
+    (score: number) => {
+      if (!open) return;
+      playSound("end");
+      record(open, score);
+    },
+    [open, record],
+  );
+  const onLive = useCallback(
+    (score: number) => {
+      const each = open && BY_TIME.includes(open) ? 10 : 1;
+      if (Math.floor(score / each) > Math.floor(live.current / each)) playSound("good");
+      live.current = score;
+    },
+    [open],
+  );
   function guessed(next: WordState) {
     updateOutbox((o) => ({ ...o, word: next }));
     if (wordOver(next)) record("word", next.streak);
   }
 
   const word = wordToday(data.word, today);
+  const shown = GAMES.filter((g) => (!kind || GAME_INFO[g].kind === kind) && `${GAME_INFO[g].name} ${GAME_INFO[g].blurb}`.toLowerCase().includes(find.trim().toLowerCase()));
   const playOn = (minutes: number) => {
     setWait(minutes);
     setAsking(false);
@@ -136,14 +194,36 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
       </div>
 
       {open ? (
-        <section aria-label={GAME_INFO[open].name} className="rounded-2xl border bg-card p-3 sm:p-5">
-          <div className="mb-2 flex items-center gap-2 md:mb-3">
+        <section
+          ref={intoView}
+          aria-label={GAME_INFO[open].name}
+          data-full={full || undefined}
+          className={cn(
+            "group/game",
+            full
+              ? "fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-background pt-[env(safe-area-inset-top)] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] [--above:8rem] [--board:72rem] landscape:max-lg:[--above:3.75rem]"
+              : "scroll-mt-16 rounded-2xl border bg-card p-3 sm:p-5",
+          )}
+        >
+          <div className={cn("flex shrink-0 items-center gap-2", full ? "h-12" : "mb-2 md:mb-3")}>
             <Button variant="ghost" size="sm" className="h-10" onClick={close}>
               <ArrowLeft /> Games
             </Button>
             <h2 className="min-w-0 flex-1 truncate text-center font-semibold">{GAME_INFO[open].name}</h2>
             <span className="min-w-16 text-right text-xs text-muted-foreground tabular-nums">{bestText(data, open)}</span>
+            <Button variant="ghost" size="icon" className="size-10" aria-pressed={sound} aria-label={sound ? "Turn the sound off" : "Turn the sound on"} title={sound ? "Sound is on" : "Sound is off"} onClick={() => setSoundOn(!sound)}>
+              {sound ? <Volume2 /> : <VolumeX />}
+            </Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={resize}>
+              {full ? <Minimize /> : <Maximize />}
+            </Button>
           </div>
+          {isWide(open) ? (
+            <p className="mb-2 flex items-center justify-center gap-1.5 text-sm text-muted-foreground pointer-fine:hidden landscape:hidden">
+              <RotateCw className="size-4" aria-hidden /> Turn your phone sideways for a bigger picture.
+            </p>
+          ) : null}
+          <div className={cn(full && "my-auto w-full")} onClick={(e) => e.target instanceof Element && e.target.closest("button") && playSound("tap")}>
           {open === "sprout" ? <GameSprout onResult={onResult} onLive={onLive} /> : null}
           {open === "2048" ? <Game2048 onResult={onResult} onLive={onLive} /> : null}
           {open === "memory" ? <GameMemory onResult={onResult} /> : null}
@@ -151,26 +231,51 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
           {open === "tictactoe" ? <GameTicTacToe onResult={onResult} /> : null}
           {open === "word" ? <GameWord round={word} onGuess={guessed} /> : null}
           {open === "math" ? <GameMath onResult={onResult} onLive={onLive} /> : null}
+          <MoreGame key={open} id={open} onResult={onResult} onLive={onLive} />
+          </div>
         </section>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          {GAMES.map((g) => {
-            const Icon = ICON[g];
-            const done = g === "word" && wordOver(word);
-            return (
-              <li key={g}>
-                <button type="button" onClick={() => setOpen(g)} className="flex h-full w-full flex-col gap-2 rounded-2xl border bg-card p-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-4">
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                    <Icon className="size-5" aria-hidden />
-                  </span>
-                  <span className="font-semibold">{GAME_INFO[g].name}</span>
-                  <span className="flex-1 text-xs text-muted-foreground">{GAME_INFO[g].blurb}</span>
-                  <span className="text-xs font-medium tabular-nums">{done ? "Played today" : bestText(data, g) || "Not played yet"}</span>
-                </button>
-              </li>
-            );
+        <div className="space-y-4">
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input type="search" aria-label="Find a game" placeholder={`Find one of ${GAMES.length} games`} value={find} onChange={(e) => setFind(e.target.value)} className="h-11 pl-9" />
+            </div>
+            <Button type="button" className="h-11" disabled={shown.length === 0} onClick={() => play(shown[Math.floor(Math.random() * shown.length)]!)}>
+              <Shuffle /> Any game
+            </Button>
+          </div>
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Kind of game">
+            {(["", ...KINDS] as const).map((k) => (
+              <Button key={k} type="button" size="sm" variant={kind === k ? "default" : "outline"} aria-pressed={kind === k} className="h-9 shrink-0 rounded-full" onClick={() => setKind(k)}>
+                {k || "All"}
+              </Button>
+            ))}
+          </div>
+          {shown.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No game with that name.</p> : null}
+          {KINDS.map((k) => {
+            const games = shown.filter((g) => GAME_INFO[g].kind === k);
+            const Icon = ICON[k];
+            return games.length ? (
+              <section key={k} aria-label={k}>
+                <h2 className="mb-2 flex items-center gap-2 font-semibold">
+                  <Icon className="size-4 text-primary" aria-hidden /> {k} <span className="text-sm font-normal text-muted-foreground">{games.length}</span>
+                </h2>
+                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {games.map((g) => (
+                    <li key={g}>
+                      <button type="button" onClick={() => play(g)} className="flex h-full w-full flex-col gap-1 rounded-xl border bg-card p-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50">
+                        <span className="text-sm font-semibold">{GAME_INFO[g].name}</span>
+                        <span className="flex-1 text-xs text-muted-foreground">{GAME_INFO[g].blurb}</span>
+                        <span className="text-xs font-medium tabular-nums">{g === "word" && wordOver(word) ? "Played today" : bestText(data, g) || "Not played yet"}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null;
           })}
-        </ul>
+        </div>
       )}
 
       <Dialog open={asking} onOpenChange={(o) => !o && playOn(data.limitMinutes)}>
@@ -200,6 +305,9 @@ export function BreakView({ account }: { account: { userId: string; data: BreakD
     </>
   );
 }
+
+/** A phone held sideways shows little: the game goes to the top of the screen. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "start" });
 
 const bestText = (data: BreakData, game: GameId) => {
   const best = data.games[game]?.best;

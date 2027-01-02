@@ -4,6 +4,10 @@ import { z } from "zod";
 import type { Label } from "@/features/life/labels";
 import { parseOr, runLife, type LifeResult } from "@/features/life/server";
 import { reminderInputSchema, type ReminderRow, type RemindersSettings } from "./model";
+import type { Delivery } from "@/features/notify/model";
+import { deliveries } from "@/features/notify/server/deliver";
+import { syncMade } from "@/features/notify/server/sync";
+import { moveUnfinished } from "@/features/todo/server/service";
 import { rollReminders } from "@/features/schedule/server/service";
 import { completeReminder, createReminder, deleteReminder, dismissReminder, dueReminders, listReminders, markNotified, rollMissedRepeats, snoozeReminder, updateReminder } from "./server/service";
 
@@ -52,12 +56,27 @@ export async function dismissReminderAction(raw: unknown): Res {
 }
 
 /** For the pop-up watcher: the reminders due now (and the alternatives a scroll check-in suggests), marked as announced so another tab does not show them again. */
-export async function dueRemindersAction(): Promise<LifeResult<{ due: ReminderRow[]; prefs: RemindersSettings; swaps: Label[] }>> {
+export async function dueRemindersAction(): Promise<LifeResult<{ due: (ReminderRow & { delivery: Delivery })[]; prefs: RemindersSettings; swaps: Label[] }>> {
   return runLife("reminders due", [], async (ctx) => {
     await rollMissedRepeats(ctx.db, ctx.user.id);
     await rollReminders(ctx.db, ctx.user.id);
-    const due = await dueReminders(ctx.db, ctx.user.id);
-    await markNotified(ctx.db, ctx.user.id, due.map((r) => r.id));
+    await syncMade(ctx.db, ctx.user.id, ctx.settings.notify);
+    const rows = await dueReminders(ctx.db, ctx.user.id);
+    // A kind turned off in Settings is marked too, so it does not all come at once when it is turned on again.
+    await markNotified(ctx.db, ctx.user.id, rows.map((r) => r.id));
+    const how = await deliveries(ctx.db, ctx.user.id, ctx.settings.notify, rows);
+    const due = rows.map((r, i) => ({ ...r, delivery: how[i]! })).filter((r) => r.delivery.on);
     return { due, prefs: ctx.settings.reminders, swaps: ctx.settings.scroll.swaps };
+  });
+}
+
+/** The evening's question about tasks left undone: moves them to another day. */
+export async function moveUnfinishedAction(raw: unknown): Res {
+  return runLife("todo evening", [...PATHS, "/todo"], async (ctx) => {
+    const v = parseOr(z.object({ reminderId: id, date: z.iso.date() }), raw, "Choose a day.");
+    await moveUnfinished(ctx.db, ctx.user.id, v.date);
+    await completeReminder(ctx.db, ctx.user.id, v.reminderId, true, new Date(), false);
+    await syncMade(ctx.db, ctx.user.id, ctx.settings.notify, true);
+    return listed(ctx);
   });
 }

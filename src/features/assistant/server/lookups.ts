@@ -1,3 +1,4 @@
+import { withFour } from "@/features/sleep/tracking";
 import { z } from "zod";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { loadOverview } from "@/features/dashboard/overview";
@@ -151,7 +152,7 @@ export function lookups(db: PrismaClient, userId: string, today: string) {
     },
     sleepNights: async ({ from, to }: z.input<typeof SCHEMAS.sleepNights>) => {
         const r = ordered(from, to);
-        const settings = (await getSettings(db, userId)).sleepTrack;
+        const settings = withFour((await getSettings(db, userId)).sleepTrack);
         const nights = await sleepHistory(db, userId, settings, r.from, r.to);
         const s = sleepSummary(nights);
         const t = (iso: string | null) => (iso ? istTimeOf(new Date(iso)) : null);

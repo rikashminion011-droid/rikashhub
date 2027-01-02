@@ -57,7 +57,7 @@ export function SectionCard({ title, description, children, footer }: { title: s
       </CardHeader>
       <CardContent className="space-y-5">
         {children}
-        <div className="flex flex-wrap items-center gap-2 border-t pt-4">{footer}</div>
+        {footer ? <div className="flex flex-wrap items-center gap-2 border-t pt-4">{footer}</div> : null}
       </CardContent>
     </Card>
   );

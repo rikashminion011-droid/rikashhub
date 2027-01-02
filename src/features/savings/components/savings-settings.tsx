@@ -179,7 +179,13 @@ export function SavingsSettingsSection({ settings, actions, onSaved }: { setting
       </div>
 
       <div className="space-y-2">
-        <p className="text-sm font-semibold">Counted automatically from the linked bank account</p>
+        <p className="text-sm font-semibold">What counts for a saving</p>
+        <SettingCheck checked={draft.rules.auto} onChange={(auto) => setDraft({ ...draft, rules: { ...draft.rules, auto } })}>
+          Also count the linked bank account&apos;s money by itself
+        </SettingCheck>
+        <p className="text-xs text-muted-foreground">{draft.rules.auto ? "Money in the linked account counts without choosing a goal." : "Only the money you give to a goal counts: Save to in Quick Entry, or added on My Savings."}</p>
+        {draft.rules.auto ? (
+          <div className="space-y-2">
         <SettingCheck checked={draft.rules.credits} onChange={(credits) => setDraft({ ...draft, rules: { ...draft.rules, credits } })}>
           Credits into the account add to the saving
         </SettingCheck>
@@ -211,6 +217,8 @@ export function SavingsSettingsSection({ settings, actions, onSaved }: { setting
             <Input aria-label="New keyword" placeholder="Add a word, e.g. savings" value={word} onChange={(e) => setWord(e.target.value)} className="h-8 w-full max-w-52 text-base sm:text-sm" />
           </form>
         </div>
+          </div>
+        ) : null}
       </div>
       <div className="space-y-2">
         <p className="text-sm font-semibold">Shown on each saving</p>

@@ -10,7 +10,7 @@ import { CHANGED, clearPhone, isPhoneApp, setPhoneAlerts, setPhoneChallenges } f
 const EVERY_MS = 60_000;
 
 /** In the phone app only: keeps the phone's alarms the same as the reminders and challenges here, while it is open and as it is put away. */
-export function PhoneAlerts({ load }: { load: () => Promise<LifeResult<{ alerts: PhoneAlert[]; snoozeMinutes: number[]; challenges: ChallengeAlerts }>> }) {
+export function PhoneAlerts({ load }: { load: () => Promise<LifeResult<{ alerts: PhoneAlert[]; snoozeMinutes: number[]; challenges: ChallengeAlerts; rings: PhoneAlert[] }>> }) {
   const router = useRouter();
   useEffect(() => {
     if (!isPhoneApp()) return;
@@ -27,7 +27,7 @@ export function PhoneAlerts({ load }: { load: () => Promise<LifeResult<{ alerts:
         const result = await load();
         // Signed out meanwhile: the sign-in page has cleared the alarms.
         if (result.ok && !stopped) {
-          await setPhoneAlerts(result.alerts, result.snoozeMinutes);
+          await setPhoneAlerts(result.alerts, result.snoozeMinutes, result.rings);
           await setPhoneChallenges(result.challenges);
         }
       } catch (error) {

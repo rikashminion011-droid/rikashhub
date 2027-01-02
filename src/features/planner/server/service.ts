@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
-import { dbDate, isoDate, minutesOf, timeOfMinutes } from "@/features/life/dates";
+import type { NotifySettings } from "@/features/notify/model";
+import { dbDate, formatTime, isoDate, minutesOf, timeOfMinutes } from "@/features/life/dates";
 import { istInstant } from "@/features/quick-pay/datetime";
 import type { Priority } from "@/features/todo/model";
 import type { Activity, ActivityInput, ActivityStatus } from "../model";
@@ -38,31 +39,41 @@ async function own(db: PrismaClient, userId: string, id: string) {
   return a;
 }
 
+/** When an activity without a reminder of its own reminds you all the same: always for High, for Medium and Low as Settings says. */
+export function autoReminder(a: Pick<ActivityInput, "date" | "startTime" | "remindBefore" | "priority">, notify: NotifySettings): Date | null {
+  const { highMinutes, medium, low } = notify.planner;
+  const wanted = a.priority === "HIGH" || (notify.planner.on && (a.priority === "MEDIUM" ? medium : low));
+  if (!wanted || a.remindBefore !== null) return null;
+  // With no time of its own it is told in the morning, with the day's tasks.
+  return a.startTime ? new Date(istInstant(a.date, a.startTime).getTime() - highMinutes * 60_000) : istInstant(a.date, notify.todo.morning);
+}
+
 /** Keeps the activity's reminder in step: made, moved or removed. */
-async function syncReminder(db: PrismaClient, userId: string, id: string, input: Pick<ActivityInput, "title" | "date" | "startTime" | "remindBefore" | "description">) {
+async function syncReminder(db: PrismaClient, userId: string, id: string, input: Pick<ActivityInput, "title" | "date" | "startTime" | "remindBefore" | "description" | "priority">, notify?: NotifySettings) {
+  const auto = notify ? autoReminder(input, notify) : null;
   const existing = await db.userReminder.findFirst({ where: { userId, deletedAt: null, sourceType: "planner", sourceId: id } });
-  if (input.remindBefore === null || !input.startTime) {
+  if (!auto && (input.remindBefore === null || !input.startTime)) {
     if (existing) await db.userReminder.update({ where: { id: existing.id }, data: { deletedAt: new Date() } });
     return;
   }
-  const dueAt = new Date(istInstant(input.date, input.startTime).getTime() - input.remindBefore * 60_000);
-  const data = { title: input.title, description: input.description ?? `Starts at ${input.startTime}`, dueAt, remindMe: true };
+  const dueAt = auto ?? new Date(istInstant(input.date, input.startTime!).getTime() - input.remindBefore! * 60_000);
+  const data = { title: input.title, description: input.description ?? (input.startTime ? `Starts at ${formatTime(input.startTime)}` : "On your planner today"), dueAt, remindMe: true };
   if (existing) await db.userReminder.update({ where: { id: existing.id }, data: { ...data, ...(existing.dueAt.getTime() !== dueAt.getTime() ? { notifiedAt: null, snoozedUntil: null, dismissedAt: null, status: "ACTIVE" } : {}) } });
   else await db.userReminder.create({ data: { userId, ...data, sourceType: "planner", sourceId: id } });
 }
 
 const data = (i: ActivityInput) => ({ title: i.title, categoryId: i.categoryId, date: dbDate(i.date), startTime: i.startTime, endTime: i.endTime, priority: i.priority, description: i.description?.trim() || null, location: i.location?.trim() || null, notes: i.notes?.trim() || null });
 
-export async function createActivity(db: PrismaClient, userId: string, input: ActivityInput) {
+export async function createActivity(db: PrismaClient, userId: string, input: ActivityInput, notify?: NotifySettings) {
   const a = await db.plannerActivity.create({ data: { userId, ...data(input) }, select: { id: true } });
-  await syncReminder(db, userId, a.id, input);
+  await syncReminder(db, userId, a.id, input, notify);
   return a;
 }
 
-export async function updateActivity(db: PrismaClient, userId: string, id: string, input: ActivityInput) {
+export async function updateActivity(db: PrismaClient, userId: string, id: string, input: ActivityInput, notify?: NotifySettings) {
   await own(db, userId, id);
   await db.plannerActivity.update({ where: { id }, data: data(input) });
-  await syncReminder(db, userId, id, input);
+  await syncReminder(db, userId, id, input, notify);
 }
 
 /** Done / skipped / planned; a linked To-Do task is ticked or unticked with it. */
@@ -78,25 +89,25 @@ export async function deleteActivity(db: PrismaClient, userId: string, id: strin
 }
 
 /** Moves an activity to a new start time on the timeline, keeping its length. */
-export async function moveActivity(db: PrismaClient, userId: string, id: string, date: string, startTime: string | null) {
+export async function moveActivity(db: PrismaClient, userId: string, id: string, date: string, startTime: string | null, notify?: NotifySettings) {
   const a = await own(db, userId, id);
   const length = a.startTime && a.endTime ? minutesOf(a.endTime) - minutesOf(a.startTime) : 60;
   const endTime = startTime ? timeOfMinutes(Math.min(minutesOf(startTime) + length, 23 * 60 + 59)) : null;
   if (startTime && endTime && minutesOf(endTime) <= minutesOf(startTime)) throw new ExpenseError("That is too late in the day for this activity.");
   await db.plannerActivity.update({ where: { id }, data: { date: dbDate(date), startTime, endTime } });
   const rem = await db.userReminder.findFirst({ where: { userId, deletedAt: null, sourceType: "planner", sourceId: id } });
-  if (rem && a.startTime) {
-    const before = istInstant(isoDate(a.date), a.startTime).getTime() - rem.dueAt.getTime();
-    await syncReminder(db, userId, id, { title: a.title, date, startTime, description: a.description, remindBefore: startTime ? Math.round(before / 60_000) : null });
-  }
+  const before = rem && a.startTime ? Math.round((istInstant(isoDate(a.date), a.startTime).getTime() - rem.dueAt.getTime()) / 60_000) : null;
+  if (rem || notify) await syncReminder(db, userId, id, { title: a.title, date, startTime, description: a.description, priority: a.priority as Priority, remindBefore: startTime ? before : null }, notify);
 }
 
 /** Puts a To-Do task on the planner (at its time for 30 minutes, or unscheduled), linked so their completion stays in step. */
-export async function planTask(db: PrismaClient, userId: string, taskId: string) {
+export async function planTask(db: PrismaClient, userId: string, taskId: string, notify?: NotifySettings) {
   const t = await db.todoTask.findFirst({ where: { id: taskId, userId, deletedAt: null }, include: { planned: { select: { id: true } } } });
   if (!t) throw new ExpenseError("That task no longer exists.");
   if (t.planned) throw new ExpenseError("That task is already on the planner.");
   const start = t.dueTime;
   const end = start ? timeOfMinutes(Math.min(minutesOf(start) + 30, 23 * 60 + 59)) : null;
-  return db.plannerActivity.create({ data: { userId, title: t.title, categoryId: null, date: t.date, startTime: start && end && end > start ? start : null, endTime: start && end && end > start ? end : null, priority: t.priority, description: t.description, status: t.done ? "DONE" : "PLANNED", todoTaskId: t.id }, select: { id: true } });
+  const made = await db.plannerActivity.create({ data: { userId, title: t.title, categoryId: null, date: t.date, startTime: start && end && end > start ? start : null, endTime: start && end && end > start ? end : null, priority: t.priority, description: t.description, status: t.done ? "DONE" : "PLANNED", todoTaskId: t.id }, select: { id: true } });
+  if (!t.done) await syncReminder(db, userId, made.id, { title: t.title, date: isoDate(t.date), startTime: start && end && end > start ? start : null, description: t.description, priority: t.priority as Priority, remindBefore: null }, notify);
+  return made;
 }

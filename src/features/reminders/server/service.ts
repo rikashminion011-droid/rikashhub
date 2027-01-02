@@ -1,7 +1,10 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
+import { listItems, saveItem } from "@/features/hub/server/service";
+import { plusDays } from "@/features/life/dates";
+import { moveUnfinished } from "@/features/todo/server/service";
 import { istDateOf, istInstant } from "@/features/quick-pay/datetime";
-import { OTHER_SOURCES, isDueNow, missedMovesTo, nextDue, type ReminderInput, type ReminderRow, type Repeat } from "../model";
+import { MADE_SOURCES, OTHER_SOURCES, isDueNow, missedMovesTo, nextDue, type ReminderInput, type ReminderRow, type Repeat } from "../model";
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -34,7 +37,7 @@ export async function rollMissedRepeats(db: PrismaClient, userId: string, now = 
 
 export async function listReminders(db: PrismaClient, userId: string): Promise<ReminderRow[]> {
   // My Schedule's reminders are set from the schedule entry, and Less Scrolling's from its settings, so they are not listed (or changed) here.
-  const rows = await db.userReminder.findMany({ where: { userId, deletedAt: null, OR: [{ sourceType: null }, { sourceType: { notIn: [...OTHER_SOURCES] } }] }, orderBy: [{ dueAt: "asc" }], take: 2000 });
+  const rows = await db.userReminder.findMany({ where: { userId, deletedAt: null, OR: [{ sourceType: null }, { sourceType: { notIn: [...OTHER_SOURCES, ...MADE_SOURCES] } }] }, orderBy: [{ dueAt: "asc" }], take: 2000 });
   return rows.map(toReminder);
 }
 
@@ -68,7 +71,7 @@ export async function updateReminder(db: PrismaClient, userId: string, id: strin
   const r = await own(db, userId, id);
   const next = data(input);
   const moved = next.dueAt.getTime() !== r.dueAt.getTime();
-  await db.userReminder.update({ where: { id }, data: { ...next, ...(moved ? { snoozedUntil: null, notifiedAt: null, dismissedAt: null } : {}) } });
+  await db.userReminder.update({ where: { id }, data: { ...next, ...(input.sourceType?.startsWith("debt") && r.sourceType?.startsWith("debt") ? { sourceType: input.sourceType } : {}), ...(moved ? { snoozedUntil: null, notifiedAt: null, dismissedAt: null } : {}) } });
 }
 
 export async function deleteReminder(db: PrismaClient, userId: string, id: string) {
@@ -77,14 +80,23 @@ export async function deleteReminder(db: PrismaClient, userId: string, id: strin
 }
 
 /** Done: a repeating reminder moves to its next time; any other is completed. Undo puts a completed one back. */
-export async function completeReminder(db: PrismaClient, userId: string, id: string, done: boolean, now = new Date()) {
+export async function completeReminder(db: PrismaClient, userId: string, id: string, done: boolean, now = new Date(), follow = true) {
   const r = await own(db, userId, id);
   if (!done) return db.userReminder.update({ where: { id }, data: { status: "ACTIVE", completedAt: null } });
   // My Schedule moves its own reminder to the next day (rollReminders); Done only ends this pop-up.
   if (r.sourceType === "schedule") return db.userReminder.update({ where: { id }, data: r.dueAt > now ? { snoozedUntil: null } : { notifiedAt: now, snoozedUntil: null } });
+  if (follow && r.sourceType === "todo-evening") await moveUnfinished(db, userId, plusDays(istDateOf(now), 1), istDateOf(now));
+  if (follow && r.sourceType === "emi") await payEmi(db, userId, r.sourceId, r.title);
   const next = nextDue(r.dueAt, r.repeat as Repeat, now);
   if (next) return db.userReminder.update({ where: { id }, data: { dueAt: next, snoozedUntil: null, notifiedAt: null, dismissedAt: null } });
   return db.userReminder.update({ where: { id }, data: { status: "COMPLETED", completedAt: now, snoozedUntil: null } });
+}
+
+/** "Paid" on an EMI's reminder ticks the month it speaks of. */
+async function payEmi(db: PrismaClient, userId: string, emiId: string | null, title: string) {
+  const number = Number(/EMI (\d+) of \d+$/.exec(title)?.[1]);
+  const emi = (await listItems(db, userId, "emi")).find((e) => e.id === emiId);
+  if (emi && number && !emi.data.paid.includes(number)) await saveItem(db, userId, { kind: "emi", id: emi.id, data: { ...emi.data, paid: [...emi.data.paid, number].sort((a, b) => a - b) } });
 }
 
 export async function snoozeReminder(db: PrismaClient, userId: string, id: string, minutes: number, now = new Date()) {

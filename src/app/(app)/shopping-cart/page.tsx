@@ -7,6 +7,8 @@ import { getSettings } from "@/features/quick-pay/server/prefs";
 import { addCartItemAction, deleteCartItemAction, saveCartViewAction, updateCartItemAction } from "@/features/shopping-cart/actions";
 import { CartView } from "@/features/shopping-cart/components/cart-view";
 import { listCartCategories, listCartItems, type CartCategory, type CartItem } from "@/features/shopping-cart/server/service";
+import type { HubRow } from "@/features/hub/model";
+import { listItems } from "@/features/hub/server/service";
 import { requireUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
 
@@ -24,6 +26,7 @@ export default async function ShoppingCartPage({ searchParams }: PageProps<"/sho
 
   let items: CartItem[];
   let categories: CartCategory[];
+  let extras: HubRow[];
   try {
     const db = getPrisma();
     await ensureUserSetup(db, user);
@@ -36,7 +39,7 @@ export default async function ShoppingCartPage({ searchParams }: PageProps<"/sho
     categories = await listCartCategories(db, user.id);
     // A category deleted since it was chosen must not leave the page empty.
     if (!categories.some((c) => c.id === categoryId)) categoryId = null;
-    items = await listCartItems(db, user.id, { month, categoryId });
+    [items, extras] = await Promise.all([listCartItems(db, user.id, { month, categoryId }), listItems(db, user.id, "cart", "cartSub")]);
   } catch (error) {
     console.error("[shopping-cart] could not load", error);
     return (
@@ -50,7 +53,7 @@ export default async function ShoppingCartPage({ searchParams }: PageProps<"/sho
   return (
     <>
       <PageHeader title="Shopping Cart" />
-      <CartView items={items} categories={categories} month={month} categoryId={categoryId} currentMonth={currentMonth} actions={{ saveView: saveCartViewAction, add: addCartItemAction, update: updateCartItemAction, remove: deleteCartItemAction }} />
+      <CartView items={items} extras={extras} categories={categories} month={month} categoryId={categoryId} currentMonth={currentMonth} actions={{ saveView: saveCartViewAction, add: addCartItemAction, update: updateCartItemAction, remove: deleteCartItemAction }} />
     </>
   );
 }

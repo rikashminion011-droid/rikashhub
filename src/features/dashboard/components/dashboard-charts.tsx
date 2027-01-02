@@ -222,7 +222,7 @@ function Bars({ series }: { series: ChartSeries }) {
  * "Spending": one bar chart, with a switch for what it shows: the period's spending by category, reason, bank, date or weekday;
  * debt per person; savings per category; or monthly food (day-wise, or how many days each item was eaten).
  */
-export function SpendingChart({ series, initial, totalLabel }: { series: Record<Exclude<ChartView, "food">, ChartSeries> & { food: ChartSeries; foodItems: ChartSeries }; initial: ChartView; totalLabel: Record<ChartView, string> }) {
+export function SpendingChart({ series, initial, totalLabel, shape = "bars" }: { series: Record<Exclude<ChartView, "food">, ChartSeries> & { food: ChartSeries; foodItems: ChartSeries }; initial: ChartView; totalLabel: Record<ChartView, string>; /** How it is drawn (Settings > Dashboard). */ shape?: "bars" | "rows" | "line" }) {
   const [view, setView] = useState<ChartView>(initial);
   const [food, setFood] = useState<"days" | "items">("days");
   const shown = view === "food" ? (food === "days" ? series.food : series.foodItems) : series[view];
@@ -252,15 +252,77 @@ export function SpendingChart({ series, initial, totalLabel }: { series: Record<
         ) : null}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">{totalLabel[view]}</span>
       </div>
-      {upright ? null : (
-        <div className="sm:hidden">
-          <Rows series={shown} />
-        </div>
+      {shape === "line" && shown.bars.length > 1 && !shown.partNames ? (
+        <LineChart
+          labels={shown.bars.map((b) => b.label)}
+          lines={[{ name: CHART_VIEW_LABEL[view], color: "var(--primary)", values: shown.bars.map((b) => b.valuePaise) }]}
+          money={(v) => amountOf(shown, v, formatINR)}
+        />
+      ) : shape === "rows" && shown.bars.length > 0 ? (
+        <Rows series={shown} />
+      ) : (
+        <>
+          {upright ? null : (
+            <div className="sm:hidden">
+              <Rows series={shown} />
+            </div>
+          )}
+          <div className={upright ? undefined : "max-sm:hidden"}>
+            <Bars series={shown} />
+          </div>
+        </>
       )}
-      <div className={upright ? undefined : "max-sm:hidden"}>
-        <Bars series={shown} />
-      </div>
     </section>
+  );
+}
+
+/** Lines over the same steps, on one scale from 0. Point at a step, or tap it, to read its amounts above. */
+export function LineChart({ labels, lines, money = formatINR }: { labels: string[]; lines: { name: string; color: string; values: number[] }[]; money?: (v: number) => string }) {
+  const [at, setAt] = useState<number | null>(null);
+  const values = lines.flatMap((l) => l.values);
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
+  const x = (i: number) => (labels.length > 1 ? (i / (labels.length - 1)) * 100 : 50);
+  const y = (v: number) => 96 - ((v - min) / (max - min)) * 90;
+  const every = Math.ceil(labels.length / 6);
+  return (
+    <div>
+      <p className="mb-2 flex min-h-5 flex-wrap gap-x-4 gap-y-1 text-xs" aria-live="polite">
+        {at !== null ? <span className="font-medium">{labels[at]}</span> : null}
+        {lines.map((l) => (
+          <span key={l.name} className="inline-flex items-center gap-1.5 text-muted-foreground">
+            <span className="h-0.5 w-3 rounded" style={{ backgroundColor: l.color }} /> {l.name}
+            {at !== null ? <span className="font-medium text-foreground tabular-nums">{money(l.values[at]!)}</span> : null}
+          </span>
+        ))}
+      </p>
+      <div
+        className="relative h-44 touch-pan-y border-b sm:h-52"
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          setAt(Math.min(labels.length - 1, Math.max(0, Math.round(((e.clientX - box.left) / box.width) * (labels.length - 1)))));
+        }}
+        onPointerDown={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          setAt(Math.min(labels.length - 1, Math.max(0, Math.round(((e.clientX - box.left) / box.width) * (labels.length - 1)))));
+        }}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setAt(null)}
+      >
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="size-full overflow-visible" role="img" aria-label={lines.map((l) => `${l.name}: ${labels.map((n, i) => `${n} ${money(l.values[i]!)}`).join(", ")}`).join(". ")}>
+          {[25, 50, 75].map((g) => (
+            <line key={g} x1="0" x2="100" y1={g} y2={g} className="stroke-border/60" vectorEffect="non-scaling-stroke" />
+          ))}
+          {at !== null ? <line x1={x(at)} x2={x(at)} y1="0" y2="100" className="stroke-muted-foreground/50" vectorEffect="non-scaling-stroke" /> : null}
+          {lines.map((l) => (
+            <polyline key={l.name} points={l.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={l.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          ))}
+        </svg>
+        {at !== null ? lines.map((l) => <span key={l.name} aria-hidden className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card" style={{ left: `${x(at)}%`, top: `${y(l.values[at]!)}%`, backgroundColor: l.color }} />) : null}
+      </div>
+      <ul className="flex justify-between pt-1 text-[11px] text-muted-foreground">
+        {labels.map((l, i) => (i % every === 0 ? <li key={l + i} className="max-w-20 truncate">{l}</li> : null))}
+      </ul>
+    </div>
   );
 }
 

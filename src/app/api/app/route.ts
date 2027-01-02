@@ -5,16 +5,17 @@ import { ExpenseError } from "@/features/expenses/server/service";
 import { deleteFoodEntryAction, saveFoodEntryAction } from "@/features/food/actions";
 import { MEALS, type Meal } from "@/features/food/pricing";
 import { LEGACY_ID } from "@/features/native-app/challenges";
-import { finishChallengeDay, foodWidget, paymentWidget, phoneChallengeAlerts, phoneReminderAlerts, sleepWidget } from "@/features/native-app/server/service";
+import { balanceWidget, finishChallengeDay, foodWidget, paymentWidget, phoneChallengeAlerts, phoneReminderAlerts, phoneRings, savingsWidget, sleepWidget } from "@/features/native-app/server/service";
 import { dueRows, widgetEntry } from "@/features/native-app/widgets";
 import { monthlyDueFigures } from "@/features/monthly-due/server/figures";
-import { getUpdateBalances } from "@/features/monthly-due/server/service";
 import { deleteEntryAction, saveEntryAction } from "@/features/quick-pay/actions";
 import { getSettings } from "@/features/quick-pay/server/prefs";
 import { getQuickPayOptions } from "@/features/quick-pay/server/settings";
 import { answerReminder } from "@/features/reminders/server/service";
 import { undoSleepAction } from "@/features/sleep/server/tracking";
 import { sleepEventAction } from "@/features/sleep/tracking-actions";
+import { stopRing } from "@/features/sleep/server/alarms";
+import { withFour } from "@/features/sleep/tracking";
 import { canOpen } from "@/features/users/plans";
 import { accessOf, getCurrentUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
@@ -37,12 +38,14 @@ const requestSchema = z.discriminatedUnion("do", [
   z.object({ do: z.literal("save-food"), requestId: id, meal: z.enum(MEALS as unknown as [Meal, ...Meal[]]), notes: z.string().max(2000), amount: z.string().max(20).optional() }),
   z.object({ do: z.literal("undo-food"), id }),
   z.object({ do: z.literal("balances") }),
+  z.object({ do: z.literal("savings") }),
   z.object({ do: z.literal("monthly-due") }),
   z.object({ do: z.literal("sleep") }),
   // `at` is only sent when trying again after no answer came: the moment the button was pressed.
   z.object({ do: z.literal("save-sleep"), requestId: id, actionId: z.string().min(1).max(40), at: z.iso.datetime().optional() }),
   z.object({ do: z.literal("undo-sleep"), id }),
   z.object({ do: z.literal("challenge-done"), challengeId: z.union([id, z.literal(LEGACY_ID)]), date: z.iso.date() }),
+  z.object({ do: z.literal("ring-stop"), itemId: id }),
   z.object({ do: z.literal("reminder-done"), reminderId: id }),
   z.object({ do: z.literal("reminder-decline"), reminderId: id }),
   z.object({ do: z.literal("reminder-snooze"), reminderId: id, minutes: z.number().int().min(1).max(10_080) }),
@@ -58,11 +61,13 @@ const PAGE: Record<AppRequest["do"], string> = {
   "save-food": "/food",
   "undo-food": "/food",
   balances: "/quick-pay",
+  savings: "/savings",
   "monthly-due": "/monthly-due",
   sleep: "/sleep",
   "save-sleep": "/sleep",
   "undo-sleep": "/sleep",
   "challenge-done": "/habits",
+  "ring-stop": "/sleep",
   "reminder-done": "/reminders",
   "reminder-decline": "/reminders",
   "reminder-snooze": "/reminders",
@@ -92,7 +97,9 @@ async function answer(userId: string, ask: AppRequest): Promise<{ ok: boolean }>
     case "undo-food":
       return deleteFoodEntryAction({ id: ask.id });
     case "balances":
-      return { ok: true, ...(await getUpdateBalances(db, userId)) };
+      return { ok: true, ...(await balanceWidget(db, userId)) };
+    case "savings":
+      return { ok: true, ...(await savingsWidget(db, userId)) };
     case "monthly-due": {
       const [figures, settings] = await Promise.all([monthlyDueFigures(db, userId), getSettings(db, userId)]);
       return { ok: true, ...{ rows: dueRows(figures, settings.dueWidget) } };
@@ -104,7 +111,7 @@ async function answer(userId: string, ask: AppRequest): Promise<{ ok: boolean }>
       return saved.ok ? { ok: true, ...{ id: saved.eventId } } : saved;
     }
     case "undo-sleep": {
-      await undoSleepAction(db, userId, (await getSettings(db, userId)).sleepTrack, ask.id);
+      await undoSleepAction(db, userId, withFour((await getSettings(db, userId)).sleepTrack), ask.id);
       for (const path of ["/sleep", "/calendar", "/quick-pay"]) revalidatePath(path);
       return { ok: true };
     }
@@ -113,11 +120,16 @@ async function answer(userId: string, ask: AppRequest): Promise<{ ok: boolean }>
       for (const path of ["/habits", "/calendar", "/dashboard"]) revalidatePath(path);
       return { ok: true, ...{ challenges: await phoneChallengeAlerts(db, userId, await getSettings(db, userId)) } };
     }
+    case "ring-stop": {
+      await stopRing(db, userId, ask.itemId);
+      for (const path of ["/sleep", "/alarms", "/quick-pay"]) revalidatePath(path);
+      return { ok: true, ...{ rings: await phoneRings(db, userId) } };
+    }
     case "reminder-done":
     case "reminder-decline":
     case "reminder-snooze": {
       await answerReminder(db, userId, ask.reminderId, ask.do === "reminder-snooze" ? { answer: "SNOOZE", minutes: ask.minutes } : { answer: ask.do === "reminder-done" ? "DONE" : "DECLINE" });
-      for (const path of ["/reminders", "/calendar", "/planner"]) revalidatePath(path);
+      for (const path of ["/reminders", "/calendar", "/planner", "/todo", "/credit-cards"]) revalidatePath(path);
       return { ok: true, ...{ reminders: await phoneReminderAlerts(db, userId, await getSettings(db, userId)) } };
     }
   }

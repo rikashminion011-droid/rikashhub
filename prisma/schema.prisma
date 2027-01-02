@@ -269,6 +269,8 @@ model User {
   reminders              Reminder[]
   monthlySummaries       MonthlySummary[]
   auditLogs              AuditLog[]
+  hubItems               HubItem[]
+  hubFiles               HubFile[]
 
   @@map("users")
 }
@@ -2073,4 +2075,45 @@ model BreakScore {
 
   @@unique([userId, game])
   @@map("break_scores")
+}
+
+// ───────────────────────── Alarms, EMIs, documents, milestone folders and more ─────────────────────────
+
+/// One thing of a newer page: an alarm, an EMI, a milestone folder or goal, a document, what a cart item has besides its name…
+/// `kind` says which, and `data` is checked by the app (src/features/hub/model.ts) whenever it is written or read.
+model HubItem {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  kind      String
+  /// The item it sits in (a goal in a folder, a document under its category).
+  parentId  String?   @db.Uuid
+  /// The record of another table it adds to (a shopping cart item, a challenge, a diary).
+  refId     String?   @db.Uuid
+  data      Json
+  position  Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind, deletedAt])
+  @@index([userId, refId])
+  @@map("hub_items")
+}
+
+/// An uploaded picture, document or sound, kept in the database and given only to its owner.
+model HubFile {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  name      String
+  mime      String
+  size      Int
+  content   Bytes
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("hub_files")
 }

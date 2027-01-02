@@ -1,17 +1,18 @@
 "use client";
 
-import { SearchSelect } from "@/components/shared/search-select";
 import { useState } from "react";
 import { DatePicker } from "@/components/shared/date-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Field, selectClass, textareaClass } from "@/features/life/components/fields";
+import { Field, textareaClass } from "@/features/life/components/fields";
 import { LabelPicker } from "@/features/life/components/label-picker";
 import { SettingCheck } from "@/features/life/components/label-list-editor";
 import { defaultLabelId } from "@/features/life/labels";
 import { istDateOf, istTimeOf } from "@/features/quick-pay/datetime";
-import { REPEATS, REPEAT_LABEL, type ReminderInput, type ReminderRow, type RemindersSettings } from "../model";
+
+import { RepeatDays, RepeatSelect } from "./repeat-field";
+import type { ReminderInput, ReminderRow, RemindersSettings, Repeat } from "../model";
 
 /** Add or edit a reminder. `preset` fills a new one (from the planner or a habit). */
 export function ReminderDialog({ open, onOpenChange, reminder, preset, settings, today, onSave }: { open: boolean; onOpenChange: (o: boolean) => void; reminder: ReminderRow | null; preset?: Partial<ReminderInput>; settings: RemindersSettings; today: string; onSave: (raw: { reminderId: string | null; reminder: ReminderInput }) => Promise<string | null> }) {
@@ -22,7 +23,7 @@ export function ReminderDialog({ open, onOpenChange, reminder, preset, settings,
   const [date, setDate] = useState(at ? istDateOf(at) : (preset?.date ?? today));
   const [time, setTime] = useState(at ? istTimeOf(at) : (preset?.time ?? "09:00"));
   const [remindMe, setRemindMe] = useState(reminder?.remindMe ?? preset?.remindMe ?? settings.remindByDefault);
-  const [repeat, setRepeat] = useState(reminder?.repeat ?? preset?.repeat ?? "NONE");
+  const [repeat, setRepeat] = useState<Repeat>(reminder?.repeat ?? preset?.repeat ?? "NONE");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -57,15 +58,10 @@ export function ReminderDialog({ open, onOpenChange, reminder, preset, settings,
               <LabelPicker label="Category" list={settings.categories} value={categoryId} onChange={setCategoryId} />
             </Field>
             <Field label="Repeat">
-              <SearchSelect value={repeat} onChange={(e) => setRepeat(e.target.value as typeof repeat)} className={selectClass}>
-                {REPEATS.map((r) => (
-                  <option key={r} value={r}>
-                    {REPEAT_LABEL[r]}
-                  </option>
-                ))}
-              </SearchSelect>
+              <RepeatSelect value={repeat} onChange={setRepeat} date={date} />
             </Field>
           </div>
+          <RepeatDays value={repeat} onChange={setRepeat} />
           <Field label="Description">
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} className={textareaClass} />
           </Field>

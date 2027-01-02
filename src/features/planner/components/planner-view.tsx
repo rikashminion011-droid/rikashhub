@@ -35,7 +35,7 @@ export interface PlannerActions {
 }
 
 const REMIND_CHOICES = [null, 0, 5, 10, 15, 30, 60, 120] as const;
-const remindLabel = (m: number | null) => (m === null ? "No reminder" : m === 0 ? "At the start" : m < 60 ? `${m} min before` : `${m / 60} hr before`);
+const remindLabel = (m: number | null) => (m === null ? "Automatic" : m === 0 ? "At the start" : m < 60 ? `${m} min before` : `${m / 60} hr before`);
 
 export function PlannerView({ today, nowTime, settings, initialDate, initial, actions }: { today: string; nowTime: string; settings: PlannerSettings; initialDate: string; initial: PlannerDay; actions: PlannerActions }) {
   const [date, setDate] = useState(initialDate);
@@ -328,6 +328,7 @@ function ActivityDialog({ activity, startTime, date: defaultDate, settings, onCl
               </Field>
             </div>
           ) : null}
+          <p className="text-xs text-muted-foreground">High priority always notifies and pops up. Automatic follows Settings › Notifications for Medium and Low.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Priority">
               <ChoiceControl label="Priority" value={priority} onChange={setPriority} choices={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))} />

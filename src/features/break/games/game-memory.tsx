@@ -4,6 +4,7 @@ import { Apple, Bike, Cat, Coffee, Leaf, Moon, Music, Sun, type LucideIcon } fro
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { shuffle } from "./logic";
+import { playSound } from "../sound";
 import { GameOver, type GameProps } from "./shared";
 
 const PICTURES: { name: string; icon: LucideIcon; color: string }[] = [
@@ -36,7 +37,11 @@ export function GameMemory({ onResult }: GameProps) {
     const first = game.open.length === 1 ? game.open[0]! : null;
     if (first === null) return setGame({ ...game, open: [at] });
     const moves = game.moves + 1;
-    if (game.cards[first] !== picture) return setGame({ ...game, open: [first, at], moves });
+    if (game.cards[first] !== picture) {
+      playSound("bad");
+      return setGame({ ...game, open: [first, at], moves });
+    }
+    playSound(game.found.length + 1 === PICTURES.length ? "win" : "good");
     const found = [...game.found, picture];
     setGame({ ...game, open: [], found, moves });
     if (found.length === PICTURES.length) onResult(moves);
@@ -47,7 +52,7 @@ export function GameMemory({ onResult }: GameProps) {
       <p className="text-center text-sm text-muted-foreground">
         Moves <span className="text-lg font-semibold text-foreground tabular-nums">{game.moves}</span>
       </p>
-      <div className="mx-auto grid w-full max-w-[min(20rem,75dvh)] grid-cols-4 gap-2">
+      <div className="mx-auto grid w-full max-w-[min(var(--board,20rem),75dvh)] grid-cols-4 gap-2">
         {game.cards.map((picture, i) => {
           const { icon: Icon, name, color } = PICTURES[picture]!;
           const found = game.found.includes(picture);

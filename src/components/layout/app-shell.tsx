@@ -73,6 +73,19 @@ export function AppShell({
         </aside>
       </div>
 
+      {/* Closed: a small tab at the bottom of the left edge opens it again, like the button in the header */}
+      {open ? null : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Show navigation"
+          title="Show navigation"
+          className="fixed bottom-1.5 left-0 z-30 hidden h-8 w-7 items-center justify-center rounded-r-lg border border-l-0 bg-sidebar text-muted-foreground shadow-sm transition-colors outline-none hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50 md:flex"
+        >
+          <PanelLeftOpen className="size-4" aria-hidden />
+        </button>
+      )}
+
       {/* Phones: a drawer over the page */}
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
         <SheetContent side="left" showCloseButton={false} className="w-72 bg-sidebar p-0 text-sidebar-foreground">
@@ -99,7 +112,7 @@ export function AppShell({
           <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}>
             <Menu />
           </Button>
-          {/* Hidden from here while the navigator is open: its own button beside the pencil closes it */}
+          {/* Hidden from here while the navigator is open: its own buttons close it */}
           {open ? null : (
             <Button variant="ghost" size="icon" className="hidden md:inline-flex" aria-label="Show navigation" title="Show navigation" onClick={() => setOpen(true)}>
               <PanelLeftOpen />

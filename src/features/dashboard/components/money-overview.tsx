@@ -2,6 +2,8 @@ import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import Link from "next/link";
 import { formatINR } from "@/lib/finance";
 import { cn } from "@/lib/utils";
+import { IN_COLOR, OUT_COLOR } from "../model";
+import { LineChart } from "./dashboard-charts";
 import type { MoneyOverview as Overview, Share } from "../overview";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -93,27 +95,37 @@ function ShareBars({ items, empty }: { items: Share[]; empty: string }) {
 }
 
 /** Money in and out for each of the last six months: pairs of columns on one scale, with a legend. */
-export function MonthColumns({ months }: { months: Overview["months"] }) {
+export function MonthColumns({ months, colors, line }: { months: Overview["months"]; /** Your own colours (Settings > Dashboard). */ colors?: { in: string; out: string }; line?: boolean }) {
+  if (line)
+    return (
+      <LineChart
+        labels={months.map((m) => monthLabel(m.month))}
+        lines={[
+          { name: "Money in", color: colors?.in ?? IN_COLOR, values: months.map((m) => m.inPaise) },
+          { name: "Money out", color: colors?.out ?? OUT_COLOR, values: months.map((m) => m.outPaise) },
+        ]}
+      />
+    );
   const max = Math.max(...months.flatMap((m) => [m.inPaise, m.outPaise]), 1);
   return (
     <div className="space-y-2">
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
         <li className="flex items-center gap-1.5">
-          <span className={cn("size-2.5 rounded-sm", IN_BAR)} aria-hidden /> Money in
+          <span className={cn("size-2.5 rounded-sm", IN_BAR)} style={{ backgroundColor: colors?.in }} aria-hidden /> Money in
         </li>
         <li className="flex items-center gap-1.5">
-          <span className={cn("size-2.5 rounded-sm", OUT_BAR)} aria-hidden /> Money out
+          <span className={cn("size-2.5 rounded-sm", OUT_BAR)} style={{ backgroundColor: colors?.out }} aria-hidden /> Money out
         </li>
       </ul>
       <ul className="grid h-44 grid-cols-6 items-end gap-2 border-b border-border/70" aria-label="Money in and out by month">
         {months.map((m) => (
           <li key={m.month} className="flex h-full min-w-0 items-end justify-center gap-0.5" title={`${monthLabel(m.month)}: in ${formatINR(m.inPaise)}, out ${formatINR(m.outPaise)}, left ${signed(m.inPaise - m.outPaise)}`}>
             {[
-              { v: m.inPaise, c: IN_BAR },
-              { v: m.outPaise, c: OUT_BAR },
+              { v: m.inPaise, c: IN_BAR, own: colors?.in },
+              { v: m.outPaise, c: OUT_BAR, own: colors?.out },
             ].map((b, i) => (
               <div key={i} className="flex h-full w-1/2 max-w-6 flex-col items-center justify-end">
-                <div className={cn("w-full rounded-t", b.c)} style={{ height: b.v ? `${Math.max(2, (b.v / max) * 100)}%` : "0" }} />
+                <div className={cn("w-full rounded-t", b.c)} style={{ backgroundColor: b.own, height: b.v ? `${Math.max(2, (b.v / max) * 100)}%` : "0" }} />
               </div>
             ))}
           </li>

@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { ChoiceControl } from "@/components/shared/choice-control";
 import { DateRangePicker } from "@/components/shared/date-picker";
 import { ColumnFilter } from "@/features/quick-pay/components/column-filter";
+import type { ReminderRow } from "@/features/reminders/model";
+import { DebtReminder } from "./debt-reminder";
 import { DeleteManualDebt } from "./delete-manual-debt";
 import { GroupedItems, ListViewSwitch, useListView } from "./list-view";
 import { Button } from "@/components/ui/button";
@@ -45,7 +47,9 @@ const PAYMENT_FILTERS = [
  * One row for every person: what they owe from splits, what they have paid, and what remains. The payment filter narrows the
  * list; under All it starts with the first few people, and "Show all" lists everyone.
  */
-export function DebtTable({ summary: full, actions, settings, range, query }: { summary: DebtSummary; actions: DebtActions; settings: DebtSettings; range: { from: string | null; to: string | null; hdfc?: { from: string; to: string } | null }; query: string }) {
+export function DebtTable({ summary: full, actions, settings, range, query, reminders: saved }: { reminders: ReminderRow[]; summary: DebtSummary; actions: DebtActions; settings: DebtSettings; range: { from: string | null; to: string | null; hdfc?: { from: string; to: string } | null }; query: string }) {
+  const [reminders, setReminders] = useState(saved);
+  const bell = (row: DebtRow) => <DebtReminder partyId={row.partyId} name={row.name} remainingPaise={row.remainingPaise} reminders={reminders} onChange={setReminders} />;
   const [openId, setOpenId] = useState<string | null>(null);
   // Settings decides who is listed and which columns show.
   const everyone = visibleDebtRows(full, settings);
@@ -86,41 +90,44 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
 
       {/* Wide screens: a table */}
       <div className={cn("hidden overflow-x-auto rounded-xl border bg-card", rows.length > 0 && "md:block")}>
-        <table className="w-full min-w-[44rem] text-sm">
+        <table className="w-full min-w-[40rem] text-sm">
           <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-4 py-2.5 text-left font-medium">User Name</th>
-              {col.splitAmount ? <th scope="col" className="px-4 py-2.5 text-right font-medium">Split &amp; Debt</th> : null}
-              <th scope="col" className="px-4 py-2.5 text-right font-medium">Shopping</th>
-              <th scope="col" className="px-4 py-2.5 text-right font-medium">Credit Portal</th>
-              <th scope="col" className="px-4 py-2.5 text-right font-medium">Total Debt</th>
-              {col.splitPercent ? <th scope="col" className="px-4 py-2.5 text-right font-medium">Split Percentage</th> : null}
-              {col.paid ? <th scope="col" className="px-4 py-2.5 text-right font-medium">Amount Paid</th> : null}
-              {col.remaining ? <th scope="col" className="px-4 py-2.5 text-right font-medium">Remaining Amount</th> : null}
-              {col.details ? <th scope="col" className="px-4 py-2.5 text-right font-medium">Transaction Details</th> : null}
+              <th scope="col" className="px-3 py-2 text-left font-medium">User Name</th>
+              {col.splitAmount ? <th scope="col" className="px-3 py-2 text-right font-medium">Split &amp; Debt</th> : null}
+              <th scope="col" className="px-3 py-2 text-right font-medium">Shopping</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">Credit Portal</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">Total Debt</th>
+              {col.splitPercent ? <th scope="col" className="px-3 py-2 text-right font-medium">Split Percentage</th> : null}
+              {col.paid ? <th scope="col" className="px-3 py-2 text-right font-medium">Amount Paid</th> : null}
+              {col.remaining ? <th scope="col" className="px-3 py-2 text-right font-medium">Remaining Amount</th> : null}
+              {col.details ? <th scope="col" className="px-3 py-2 text-right font-medium">Transaction Details</th> : null}
             </tr>
           </thead>
           <tbody className="divide-y">
             {rows.map((row) => (
               <tr key={row.partyId} className="hover:bg-muted/30">
-                <td className="px-4 py-3 font-medium">
-                  <Link href={`/debt/${row.partyId}${query}`} className="underline-offset-4 hover:underline">
-                    {row.name}
-                  </Link>
+                <td className="px-3 py-1 font-medium">
+                  <span className="flex items-center gap-1">
+                    <Link href={`/debt/${row.partyId}${query}`} className="underline-offset-4 hover:underline">
+                      {row.name}
+                    </Link>
+                    {bell(row)}
+                  </span>
                 </td>
-                {col.splitAmount ? <td className="px-4 py-3 text-right tabular-nums">{formatINR(row.totalSplitPaise)}</td> : null}
-                <td className="px-4 py-3 text-right tabular-nums">{formatINR(row.shoppingPaise)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatINR(row.portalPaise)}</td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatINR(row.totalDebtPaise)}</td>
-                {col.splitPercent ? <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{row.splitPercent === null ? "—" : formatPercent(row.splitPercent)}</td> : null}
-                {col.paid ? <td className="px-4 py-3 text-right tabular-nums text-success">{formatINR(row.paidPaise)}</td> : null}
+                {col.splitAmount ? <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(row.totalSplitPaise)}</td> : null}
+                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(row.shoppingPaise)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(row.portalPaise)}</td>
+                <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{formatINR(row.totalDebtPaise)}</td>
+                {col.splitPercent ? <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">{row.splitPercent === null ? "—" : formatPercent(row.splitPercent)}</td> : null}
+                {col.paid ? <td className="px-3 py-1.5 text-right tabular-nums text-success">{formatINR(row.paidPaise)}</td> : null}
                 {col.remaining ? (
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-3 py-1.5 text-right">
                     <Remaining paise={row.remainingPaise} />
                   </td>
                 ) : null}
                 {col.details ? (
-                  <td className="px-4 py-2 text-right">
+                  <td className="px-3 py-1 text-right">
                     <Button type="button" variant="outline" size="sm" onClick={() => setOpenId(row.partyId)}>
                       <ReceiptText /> View{row.splitCount ? ` (${row.splitCount})` : ""}
                     </Button>
@@ -131,15 +138,15 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
           </tbody>
           <tfoot>
             <tr className="border-t bg-muted/30 font-semibold">
-              <td className="px-4 py-3">Total{rows.length < summary.rows.length ? ` (all ${summary.rows.length})` : ""}</td>
-              {col.splitAmount ? <td className="px-4 py-3 text-right tabular-nums">{formatINR(summary.totalSplitPaise)}</td> : null}
-              <td className="px-4 py-3 text-right tabular-nums">{formatINR(summary.totalShoppingPaise)}</td>
-              <td className="px-4 py-3 text-right tabular-nums">{formatINR(summary.totalPortalPaise)}</td>
-              <td className="px-4 py-3 text-right tabular-nums">{formatINR(summary.totalDebtPaise)}</td>
+              <td className="px-3 py-1.5">Total{rows.length < summary.rows.length ? ` (all ${summary.rows.length})` : ""}</td>
+              {col.splitAmount ? <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(summary.totalSplitPaise)}</td> : null}
+              <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(summary.totalShoppingPaise)}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(summary.totalPortalPaise)}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(summary.totalDebtPaise)}</td>
               {col.splitPercent ? <td /> : null}
-              {col.paid ? <td className="px-4 py-3 text-right tabular-nums text-success">{formatINR(summary.totalPaidPaise)}</td> : null}
+              {col.paid ? <td className="px-3 py-1.5 text-right tabular-nums text-success">{formatINR(summary.totalPaidPaise)}</td> : null}
               {col.remaining ? (
-                <td className="px-4 py-3 text-right">
+                <td className="px-3 py-1.5 text-right">
                   <Remaining paise={summary.totalRemainingPaise} />
                 </td>
               ) : null}
@@ -149,59 +156,46 @@ export function DebtTable({ summary: full, actions, settings, range, query }: { 
         </table>
       </div>
 
-      {/* Phones: a card for each person */}
-      <ul className="space-y-3 md:hidden">
-        {rows.map((row) => (
-          <li key={row.partyId} className="space-y-3 rounded-xl border bg-card p-3">
-            <div className="flex items-center justify-between gap-2">
-              <Link href={`/debt/${row.partyId}${query}`} className="text-base font-semibold underline-offset-4 hover:underline">
-                {row.name}
-              </Link>
-              {col.remaining ? <Remaining paise={row.remainingPaise} /> : null}
-            </div>
-            <dl className="grid grid-cols-3 gap-2 text-xs">
-              <div>
-                <dt className="text-muted-foreground">Shopping</dt>
-                <dd className="font-medium tabular-nums">{formatINR(row.shoppingPaise)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Credit Portal</dt>
-                <dd className="font-medium tabular-nums">{formatINR(row.portalPaise)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Total debt</dt>
-                <dd className="font-semibold tabular-nums">{formatINR(row.totalDebtPaise)}</dd>
-              </div>
-            </dl>
-            {col.splitAmount || col.splitPercent || col.paid ? (
-              <dl className="grid grid-cols-3 gap-2 text-xs">
-                {col.splitAmount ? (
-                  <div>
-                    <dt className="text-muted-foreground">Split total</dt>
-                    <dd className="font-medium tabular-nums">{formatINR(row.totalSplitPaise)}</dd>
-                  </div>
+      {/* Phones: a card for each person, as short as its figures allow */}
+      <ul className="space-y-2 md:hidden">
+        {rows.map((row) => {
+          const figures: [string, string, string?][] = [
+            ...(col.splitAmount ? [["Split & Debt", formatINR(row.totalSplitPaise)] as [string, string]] : []),
+            ["Shopping", formatINR(row.shoppingPaise)],
+            ["Credit Portal", formatINR(row.portalPaise)],
+            ["Total debt", formatINR(row.totalDebtPaise)],
+            ...(col.splitPercent && row.splitPercent !== null ? [["Split %", formatPercent(row.splitPercent)] as [string, string]] : []),
+            ...(col.paid ? [["Paid", formatINR(row.paidPaise), "text-success"] as [string, string, string]] : []),
+          ];
+          return (
+            <li key={row.partyId} className="rounded-xl border bg-card px-3 py-2">
+              <div className="flex items-center gap-1">
+                <Link href={`/debt/${row.partyId}${query}`} className="min-w-0 truncate font-semibold underline-offset-4 hover:underline">
+                  {row.name}
+                </Link>
+                {bell(row)}
+                {col.details ? (
+                  <Button nativeButton={false} variant="ghost" size="icon-sm" aria-label={`Transaction details of ${row.name}`} render={<Link href={`/debt/${row.partyId}${query}`} />}>
+                    <ReceiptText />
+                  </Button>
                 ) : null}
-                {col.splitPercent ? (
-                  <div>
-                    <dt className="text-muted-foreground">Split %</dt>
-                    <dd className="font-medium tabular-nums">{row.splitPercent === null ? "—" : formatPercent(row.splitPercent)}</dd>
-                  </div>
+                {col.remaining ? (
+                  <span className="ml-auto shrink-0">
+                    <Remaining paise={row.remainingPaise} />
+                  </span>
                 ) : null}
-                {col.paid ? (
-                  <div>
-                    <dt className="text-muted-foreground">Paid</dt>
-                    <dd className="font-medium tabular-nums text-success">{formatINR(row.paidPaise)}</dd>
+              </div>
+              <dl className="grid grid-cols-3 gap-x-2 gap-y-1 text-xs">
+                {figures.map(([label, value, tone]) => (
+                  <div key={label}>
+                    <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                    <dd className={cn("font-medium tabular-nums", tone)}>{value}</dd>
                   </div>
-                ) : null}
+                ))}
               </dl>
-            ) : null}
-            {col.details ? (
-              <Button nativeButton={false} variant="outline" size="sm" className="w-full" render={<Link href={`/debt/${row.partyId}${query}`} />}>
-                <ReceiptText /> Transaction details{row.splitCount ? ` (${row.splitCount})` : ""}
-              </Button>
-            ) : null}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
 
       {rows.length < total ? (

@@ -56,7 +56,7 @@ export function SidebarContent({
   blocked?: readonly string[];
   onNavigate?: () => void;
   onCustomize: () => void;
-  /** Hides the navigator (a button beside the pencil). Left out where there is nothing to hide. */
+  /** Hides the navigator (a button beside the pencil and one at the bottom right). Left out where there is nothing to hide. */
   onClose?: () => void;
 }) {
   const pathname = usePathname();
@@ -161,7 +161,20 @@ export function SidebarContent({
       <div className="shrink-0 px-3 pb-2">
         <AssistantToggle onDone={onNavigate} />
       </div>
-      <div className="shrink-0 border-t px-5 py-3 text-xs text-muted-foreground">Amounts in ₹ (INR)</div>
+      <div className="flex h-11 shrink-0 items-center border-t pr-3 pl-5 text-xs text-muted-foreground">
+        Amounts in ₹ (INR)
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Hide navigation"
+            title="Hide navigation"
+            className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <PanelLeftClose className="size-4" aria-hidden />
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

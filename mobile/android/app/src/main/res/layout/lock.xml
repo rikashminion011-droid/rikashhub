@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/box"
+    android:clickable="true"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="32dp">
+
+    <ImageView
+        android:layout_width="96dp"
+        android:layout_height="96dp"
+        android:importantForAccessibility="no"
+        android:src="@mipmap/ic_launcher" />
+
+    <TextView
+        android:id="@+id/title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:textColor="@color/box_text"
+        android:textSize="22sp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="24dp"
+        android:gravity="center"
+        android:text="@string/lock_hint"
+        android:textColor="@color/box_soft"
+        android:textSize="16sp" />
+
+    <Button
+        android:id="@+id/unlock"
+        style="@style/ReminderButton"
+        android:layout_width="220dp"
+        android:layout_weight="0"
+        android:background="@drawable/accent_button"
+        android:text="@string/unlock"
+        android:textColor="@color/on_accent" />
+
+    <Button
+        android:id="@+id/back"
+        style="@style/ReminderButton"
+        android:layout_width="220dp"
+        android:layout_weight="0"
+        android:text="@string/back" />
+</LinearLayout>

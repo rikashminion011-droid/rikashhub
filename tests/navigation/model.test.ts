@@ -37,6 +37,7 @@ describe("default layout", () => {
       ["food", "Food"],
       ["health", "Health"],
       ["planner", "Planner"],
+      ["reading", "AI Reading Lounge"],
       ["account", "Account"],
     ]);
     expect(DEFAULT_LAYOUT.hidden).toEqual([]);
@@ -81,7 +82,7 @@ describe("normalizeLayout", () => {
       hidden: ["/nope", "/debt", "/debt"],
     };
     const out = normalizeLayout(messy);
-    expect(out.sections.map((s) => s.id)).toEqual(["a", "b", "savings", "planner"]); // headings added later come back with their pages
+    expect(out.sections.map((s) => s.id)).toEqual(["a", "b", "savings", "planner", "reading"]); // headings added later come back with their pages
     expect(out.sections[0]).toMatchObject({ title: "Mine" });
     expect(out.sections[0]!.itemIds.slice(0, 2)).toEqual(["/debt", "/quick-pay"]);
     expect([...ids(out)].sort()).toEqual(ALL_NAV_ITEMS.map((i) => i.href).sort()); // every page once
@@ -170,7 +171,7 @@ describe("reordering", () => {
   });
   it("moves a heading with its pages", () => {
     const l = moveSection(DEFAULT_LAYOUT, "food", -1);
-    expect(l.sections.map((s) => s.id)).toEqual(["main", "quick-pay", "cards", "shopping", "food", "savings", "health", "planner", "account"]);
+    expect(l.sections.map((s) => s.id)).toEqual(["main", "quick-pay", "cards", "shopping", "food", "savings", "health", "planner", "reading", "account"]);
     expect(moveSection(DEFAULT_LAYOUT, "main", -1)).toBe(DEFAULT_LAYOUT);
     expect(moveSection(DEFAULT_LAYOUT, "account", 1)).toBe(DEFAULT_LAYOUT);
   });
@@ -192,16 +193,16 @@ describe("headings", () => {
   });
   it("deleting a heading keeps its pages (they join the one above; the first joins the new first)", () => {
     const l = deleteSection(DEFAULT_LAYOUT, "food");
-    expect(l.sections.map((s) => s.id)).toEqual(["main", "quick-pay", "cards", "shopping", "savings", "health", "planner", "account"]);
+    expect(l.sections.map((s) => s.id)).toEqual(["main", "quick-pay", "cards", "shopping", "savings", "health", "planner", "reading", "account"]);
     expect(sectionOf(l, "/food")).toBe("savings");
     expect(ids(l)).toHaveLength(ALL_NAV_ITEMS.length);
     const first = deleteSection(DEFAULT_LAYOUT, "main");
-    expect(first.sections.map((s) => s.id)).toEqual(["quick-pay", "cards", "shopping", "savings", "food", "health", "planner", "account"]);
+    expect(first.sections.map((s) => s.id)).toEqual(["quick-pay", "cards", "shopping", "savings", "food", "health", "planner", "reading", "account"]);
     expect(sectionOf(first, "/dashboard")).toBe("quick-pay");
     expect(deleteSection(DEFAULT_LAYOUT, "nope")).toBe(DEFAULT_LAYOUT);
   });
   it("cannot delete the only heading", () => {
-    const one = normalizeLayout({ sections: [{ id: "x", title: "", itemIds: ["/calendar", "/schedule", "/planner", "/todo", "/reminders", "/notes", "/diary", "/habits", "/savings", "/milestones"] }], titles: {}, hidden: [] });
+    const one = normalizeLayout({ sections: [{ id: "x", title: "", itemIds: ["/calendar", "/schedule", "/planner", "/todo", "/reminders", "/notes", "/diary", "/habits", "/savings", "/milestones", "/reading", "/reading/continue"] }], titles: {}, hidden: [] });
     expect(one.sections).toHaveLength(1);
     expect(deleteSection(one, "x")).toBe(one);
   });
@@ -245,8 +246,8 @@ describe("drag and drop", () => {
     expect(moveItemTo(DEFAULT_LAYOUT, main[1]!, { kind: "after", id: main[0]! })).toBe(DEFAULT_LAYOUT); // already there
   });
   it("drops a heading, with its pages, before or after another heading", () => {
-    expect(moveSectionTo(DEFAULT_LAYOUT, "account", { kind: "before", id: "quick-pay" }).sections.map((s) => s.id)).toEqual(["main", "account", "quick-pay", "cards", "shopping", "savings", "food", "health", "planner"]);
-    expect(moveSectionTo(DEFAULT_LAYOUT, "main", { kind: "after", id: "food" }).sections.map((s) => s.id)).toEqual(["quick-pay", "cards", "shopping", "savings", "food", "main", "health", "planner", "account"]);
+    expect(moveSectionTo(DEFAULT_LAYOUT, "account", { kind: "before", id: "quick-pay" }).sections.map((s) => s.id)).toEqual(["main", "account", "quick-pay", "cards", "shopping", "savings", "food", "health", "planner", "reading"]);
+    expect(moveSectionTo(DEFAULT_LAYOUT, "main", { kind: "after", id: "food" }).sections.map((s) => s.id)).toEqual(["quick-pay", "cards", "shopping", "savings", "food", "main", "health", "planner", "reading", "account"]);
     expect(moveSectionTo(DEFAULT_LAYOUT, "food", { kind: "before", id: "food" })).toBe(DEFAULT_LAYOUT);
     expect(moveSectionTo(DEFAULT_LAYOUT, "food", { kind: "after", id: "savings" })).toBe(DEFAULT_LAYOUT); // already there
     expect(moveSectionTo(DEFAULT_LAYOUT, "nope", { kind: "before", id: "food" })).toBe(DEFAULT_LAYOUT);

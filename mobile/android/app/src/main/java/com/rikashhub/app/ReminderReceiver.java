@@ -16,8 +16,14 @@ public class ReminderReceiver extends BroadcastReceiver {
         } else if (Reminders.ANSWER.equals(action)) {
             PendingResult result = goAsync();
             Reminders.answer(app, intent.getStringExtra("alert"), intent.getStringExtra("answer"), 0, result::finish);
+        } else if (Rings.RING.equals(action)) {
+            Rings.rang(app, intent.getIntExtra("id", 0));
+        } else if (Rings.STOP.equals(action) || Rings.SNOOZE.equals(action)) {
+            PendingResult result = goAsync();
+            Rings.answer(app, intent.getStringExtra("alert"), intent.getIntExtra("minutes", 0), result::finish);
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             Reminders.restore(app);
+            Rings.restore(app);
         }
     }
 }

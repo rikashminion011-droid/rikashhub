@@ -1,3 +1,4 @@
+import { withFour } from "@/features/sleep/tracking";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { loadHabits, setHabitCount } from "@/features/habits/server/service";
@@ -11,21 +12,35 @@ import { listSchedule } from "@/features/schedule/server/service";
 import { getSleepNowState } from "@/features/sleep/server/tracking";
 import { toPaise } from "@/lib/finance";
 import { challengeAlerts, tasksLeft, type ChallengeAlerts } from "../challenges";
-import { upcomingAlerts, type PhoneAlert, type ReminderAlerts } from "../model";
+import { deliveryOf, type NotifySettings } from "@/features/notify/model";
+import { deliveries } from "@/features/notify/server/deliver";
+import { syncMade } from "@/features/notify/server/sync";
+import { MAX_RING_DAYS } from "@/features/sleep/alarms";
+import { comingRings } from "@/features/sleep/server/alarms";
+import { getChosenBalances, getUpdateBalances } from "@/features/monthly-due/server/service";
+import { istDateOf } from "@/features/quick-pay/datetime";
+import { goalContributions, goalSummary } from "@/features/savings/model";
+import { loadSavings } from "@/features/savings/server/service";
+import { ringAlerts, upcomingAlerts, type PhoneAlert, type ReminderAlerts } from "../model";
 import { favouritesOf, sleepButtons, uniqueNotes, type Favourite } from "../widgets";
 
-export async function phoneAlerts(db: PrismaClient, userId: string, now = new Date()): Promise<PhoneAlert[]> {
+export async function phoneAlerts(db: PrismaClient, userId: string, settings: NotifySettings, now = new Date()): Promise<PhoneAlert[]> {
+  await syncMade(db, userId, settings, false, now);
   const [reminders, events] = await Promise.all([
     db.userReminder.findMany({ where: { userId, deletedAt: null, status: "ACTIVE", remindMe: true }, orderBy: { dueAt: "asc" }, take: 2000 }),
     listSchedule(db, userId),
   ]);
-  return upcomingAlerts(reminders.map(toReminder), events, now);
+  const how = await deliveries(db, userId, settings, reminders);
+  return upcomingAlerts(reminders.map((r, i) => ({ ...toReminder(r), delivery: how[i] })), events, now, deliveryOf("schedule", settings));
 }
+
+/** The alarms and the nap the phone rings by itself (from app version 1.8). */
+export const phoneRings = async (db: PrismaClient, userId: string, now = new Date()): Promise<PhoneAlert[]> => ringAlerts(await comingRings(db, userId, MAX_RING_DAYS, now), now);
 
 /** The reminders the app itself shows with buttons, none when notifications are turned off in Settings. */
 export async function phoneReminderAlerts(db: PrismaClient, userId: string, settings: QuickPaySettingsData, now = new Date()): Promise<ReminderAlerts> {
   const { browserNotifications, snoozeMinutes } = settings.reminders;
-  return { alerts: browserNotifications ? (await phoneAlerts(db, userId, now)).filter((a) => a.reminderId) : [], snoozeMinutes };
+  return { alerts: browserNotifications ? (await phoneAlerts(db, userId, settings.notify, now)).filter((a) => a.reminderId) : [], snoozeMinutes };
 }
 
 export async function phoneChallengeAlerts(db: PrismaClient, userId: string, settings: QuickPaySettingsData, now = new Date()): Promise<ChallengeAlerts> {
@@ -83,6 +98,31 @@ export async function foodWidget(db: PrismaClient, userId: string): Promise<Food
   return { recent, nilLabel: settings.foodTrack.nilLabel };
 }
 
+/** The accounts chosen in Settings › Widgets, or those of Monthly Due. */
+export async function balanceWidget(db: PrismaClient, userId: string) {
+  const { accountIds } = (await getSettings(db, userId)).balanceWidget;
+  const chosen = accountIds.length ? await getChosenBalances(db, userId, accountIds) : null;
+  return chosen?.rows.length ? chosen : getUpdateBalances(db, userId);
+}
+
+export interface SavingsWidgetData {
+  /** Saved for every goal still open or completed. */
+  totalPaise: number;
+  leftPaise: number | null;
+  rows: { name: string; amountPaise: number }[];
+}
+export async function savingsWidget(db: PrismaClient, userId: string, now = new Date()): Promise<SavingsWidgetData> {
+  const [data, settings] = await Promise.all([loadSavings(db, userId), getSettings(db, userId)]);
+  const added = goalContributions(data.goals, data.entries, data.txs, settings.savings.rules);
+  const goals = data.goals.filter((g) => g.status !== "ARCHIVED").map((g) => ({ name: g.name, ...goalSummary(g, added.get(g.id) ?? [], istDateOf(now)) }));
+  const { left, goals: each, show } = settings.savingsWidget;
+  return {
+    totalPaise: goals.reduce((t, g) => t + g.savedPaise, 0),
+    leftPaise: left ? goals.reduce((t, g) => t + g.remainingPaise, 0) : null,
+    rows: each ? goals.map((g) => ({ name: g.name, amountPaise: show === "left" ? g.remainingPaise : g.savedPaise })) : [],
+  };
+}
+
 export interface SleepWidgetData {
   last: { name: string; at: string } | null;
   /** Where the timer counts from and the words before it, or null when there is nothing to time. */
@@ -94,7 +134,8 @@ export interface SleepWidgetData {
 }
 
 export async function sleepWidget(db: PrismaClient, userId: string, now = new Date()): Promise<SleepWidgetData> {
-  const { sleepTrack, sleepWidget: widget } = await getSettings(db, userId);
+  const { sleepTrack: saved, sleepWidget: widget } = await getSettings(db, userId);
+  const sleepTrack = withFour(saved);
   const { last, since, sinceLabel, next } = await getSleepNowState(db, userId, sleepTrack, now);
   return { last: last && { name: last.name, at: last.at }, since, sinceLabel, buttons: sleepButtons(widget, sleepTrack.actions, next), confirm: widget.confirm };
 }

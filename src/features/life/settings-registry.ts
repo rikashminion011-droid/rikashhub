@@ -6,6 +6,7 @@ import { plannerSchema } from "@/features/planner/model";
 import { cartViewSchema } from "@/features/shopping-cart/model";
 import { sleepTrackSchema } from "@/features/sleep/tracking";
 import { todoSchema } from "@/features/todo/model";
+import { notifySchema } from "@/features/notify/model";
 import { remindersSchema } from "@/features/reminders/model";
 import { savingsSchema } from "@/features/savings/model";
 
@@ -24,4 +25,5 @@ export const LIFE_SCHEMAS = {
   calendar: calendarSchema,
   scroll: scrollSchema,
   cartView: cartViewSchema,
+  notify: notifySchema,
 } as const;

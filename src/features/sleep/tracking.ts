@@ -21,8 +21,21 @@ const actionSchema = z.object({
   kind: z.enum(ACTION_KINDS),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   enabled: z.boolean(),
+  /** What it stands for, set by withFour. Without it the words of its name say so (roleOf). */
+  role: z.enum(["bed", "restless", "asleep", "back", "awake", "wake", "up", "note"]).optional(),
 });
 export type SleepAction = z.infer<typeof actionSchema>;
+
+/** The four buttons, and the names they start with. */
+export const FOUR = ["need", "cant", "back", "woke"] as const;
+export type FourButton = (typeof FOUR)[number];
+const fourName = (name: string) => z.string().trim().min(1, "Give every button a name.").max(40).default(name);
+export const FOUR_ABOUT: Record<FourButton, string> = {
+  need: "Starts the night.",
+  cant: "Wipes the start that is running, so nothing false is counted.",
+  back: "Sleep goes on, after a break or after you could not sleep.",
+  woke: "Ends the sleep. Woken only for water or the rest room? Press it, then the third button when you are back in bed.",
+};
 
 /** How much the Sleep screen in Quick Entry moves. A device set to reduce motion always gets "off". */
 export const MOTIONS = ["full", "gentle", "off"] as const;
@@ -56,8 +69,40 @@ export const sleepTrackSchema = z.object({
   motion: z.enum(MOTIONS).default("full"),
   /** A small vibration while sliding, on phones that can. */
   haptics: z.boolean().default(true),
+  /** Only four buttons, or every action below. */
+  four: z.object({ on: z.boolean(), need: fourName("Need to Sleep"), cant: fourName("I Can't Sleep"), back: fourName("Back to Sleep"), woke: fourName("I Woke Up") }).default({ on: true, need: "Need to Sleep", cant: "I Can't Sleep", back: "Back to Sleep", woke: "I Woke Up" }),
+  /** Minutes offered for a Quick Nap, and its sound. */
+  nap: z.object({ minutes: z.array(z.number().int().min(1).max(300)).min(1, "Keep at least one nap length.").max(8), sound: z.string().min(1).max(60) }).default({ minutes: [10, 20, 30, 45, 60, 90], sound: "sunrise" }),
 });
 export type SleepTrackSettings = z.infer<typeof sleepTrackSchema>;
+
+const FOUR_KIND: Record<FourButton, { kind: ActionKind; role: SleepRole; color: string }> = {
+  need: { kind: "bed", role: "bed", color: "#6366f1" },
+  cant: { kind: "awake", role: "restless", color: "#f59e0b" },
+  back: { kind: "asleep", role: "back", color: "#3b82f6" },
+  woke: { kind: "wake", role: "wake", color: "#f97316" },
+};
+/**
+ * The settings to work with. Each of the four buttons is one of your own actions where you have one that means the same, so past
+ * nights stay whole, or an action of its own; with the four buttons on, only they are shown.
+ */
+export function withFour(settings: SleepTrackSettings): SleepTrackSettings {
+  const { on } = settings.four;
+  const own: Record<FourButton, SleepAction | undefined> = {
+    need: settings.actions.find((a) => roleOf(a) === "bed") ?? settings.actions.find((a) => roleOf(a) === "asleep"),
+    cant: settings.actions.find((a) => roleOf(a) === "restless"),
+    back: settings.actions.find((a) => roleOf(a) === "back"),
+    woke: settings.actions.find((a) => roleOf(a) === "wake"),
+  };
+  const four = FOUR.map((b): SleepAction => {
+    const { kind, role, color } = FOUR_KIND[b];
+    const a = own[b];
+    return { id: a?.id ?? `four-${b}`, kind: a?.kind ?? kind, color: a?.color ?? color, name: on ? settings.four[b] : (a?.name ?? settings.four[b]), enabled: on || (a?.enabled ?? false), role: on ? role : a?.role };
+  });
+  const rest = settings.actions.filter((a) => !four.some((f) => f.id === a.id));
+  if (on) return { ...settings, actions: [...four, ...rest.map((a) => ({ ...a, enabled: false }))] };
+  return { ...settings, actions: [...settings.actions, ...four.filter((f) => !settings.actions.some((a) => a.id === f.id))] };
+}
 
 export interface SleepEventRow {
   id: string;
@@ -134,7 +179,10 @@ function summarize(list: (SleepEventRow & { kind: ActionKind })[], closed: boole
   const lastOf = (k: ActionKind) => [...list].reverse().find((e) => e.kind === k)?.at ?? null;
   const bedAt = first("bed");
   const asleepAt = first("asleep");
-  const wakeAt = lastOf("wake");
+  // Waking up and going back to sleep in the same night is a break in it, not its end.
+  const lastSleep = lastOf("asleep");
+  const lastWake = lastOf("wake");
+  const wakeAt = lastWake && lastSleep && lastSleep > lastWake ? null : lastWake;
   const upAt = lastOf("up");
   let asleepMinutes = 0;
   let awakeMinutes = 0;
@@ -154,7 +202,7 @@ function summarize(list: (SleepEventRow & { kind: ActionKind })[], closed: boole
     } else if ((e.kind === "awake" || e.kind === "wake" || e.kind === "up") && sleepingSince) {
       asleepMinutes += mins(sleepingSince, e.at);
       sleepingSince = null;
-      if (e.kind === "awake") {
+      if (e.kind === "awake" || (e.kind === "wake" && list.slice(i + 1).some((x) => x.kind === "asleep"))) {
         awakenings++;
         awakeSince = e.at;
       }
@@ -212,8 +260,10 @@ export function suggestedKinds(state: ActionKind | null): ActionKind[] {
  * What an action stands for on screen. Its kind says what it means for the night; the names are yours to change, so "Nah! I
  * can't sleep" and "Back to Sleep" are told apart by their words. This only chooses what to offer next and which scene to show.
  */
+/** What an action stands for. */
 export type SleepRole = "bed" | "restless" | "asleep" | "back" | "awake" | "wake" | "up" | "note";
-export function roleOf(action: Pick<SleepAction, "id" | "name" | "kind">): SleepRole {
+export function roleOf(action: Pick<SleepAction, "id" | "name" | "kind" | "role">): SleepRole {
+  if (action.role) return action.role;
   if (/can.?t sleep|cannot sleep|not sleepy|\bnah\b/i.test(action.name)) return "restless";
   if (action.kind === "asleep" && (action.id === "back" || /\bback\b/i.test(action.name))) return "back";
   return action.kind;
@@ -233,8 +283,10 @@ const NEXT_ROLES: Record<SleepRole | "none", readonly SleepRole[]> = {
 const NEXT_MAX = 3;
 
 /** The enabled actions that make sense after `last` (null when no night is going on), most likely first. */
-export function nextActions(settings: Pick<SleepTrackSettings, "actions">, last: SleepRole | null): SleepAction[] {
+export function nextActions(settings: Pick<SleepTrackSettings, "actions"> & Partial<Pick<SleepTrackSettings, "four">>, last: SleepRole | null): SleepAction[] {
   const enabled = settings.actions.filter((a) => a.enabled);
+  // The four buttons keep their places, so they are found half asleep.
+  if (settings.four?.on && enabled.length <= FOUR.length) return enabled;
   const next = NEXT_ROLES[last ?? "none"].flatMap((role) => enabled.filter((a) => roleOf(a) === role));
   // Without a "Back to Sleep" of its own, falling asleep again is the same action as the first time.
   if ((last === "awake" || last === "wake") && !next.some((a) => roleOf(a) === "back")) next.push(...enabled.filter((a) => roleOf(a) === "asleep"));
@@ -250,6 +302,8 @@ export interface SleepNowState {
   since: string | null;
   sinceLabel: string | null;
   next: SleepAction[];
+  /** The most likely one of them. */
+  primaryId: string | null;
 }
 
 const SINCE_LABEL: Record<SleepRole, string> = { bed: "In bed for", restless: "Trying to sleep for", asleep: "Asleep for", back: "Asleep for", awake: "Awake for", wake: "Awake for", up: "Up for", note: "Since then" };
@@ -262,15 +316,19 @@ export function sleepNow(events: readonly SleepEventRow[], settings: SleepTrackS
   const step = known.findLast((e) => actionOf.get(e.actionId)!.kind !== "note") ?? null;
   const stepRole = step ? roleOf(actionOf.get(step.actionId)!) : null;
   const going = nightsFrom(known, settings, now).at(-1)?.open ?? false;
-  const role = going ? stepRole : null;
+  // "I Can't Sleep" ends the running night, yet it is still what is going on.
+  const restless = stepRole === "restless" && now.getTime() - new Date(step!.at).getTime() < 6 * 3_600_000;
+  const role = going || restless ? stepRole : null;
   const recent = step !== null && now.getTime() - new Date(step.at).getTime() < 24 * 3_600_000;
+  const next = nextActions(settings, role);
   const a = lastEvent ? actionOf.get(lastEvent.actionId)! : null;
   return {
     last: lastEvent && a ? { eventId: lastEvent.id, actionId: a.id, name: a.name, kind: a.kind, color: a.color, at: lastEvent.at } : null,
     role,
     since: recent ? step.at : null,
     sinceLabel: recent && stepRole ? SINCE_LABEL[stepRole] : null,
-    next: nextActions(settings, role),
+    next,
+    primaryId: (NEXT_ROLES[role ?? "none"].map((r) => (role === "restless" && r === "asleep" ? "back" : r)).flatMap((r) => next.filter((a) => roleOf(a) === r))[0] ?? next[0])?.id ?? null,
   };
 }
 

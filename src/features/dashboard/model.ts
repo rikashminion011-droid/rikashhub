@@ -28,12 +28,37 @@ export const CHART_VIEW_LABEL: Record<ChartView, string> = {
   food: "Monthly food",
 };
 
+export const PALETTE = ["#7c3aed", "#0891b2", "#059669", "#d97706", "#dc2626", "#2563eb", "#db2777", "#65a30d", "#ea580c", "#0d9488", "#9333ea", "#64748b"];
+export const IN_COLOR = "#059669";
+export const OUT_COLOR = "#7c3aed";
+
+/** The parts of the page, in their first order. */
+export const DASHBOARD_PARTS = ["money", "banks", "spending", "bills", "focus", "months", "credit"] as const;
+export type DashboardPart = (typeof DASHBOARD_PARTS)[number];
+export const DASHBOARD_PART_LABEL: Record<DashboardPart, string> = { money: "Money in and out", banks: "Bank balances", spending: "Spending", bills: "Bills, debt and everyday", focus: "Focus", months: "Last six months", credit: "Credit utilization" };
+export const DASHBOARD_TILES = ["food", "shopping", "debt", "myDue", "balance", "balanceOn"] as const;
+export type DashboardTile = (typeof DASHBOARD_TILES)[number];
+export const DASHBOARD_TILE_LABEL: Record<DashboardTile, string> = { food: "Food", shopping: "Shopping", debt: "Total debt", myDue: "My Due", balance: "Balance Amount", balanceOn: "Balance on the last due date" };
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
 export const dashboardSchema = z.object({
   monthBasis: z.enum(MONTH_BASES).default("month"),
   period: z.enum(DASHBOARD_PERIODS).default("month"),
   chart: z.enum(CHART_VIEWS).default("category"),
+  order: z.array(z.enum(DASHBOARD_PARTS)).max(20).default([...DASHBOARD_PARTS]),
+  hidden: z.array(z.enum(DASHBOARD_PARTS)).max(20).default([]),
+  hiddenTiles: z.array(z.enum(DASHBOARD_TILES)).max(20).default([]),
+  charts: z
+    .object({ money: z.enum(["ring", "bar"]), banks: z.enum(["ring", "bar", "list"]), spending: z.enum(["bars", "rows", "line"]), months: z.enum(["bars", "line"]) })
+    .default({ money: "ring", banks: "ring", spending: "bars", months: "bars" }),
+  inColor: hex.default(IN_COLOR),
+  outColor: hex.default(OUT_COLOR),
+  palette: z.array(hex).min(1).max(12).default([...PALETTE]),
 });
 export type DashboardSettings = z.infer<typeof dashboardSchema>;
+
+/** Every part once, in the saved order; one added later comes last. */
+export const dashboardParts = (s: Pick<DashboardSettings, "order">): DashboardPart[] => [...new Set([...s.order, ...DASHBOARD_PARTS])];
 
 export interface DashboardPeriod {
   kind: DashboardPeriodKind | "all" | "custom";
@@ -200,7 +225,6 @@ export const monthLabelOf = (from: string, to: string) => (from.slice(0, 7) === 
 export { shiftMonth };
 
 /** Colours for slices and bar parts, apart enough to tell side by side. */
-export const PALETTE = ["#7c3aed", "#0891b2", "#059669", "#d97706", "#dc2626", "#2563eb", "#db2777", "#65a30d", "#ea580c", "#0d9488", "#9333ea", "#64748b"];
 
 /** One slice of a ring chart. */
 export interface Slice {

@@ -20,8 +20,8 @@ export async function plannerDayAction(raw: unknown): Res {
 export async function saveActivityAction(raw: unknown): Res {
   return runLife("planner save", PATHS, async (ctx) => {
     const v = parseOr(z.object({ activityId: id.nullable(), activity: activityInputSchema, day: date }), raw, "Check the activity.");
-    if (v.activityId) await updateActivity(ctx.db, ctx.user.id, v.activityId, v.activity);
-    else await createActivity(ctx.db, ctx.user.id, v.activity);
+    if (v.activityId) await updateActivity(ctx.db, ctx.user.id, v.activityId, v.activity, ctx.settings.notify);
+    else await createActivity(ctx.db, ctx.user.id, v.activity, ctx.settings.notify);
     return { day: await plannerDay(ctx, v.day) };
   });
 }
@@ -45,7 +45,7 @@ export async function deleteActivityAction(raw: unknown): Res {
 export async function moveActivityAction(raw: unknown): Res {
   return runLife("planner move", PATHS, async (ctx) => {
     const v = parseOr(z.object({ activityId: id, date, startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), day: date }), raw);
-    await moveActivity(ctx.db, ctx.user.id, v.activityId, v.date, v.startTime);
+    await moveActivity(ctx.db, ctx.user.id, v.activityId, v.date, v.startTime, ctx.settings.notify);
     return { day: await plannerDay(ctx, v.day) };
   });
 }
@@ -54,7 +54,7 @@ export async function moveActivityAction(raw: unknown): Res {
 export async function planTaskAction(raw: unknown): Promise<LifeResult<{ day: PlannerDay }>> {
   return runLife("planner plan task", PATHS, async (ctx) => {
     const v = parseOr(z.object({ taskId: id, day: date.optional() }), raw);
-    await planTask(ctx.db, ctx.user.id, v.taskId);
+    await planTask(ctx.db, ctx.user.id, v.taskId, ctx.settings.notify);
     const t = await ctx.db.todoTask.findFirst({ where: { id: v.taskId }, select: { date: true } });
     return { day: await plannerDay(ctx, v.day ?? t!.date.toISOString().slice(0, 10)) };
   });

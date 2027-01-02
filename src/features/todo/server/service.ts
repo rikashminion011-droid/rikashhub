@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { ExpenseError } from "@/features/expenses/server/service";
 import { dbDate, isoDate } from "@/features/life/dates";
+import { istDateOf } from "@/features/quick-pay/datetime";
 import type { Priority, TodoInput, TodoTask } from "../model";
 
 type Row = { id: string; title: string; categoryId: string | null; date: Date; description: string | null; priority: string; done: boolean; dueTime: string | null; notes: string | null; position: number; planned: { id: string } | null };
@@ -61,6 +62,12 @@ export async function moveTasks(db: PrismaClient, userId: string, ids: string[],
     ...ids.map((id, i) => db.todoTask.update({ where: { id }, data: { date: dbDate(date), position: start + i } })),
     db.plannerActivity.updateMany({ where: { userId, todoTaskId: { in: ids }, status: "PLANNED" }, data: { date: dbDate(date) } }),
   ]);
+}
+
+/** Moves everything not done up to today to another day. */
+export async function moveUnfinished(db: PrismaClient, userId: string, date: string, today = istDateOf(new Date())) {
+  const open = await db.todoTask.findMany({ where: { userId, deletedAt: null, done: false, date: { lte: dbDate(today) } }, orderBy: [{ date: "asc" }, { position: "asc" }], select: { id: true }, take: 1000 });
+  if (open.length) await moveTasks(db, userId, open.map((t) => t.id), date);
 }
 
 export async function reorderTasks(db: PrismaClient, userId: string, ids: string[]) {

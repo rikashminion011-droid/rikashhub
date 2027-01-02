@@ -133,8 +133,8 @@ export interface BalanceRow {
 /** The six lines of Update Balance, in this order. */
 export const UPDATE_BALANCE_LINES = ["Canara", "IDFC", "HDFC", "TMB", "DBS", "Cash"] as const;
 
-/** The money you hold now: Canara, IDFC, HDFC, TMB, DBS and Cash, one line each (credit lines such as Slice are not money you hold). */
-export async function getUpdateBalances(db: PrismaClient, userId: string): Promise<{ rows: BalanceRow[]; totalPaise: number }> {
+/** Every account of your own with its balance, by name within its bank. */
+async function heldBalances(db: PrismaClient, userId: string): Promise<BalanceRow[]> {
   const [data, accounts] = await Promise.all([getBalances(db, userId), db.account.findMany({ where: { userId, deletedAt: null, kind: "ASSET" }, select: { id: true } })]);
   const held = new Set(accounts.map((a) => a.id));
   const rows: BalanceRow[] = [];
@@ -143,6 +143,21 @@ export async function getUpdateBalances(db: PrismaClient, userId: string): Promi
       if (held.has(l.id)) rows.push({ id: l.id, name: l.name, main: g.name, amountPaise: l.currentPaise });
     }
   }
+  return rows;
+}
+
+/** These accounts in this order; ones that no longer exist are left out. */
+export async function getChosenBalances(db: PrismaClient, userId: string, accountIds: readonly string[]): Promise<{ rows: BalanceRow[]; totalPaise: number }> {
+  const held = await heldBalances(db, userId);
+  const chosen = accountIds.flatMap((id) => held.find((r) => r.id === id) ?? []);
+  // Two accounts may share a name ("HDFC" under GPay and PhonePe): those say their bank too.
+  const rows = chosen.map((r) => ({ ...r, name: chosen.some((x) => x.id !== r.id && x.name === r.name) ? `${r.main} ${r.name}` : r.name }));
+  return { rows, totalPaise: rows.reduce((s, r) => s + r.amountPaise, 0) };
+}
+
+/** The money you hold now: Canara, IDFC, HDFC, TMB, DBS and Cash, one line each (credit lines such as Slice are not money you hold). */
+export async function getUpdateBalances(db: PrismaClient, userId: string): Promise<{ rows: BalanceRow[]; totalPaise: number }> {
+  const rows = await heldBalances(db, userId);
   const six: BalanceRow[] = [];
   for (const key of UPDATE_BALANCE_LINES) {
     const k = key.toLowerCase();

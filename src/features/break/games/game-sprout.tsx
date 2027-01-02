@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUp, Droplet, Leaf, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, Droplet, Leaf, Play, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { playNotes } from "../sound";
 import { PAUSE, type GameProps } from "./shared";
 import { GARDEN_NAMES, LEAVES, ROWS, STEP, enterGarden, step, type Happening, type Keys, type Run } from "./sprout";
 import { cameraFor, draw } from "./sprout-art";
@@ -21,11 +22,9 @@ type Phase = "ready" | "playing" | "paused" | "goal" | "over" | "finished";
 export function GameSprout({ onResult, onLive }: GameProps) {
   const [phase, setPhase] = useState<Phase>("ready");
   const [hud, setHud] = useState({ level: 0, score: 0, leaves: LEAVES });
-  const [sound, setSound] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const run = useRef<Run | null>(null);
   const keys = useRef<Keys>({ left: false, right: false, jump: false });
-  const audio = useRef<AudioContext | null>(null);
 
   useEffect(() => {
     const el = canvas.current;
@@ -52,20 +51,7 @@ export function GameSprout({ onResult, onLive }: GameProps) {
 
     const play = (what: Happening) => {
       const notes = SOUND[what];
-      const ctx = audio.current;
-      if (!sound || !ctx || !notes) return;
-      notes[0].forEach((hz, i) => {
-        const at = ctx.currentTime + i * notes[1];
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = "triangle";
-        o.frequency.value = hz;
-        g.gain.setValueAtTime(0.12, at);
-        g.gain.exponentialRampToValueAtTime(0.0001, at + notes[1] * 1.6);
-        o.connect(g).connect(ctx.destination);
-        o.start(at);
-        o.stop(at + notes[1] * 1.7);
-      });
+      if (notes) playNotes(...notes);
     };
 
     let frame = 0;
@@ -127,9 +113,7 @@ export function GameSprout({ onResult, onLive }: GameProps) {
       window.removeEventListener(PAUSE, pause);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [phase, sound, onResult, onLive]);
-
-  useEffect(() => () => void audio.current?.close(), []);
+  }, [phase, onResult, onLive]);
 
   function begin() {
     const r = run.current;
@@ -139,11 +123,6 @@ export function GameSprout({ onResult, onLive }: GameProps) {
     setHud({ level: now.level, score: now.score, leaves: now.leaves });
     setPhase("playing");
     canvas.current?.scrollIntoView({ block: "center" });
-  }
-  function toggleSound() {
-    // Browsers only allow sound after a press, so it starts here.
-    if (!sound) audio.current ??= new AudioContext();
-    setSound(!sound);
   }
 
   const hold = (key: keyof Keys) => ({
@@ -185,14 +164,11 @@ export function GameSprout({ onResult, onLive }: GameProps) {
         <span className="min-w-0 flex-1 truncate text-right text-muted-foreground">
           {hud.level + 1}/{GARDEN_NAMES.length} {GARDEN_NAMES[hud.level]}
         </span>
-        <Button type="button" variant="ghost" className="size-10" aria-pressed={sound} aria-label={sound ? "Turn the sound off" : "Turn the sound on"} onClick={toggleSound}>
-          {sound ? <Volume2 /> : <VolumeX />}
-        </Button>
       </div>
 
       <div className="grid grid-cols-2 items-end gap-3 pointer-coarse:landscape:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <div className="relative col-span-2 mx-auto w-full max-w-[min(48rem,115dvh)] overflow-hidden rounded-xl border pointer-coarse:landscape:col-span-1 pointer-coarse:landscape:col-start-2 pointer-coarse:landscape:row-start-1">
-          <canvas ref={canvas} role="img" aria-label="Garden Run" className="block aspect-[6/5] w-full touch-none select-none sm:aspect-[8/5]" />
+        <div className="relative col-span-2 mx-auto w-full max-w-[min(var(--board,48rem),115dvh)] pointer-coarse:landscape:group-data-full/game:max-w-none overflow-hidden rounded-xl border pointer-coarse:landscape:col-span-1 pointer-coarse:landscape:col-start-2 pointer-coarse:landscape:row-start-1">
+          <canvas ref={canvas} role="img" aria-label="Garden Run" className="block aspect-[6/5] w-full touch-none select-none sm:aspect-[8/5] pointer-coarse:landscape:group-data-full/game:aspect-auto pointer-coarse:landscape:group-data-full/game:h-[calc(100dvh-7rem)]" />
           {message ? (
             <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/45 p-4 text-center text-white">
               <p className="text-xl font-bold">{message.title}</p>
